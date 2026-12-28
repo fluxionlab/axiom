@@ -1,0 +1,312 @@
+///|
+/// Hard compile-time upper bound on total synchronized cascade layers.
+pub const MAX_COMPILED_CASCADE_LAYERS : Int32 = 64
+
+///|
+/// Static uniqueness cardinality mode distinguishing immediate immutable constraints
+/// (`target_mult = One`, valid FK target and KeyedProjection FD key) from deferred
+/// mutable constraints (`target_mult = Many`, intermediate duplicates permitted).
+#derive(Eq, Debug)
+pub(all) enum UniqueMode {
+  ImmediateImmutable
+  DeferredMutable
+}
+
+///|
+/// First-class cascade graph trigger node: `Born(E) | Enters(E, state)`.
+#derive(Eq, Hash, Compare, Debug)
+pub(all) enum TriggerNode {
+  Born(entity~ : String)
+  Enters(entity~ : String, state~ : String)
+}
+
+///|
+pub fn TriggerNode::entity(self : TriggerNode) -> String {
+  match self {
+    Born(entity~) | Enters(entity~, ..) => entity
+  }
+}
+
+///|
+pub fn TriggerNode::label(self : TriggerNode) -> String {
+  match self {
+    Born(entity~) => "Born(\{entity})"
+    Enters(entity~, state~) => "Enters(\{entity}, \{state})"
+  }
+}
+
+///|
+/// Statically inferred PostgreSQL transaction isolation level for an interaction.
+#derive(Eq, Debug)
+pub(all) enum IsolationLevel {
+  ReadCommitted
+  Serializable
+}
+
+///|
+/// Compile-time abstract multiplicity for causes and matched targets.
+#derive(Eq, Hash, Compare, Debug)
+pub(all) enum Multiplicity {
+  One
+  Many
+}
+
+///|
+/// Classified unique constraint on an entity.
+#derive(Eq, Debug)
+pub(all) struct CompiledUniqueConstraint {
+  name : String
+  entity : String
+  cols : ReadOnlyArray[String]
+  is_symmetric : Bool
+  mode : UniqueMode
+}
+
+///|
+/// Synthesized secondary index specification for PostgreSQL 18 DDL.
+#derive(Eq, Debug)
+pub(all) struct CompiledIndexSpec {
+  name : String
+  entity : String
+  cols : ReadOnlyArray[(String, @ontology.SortDir)]
+  unique : Bool
+  partial_where : String?
+  vector_metric : @ontology.VectorMetric?
+  reason : String
+}
+
+///|
+/// Compiled Graph 1 (column-level acyclic derived dependency graph and full transitive closure).
+#derive(Eq, Debug)
+pub(all) struct DerivedGraphPlan {
+  topo_order : ReadOnlyArray[@ontology.ColRef]
+  direct_deps : ReadOnlyArray[
+    (@ontology.ColRef, ReadOnlyArray[@ontology.ColRef]),
+  ]
+  transitive_closure : ReadOnlyArray[
+    (@ontology.ColRef, ReadOnlyArray[@ontology.ColRef]),
+  ]
+}
+
+///|
+/// Returns the full multi-hop transitive derived closure `F(w)` for column `w`.
+pub fn DerivedGraphPlan::closure_of(
+  self : DerivedGraphPlan,
+  col : @ontology.ColRef,
+) -> ReadOnlyArray[@ontology.ColRef] {
+  for entry in self.transitive_closure {
+    if entry.0 == col {
+      return entry.1
+    }
+  }
+  ReadOnlyArray::from_array([])
+}
+
+///|
+/// Compiled Graph 2 SCC metadata (common root, inductive bound `B_0(S)`, internal fan-out flag).
+#derive(Eq, Debug)
+pub(all) struct CascadeSccInfo {
+  scc_id : Int32
+  nodes : ReadOnlyArray[TriggerNode]
+  is_nontrivial : Bool
+  common_root : String?
+  layer_bound : Int32
+  has_intra_down : Bool
+}
+
+///|
+/// Compiled Graph 2 cascade plan.
+#derive(Eq, Debug)
+pub(all) struct CascadeGraphPlan {
+  max_layers : Int32
+  sccs : ReadOnlyArray[CascadeSccInfo]
+  total_static_checks_visited : Int32
+}
+
+///|
+/// Table-level lock/write precedence graph SCC (covers multi-table cycles AND single-table
+/// self-referential reverse Lookup/IVM maintenance self-loops).
+#derive(Eq, Debug)
+pub(all) struct TableSccInfo {
+  scc_id : Int32
+  entities : ReadOnlyArray[String]
+  has_self_reverse_loop : Bool
+  advisory_gate_id : Int64?
+}
+
+///|
+/// Compiled table-level lock/write precedence graph `G_tbl`.
+#derive(Eq, Debug)
+pub(all) struct TableWriteGraphPlan {
+  entity_lock_order : ReadOnlyArray[(String, Int32)]
+  sccs : ReadOnlyArray[TableSccInfo]
+}
+
+///|
+/// A connected collision component within an abstract cascade layer.
+#derive(Eq, Debug)
+pub(all) struct LayerCollisionGroup {
+  decl_names : ReadOnlyArray[String]
+  exempt_pure_add : Bool
+  exempt_shared_transition : Bool
+  requires_fold : Bool
+}
+
+///|
+/// Abstract per-layer execution structure consumed by `src/sql_compiler` and `src/engine`.
+#derive(Eq, Debug)
+pub(all) struct CompiledLayerPlan {
+  layer_index : Int32
+  active_decl_names : ReadOnlyArray[String]
+  collision_groups : ReadOnlyArray[LayerCollisionGroup]
+  fold_entities : ReadOnlyArray[String]
+  set_entities : ReadOnlyArray[String]
+  mixed_fold_set_entities : ReadOnlyArray[String]
+  has_cross_table_war_cycle : Bool
+  war_entity_order : ReadOnlyArray[String]
+}
+
+///|
+/// Compiled per-interaction plan including isolation, layered schedule, and `G_tbl` SCC gates.
+#derive(Eq, Debug)
+pub(all) struct CompiledInteractionPlan {
+  name : String
+  isolation : IsolationLevel
+  max_layers : Int32
+  static_checks_visited : Int32
+  layers : ReadOnlyArray[CompiledLayerPlan]
+  touched_entities : ReadOnlyArray[String]
+  required_scc_gates : ReadOnlyArray[Int64]
+}
+
+///|
+/// Structured diagnostic entry included in `CompiledPlan::listing()`.
+#derive(Eq, Debug)
+pub(all) struct ListingItem {
+  category : String
+  subject : String
+  detail : String
+}
+
+///|
+/// Immutable closed-world compiled schema plan (Perceus-acyclic flat representation).
+pub struct CompiledPlan {
+  priv seal_version : Int32
+  priv entities : ReadOnlyArray[@ontology.EntitySpec]
+  priv cascade_rules : ReadOnlyArray[@ontology.CascadeRuleDecl]
+  priv unique_constraints : ReadOnlyArray[CompiledUniqueConstraint]
+  priv indexes : ReadOnlyArray[CompiledIndexSpec]
+  priv derived_graph : DerivedGraphPlan
+  priv cascade_graph : CascadeGraphPlan
+  priv table_write_graph : TableWriteGraphPlan
+  priv interactions : ReadOnlyArray[CompiledInteractionPlan]
+  priv listing_items : ReadOnlyArray[ListingItem]
+}
+
+///|
+/// Internal capability-gated seal extractor for downstream `src/sql_compiler` & `src/engine`.
+pub fn compiled_plan_internal_seal(
+  _cap : @kernel.Cap,
+  plan : CompiledPlan,
+) -> Int32 {
+  plan.seal_version
+}
+
+///|
+pub fn CompiledPlan::entities(
+  self : CompiledPlan,
+) -> ReadOnlyArray[@ontology.EntitySpec] {
+  self.entities
+}
+
+///|
+pub fn CompiledPlan::cascade_rules(
+  self : CompiledPlan,
+) -> ReadOnlyArray[@ontology.CascadeRuleDecl] {
+  self.cascade_rules
+}
+
+///|
+pub fn CompiledPlan::unique_constraints(
+  self : CompiledPlan,
+) -> ReadOnlyArray[CompiledUniqueConstraint] {
+  self.unique_constraints
+}
+
+///|
+pub fn CompiledPlan::indexes(
+  self : CompiledPlan,
+) -> ReadOnlyArray[CompiledIndexSpec] {
+  self.indexes
+}
+
+///|
+pub fn CompiledPlan::derived_graph(self : CompiledPlan) -> DerivedGraphPlan {
+  self.derived_graph
+}
+
+///|
+pub fn CompiledPlan::cascade_graph(self : CompiledPlan) -> CascadeGraphPlan {
+  self.cascade_graph
+}
+
+///|
+pub fn CompiledPlan::table_write_graph(
+  self : CompiledPlan,
+) -> TableWriteGraphPlan {
+  self.table_write_graph
+}
+
+///|
+pub fn CompiledPlan::interactions(
+  self : CompiledPlan,
+) -> ReadOnlyArray[CompiledInteractionPlan] {
+  self.interactions
+}
+
+///|
+pub fn CompiledPlan::interaction(
+  self : CompiledPlan,
+  name : String,
+) -> CompiledInteractionPlan? {
+  for ip in self.interactions {
+    if ip.name == name {
+      return Some(ip)
+    }
+  }
+  None
+}
+
+///|
+pub fn CompiledPlan::listing_items(
+  self : CompiledPlan,
+) -> ReadOnlyArray[ListingItem] {
+  self.listing_items
+}
+
+///|
+/// Renders a deterministic human-readable diagnostic listing of the compiled schema plan.
+pub fn CompiledPlan::listing(self : CompiledPlan) -> String {
+  let buf = StringBuilder()
+  buf.write_string("CompiledPlan Listing\n")
+  buf.write_string("entities: \{self.entities.length()}\n")
+  buf.write_string(
+    "derived_columns: \{self.derived_graph.topo_order.length()}\n",
+  )
+  buf.write_string("cascade_max_layers: \{self.cascade_graph.max_layers}\n")
+  buf.write_string("synthesized_indexes: \{self.indexes.length()}\n")
+  buf.write_string("interactions: \{self.interactions.length()}\n")
+  for ip in self.interactions {
+    let iso = match ip.isolation {
+      IsolationLevel::ReadCommitted => "ReadCommitted"
+      IsolationLevel::Serializable => "Serializable"
+    }
+    buf.write_string(
+      "  interaction \{ip.name}: isolation=\{iso}, max_layers=\{ip.max_layers}, checks=\{ip.static_checks_visited}, scc_gates=\{ip.required_scc_gates.length()}\n",
+    )
+  }
+  for item in self.listing_items {
+    buf.write_string("[\{item.category}] \{item.subject}: \{item.detail}\n")
+  }
+  buf.to_string()
+}

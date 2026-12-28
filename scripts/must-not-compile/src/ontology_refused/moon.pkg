@@ -1,0 +1,7 @@
+import {
+  "fluxionlab/axiom/ontology",
+  "fluxionlab/axiom/plan",
+  "fluxionlab/axiom-must-not-compile/domain_fixture",
+}
+
+supported_targets = "native+js"

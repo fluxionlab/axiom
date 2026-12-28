@@ -1,0 +1,679 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/ontology"
+
+import {
+  "fluxionlab/axiom/internal/kernel",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn[E] authority_owner_id_internal(@kernel.Cap, EntityAuthority[E]) -> Int32
+
+pub fn[E, P] bind_action(String, NamedTransition[E, P], match_spec~ : MatchSpec, param_expr? : Expr?, order? : OrderSpec?, binding_ordinal? : Int32, decl_ordinal? : Int32, is_batch? : Bool) -> ActionDecl
+
+pub fn[E, P] bind_birth_action(String, NamedBirth[E, P], id_expr~ : Expr, param_expr? : Expr?, order? : OrderSpec?, binding_ordinal? : Int32, decl_ordinal? : Int32, is_batch? : Bool) -> ActionDecl
+
+pub fn[Cause, Target, P] bind_birth_on_born(String, Entity[Cause], NamedBirth[Target, P], id_expr~ : Expr, param_expr? : Expr?, order? : OrderSpec?, binding_ordinal? : Int32, decl_ordinal? : Int32) -> CascadeRuleDecl
+
+pub fn[Cause, Target, P] bind_birth_on_enter(String, Entity[Cause], cause_state~ : String, NamedBirth[Target, P], id_expr~ : Expr, param_expr? : Expr?, order? : OrderSpec?, binding_ordinal? : Int32, decl_ordinal? : Int32) -> CascadeRuleDecl
+
+pub fn[E] bind_shared_action(String, SharedTransition[E], match_spec~ : MatchSpec, order? : OrderSpec?, binding_ordinal? : Int32, decl_ordinal? : Int32, is_batch? : Bool, shared_claims? : SharedBindingClaims?) -> ActionDecl
+
+pub fn[Cause, Target] bind_shared_transition_on_born(String, Entity[Cause], SharedTransition[Target], match_spec~ : MatchSpec, order? : OrderSpec?, binding_ordinal? : Int32, decl_ordinal? : Int32, shared_claims? : SharedBindingClaims?) -> CascadeRuleDecl
+
+pub fn[Cause, Target] bind_shared_transition_on_enter(String, Entity[Cause], cause_state~ : String, SharedTransition[Target], match_spec~ : MatchSpec, order? : OrderSpec?, binding_ordinal? : Int32, decl_ordinal? : Int32, shared_claims? : SharedBindingClaims?) -> CascadeRuleDecl
+
+pub fn[Cause, Target, P] bind_transition_on_born(String, Entity[Cause], NamedTransition[Target, P], match_spec~ : MatchSpec, param_expr? : Expr?, order? : OrderSpec?, binding_ordinal? : Int32, decl_ordinal? : Int32) -> CascadeRuleDecl
+
+pub fn[Cause, Target, P] bind_transition_on_enter(String, Entity[Cause], cause_state~ : String, NamedTransition[Target, P], match_spec~ : MatchSpec, param_expr? : Expr?, order? : OrderSpec?, binding_ordinal? : Int32, decl_ordinal? : Int32) -> CascadeRuleDecl
+
+pub fn[E, V, R : BirthAssignableRole, Vis] birth_set(EntityAuthority[E], Field[E, V, R, Vis], Expr) -> FieldPatch
+
+pub fn[E, S, Vis] birth_state(EntityAuthority[E], Field[E, String, StateRole[S], Vis], String) -> FieldPatch
+
+pub fn[E, V, R, Vis] cause_field_expr(Field[E, V, R, Vis]) -> Expr
+
+pub fn[E, Cols] define_entity(E, String, (FieldMinter[E]) -> Cols) -> (EntityAuthority[E], Entity[E], Cols)
+
+pub fn expr_has_cross_row_or_entity_read(Expr, String) -> Bool
+
+pub fn expr_uses_external_input(Expr) -> Bool
+
+pub fn extract_body_effects(Int32, String, TransitionStmt, is_pure_born? : Bool) -> BodyEffects
+
+pub fn extract_expr_reads(Expr) -> ReadOnlyArray[ColRef]
+
+pub fn[E, V, R, Vis] field_expr(Field[E, V, R, Vis]) -> Expr
+
+pub fn[E, V : NumericValue, R : PatchableRole, Vis] patch_add(EntityAuthority[E], Field[E, V, R, Vis], Expr) -> FieldPatch
+
+pub fn[E, V, R : PatchableRole, Vis] patch_set(EntityAuthority[E], Field[E, V, R, Vis], Expr) -> FieldPatch
+
+pub fn[E, S, Vis] patch_state(EntityAuthority[E], Field[E, String, StateRole[S], Vis], String) -> FieldPatch
+
+pub fn patch_stmt(Array[FieldPatch]) -> TransitionStmt
+
+pub fn policy_has(String, PolicyExpr) -> PolicyExpr
+
+pub fn[E, V, R, Vis : ProjectableVis] project_field(Field[E, V, R, Vis]) -> ProjectedCol
+
+pub fn query_where(Expr) -> QueryFilter
+
+pub fn[E, V, R, Vis] row_field_expr(Field[E, V, R, Vis], Expr) -> Expr
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct ActionDecl {
+  // private fields
+}
+pub fn ActionDecl::binding_ordinal(Self) -> Int32
+pub fn ActionDecl::body(Self) -> TransitionStmt
+pub fn ActionDecl::decl_ordinal(Self) -> Int32
+pub fn ActionDecl::from_states(Self) -> ReadOnlyArray[String]?
+pub fn ActionDecl::is_batch(Self) -> Bool
+pub fn ActionDecl::match_spec(Self) -> MatchSpec
+pub fn ActionDecl::name(Self) -> String
+pub fn ActionDecl::order(Self) -> OrderSpec?
+pub fn ActionDecl::owner_id(Self) -> Int32
+pub fn ActionDecl::param_expr(Self) -> Expr?
+pub fn ActionDecl::reached_state(Self) -> String?
+pub fn ActionDecl::shared_claims(Self) -> SharedBindingClaims?
+pub fn ActionDecl::shared_transition(Self) -> SharedTransitionSpec?
+pub fn ActionDecl::target_ent(Self) -> String
+pub fn ActionDecl::transition_tag(Self) -> String?
+pub fn ActionDecl::valid_from_states(Self) -> ReadOnlyArray[String]?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum AggOp {
+  Count
+  Sum(Expr)
+  Average(expr~ : Expr, rounding~ : RoundingMode, out_precision~ : Int32, out_scale~ : Int32)
+  WeightedSum(value~ : Expr, weight~ : Expr)
+  Any(Expr)
+  Every(Expr)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BinaryOp {
+  Add
+  Sub
+  Mul
+  Div
+  Mod
+  Eq
+  Neq
+  Lt
+  Lte
+  Gt
+  Gte
+  And
+  Or
+  Min
+  Max
+  Coalesce
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct BodyEffects {
+  w_cols : ReadOnlyArray[ColRef]
+  fact_init_cols : ReadOnlyArray[ColRef]
+  fact_writes_on_existing : ReadOnlyArray[ColRef]
+  r_cols : ReadOnlyArray[ColRef]
+  to_states : ReadOnlyArray[String]
+  pure_add : Bool
+  writes_state : Bool
+  has_dynamic_state_write : Bool
+  foreign_owner_writes : ReadOnlyArray[(String, Int32)]
+  uses_external_input : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub struct CascadeRuleDecl {
+  // private fields
+}
+pub fn CascadeRuleDecl::binding_ordinal(Self) -> Int32
+pub fn CascadeRuleDecl::body(Self) -> TransitionStmt
+pub fn CascadeRuleDecl::cause_ent(Self) -> String
+pub fn CascadeRuleDecl::cause_on_born(Self) -> Bool
+pub fn CascadeRuleDecl::cause_state(Self) -> String
+pub fn CascadeRuleDecl::decl_ordinal(Self) -> Int32
+pub fn CascadeRuleDecl::from_states(Self) -> ReadOnlyArray[String]?
+pub fn CascadeRuleDecl::match_spec(Self) -> MatchSpec
+pub fn CascadeRuleDecl::name(Self) -> String
+pub fn CascadeRuleDecl::order(Self) -> OrderSpec?
+pub fn CascadeRuleDecl::owner_id(Self) -> Int32
+pub fn CascadeRuleDecl::param_expr(Self) -> Expr?
+pub fn CascadeRuleDecl::reached_state(Self) -> String?
+pub fn CascadeRuleDecl::shared_claims(Self) -> SharedBindingClaims?
+pub fn CascadeRuleDecl::shared_transition(Self) -> SharedTransitionSpec?
+pub fn CascadeRuleDecl::target_ent(Self) -> String
+pub fn CascadeRuleDecl::transition_tag(Self) -> String?
+pub fn CascadeRuleDecl::valid_from_states(Self) -> ReadOnlyArray[String]?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CheckConstraint {
+  NeqCols(name~ : String, col_a~ : String, col_b~ : String)
+  Predicate(name~ : String, expr~ : Expr)
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) struct ColRef {
+  entity : String
+  col : String
+}
+pub fn ColRef::new(String, String) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ColumnDecl {
+  name : String
+  value_type : ColumnValueType
+  role : ColumnRoleKind
+  nullable : Bool
+  sensitivity : FieldSensitivity
+  mutable_ref_target : (String, String)?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ColumnRoleKind {
+  Fact
+  ImmutableRef(target_entity~ : String, parent_ref_col~ : String)
+  Derived
+  Registered
+  State(states~ : ReadOnlyArray[String], initial_states~ : ReadOnlyArray[String])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ColumnValueType {
+  Text
+  Int64
+  Bool
+  Decimal(precision~ : Int32, scale~ : Int32)
+  Bytes
+  TimestampMs
+  Json
+  Vector(dims~ : Int32)
+}
+
+pub struct DecimalVal {
+}
+pub impl NumericValue for DecimalVal
+
+#derive(Eq, @debug.Debug)
+pub struct DerivedColumnDecl {
+  // private fields
+}
+pub fn DerivedColumnDecl::col(Self) -> String
+pub fn DerivedColumnDecl::def(Self) -> DerivedDef
+pub fn DerivedColumnDecl::entity(Self) -> String
+pub fn DerivedColumnDecl::owner_id(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DerivedDef {
+  SameRowScalar(expr~ : Expr)
+  GroupAggregate(source_entity~ : String, group_by_fks~ : ReadOnlyArray[FkPair], agg~ : AggOp, filter~ : Expr?)
+  Extremum(source_entity~ : String, group_by_fks~ : ReadOnlyArray[FkPair], kind~ : ExtremumKind, order_col~ : String, value_col~ : String, filter~ : Expr?)
+  Lookup(pointer_fk~ : FkPair, target_entity~ : String, target_col~ : String)
+  KeyedProjection(source_entity~ : String, key_cols~ : ReadOnlyArray[String], value_expr~ : Expr, reducer~ : ProjectionReducer?)
+}
+
+pub struct DerivedRole {
+}
+
+pub struct Entity[E] {
+  // private fields
+}
+pub fn[E] Entity::columns(Self[E]) -> ReadOnlyArray[ColumnDecl]
+pub fn[E] Entity::name(Self[E]) -> String
+pub fn[E] Entity::owner_id(Self[E]) -> Int32
+
+pub struct EntityAuthority[E] {
+  // private fields
+}
+pub fn[E] EntityAuthority::build_spec(Self[E], record_changes? : Bool, checks? : Array[CheckConstraint], uniques? : Array[UniqueConstraint], foreign_keys? : Array[ForeignKeyConstraint], derived? : Array[DerivedColumnDecl], gates? : Array[GateDecl]) -> EntitySpec
+pub fn[E] EntityAuthority::columns(Self[E]) -> ReadOnlyArray[ColumnDecl]
+pub fn[E, V, Vis] EntityAuthority::define_derived(Self[E], Field[E, V, DerivedRole, Vis], DerivedDef) -> DerivedColumnDecl
+pub fn[E] EntityAuthority::define_gate(Self[E], String, entered_state~ : String, refusal_code~ : String, predicate~ : Expr, decl_ordinal? : Int32) -> GateDecl
+pub fn[E] EntityAuthority::export_birth(Self[E], String, body~ : TransitionStmt, is_key_or_born? : Bool) -> NamedBirth[E, Unit]
+pub fn[E, P] EntityAuthority::export_param_birth(Self[E], P, String, body~ : TransitionStmt, is_key_or_born? : Bool) -> NamedBirth[E, P]
+pub fn[E, P] EntityAuthority::export_param_transition(Self[E], P, String, body~ : TransitionStmt, from_states? : Array[String]?, valid_from_states? : Array[String]?, transition_tag? : String?, reached_state? : String?) -> NamedTransition[E, P]
+pub fn[E] EntityAuthority::export_shared_transition(Self[E], String, body~ : TransitionStmt, from_states? : Array[String]?, valid_from_states? : Array[String]?, transition_tag? : String?, reached_state? : String?) -> SharedTransition[E]
+pub fn[E] EntityAuthority::export_transition(Self[E], String, body~ : TransitionStmt, from_states? : Array[String]?, valid_from_states? : Array[String]?, transition_tag? : String?, reached_state? : String?) -> NamedTransition[E, Unit]
+pub fn[E] EntityAuthority::name(Self[E]) -> String
+pub fn[E] EntityAuthority::owner_id(Self[E]) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub struct EntitySpec {
+  // private fields
+}
+pub fn EntitySpec::checks(Self) -> ReadOnlyArray[CheckConstraint]
+pub fn EntitySpec::columns(Self) -> ReadOnlyArray[ColumnDecl]
+pub fn EntitySpec::derived(Self) -> ReadOnlyArray[DerivedColumnDecl]
+pub fn EntitySpec::foreign_keys(Self) -> ReadOnlyArray[ForeignKeyConstraint]
+pub fn EntitySpec::gates(Self) -> ReadOnlyArray[GateDecl]
+pub fn EntitySpec::name(Self) -> String
+pub fn EntitySpec::owner_id(Self) -> Int32
+pub fn EntitySpec::record_changes(Self) -> Bool
+pub fn EntitySpec::uniques(Self) -> ReadOnlyArray[UniqueConstraint]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Expr {
+  LitInt(Int64)
+  LitDecimal(unscaled~ : String, scale~ : Int32)
+  LitString(String)
+  LitBool(Bool)
+  LitNull
+  TargetCol(entity~ : String, col~ : String)
+  CauseCol(entity~ : String, col~ : String)
+  EntityCol(entity~ : String, row_id_expr~ : Expr, col~ : String)
+  Param(String)
+  ArgField(String)
+  TargetPk
+  CausePk
+  CallerId
+  NowMs
+  Unary(UnaryOp, Expr)
+  Binary(BinaryOp, Expr, Expr)
+  IfElse(cond~ : Expr, then_expr~ : Expr, else_expr~ : Expr)
+  VisibleOr(col_expr~ : Expr, fallback~ : Expr)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ExternalProcessDecl {
+  name : String
+  host_entity : String
+  input_cols : ReadOnlyArray[ProjectedCol]
+  timeout_ms : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ExtremumKind {
+  Latest
+  Earliest
+}
+
+pub struct FactRole {
+}
+pub impl BirthAssignableRole for FactRole
+
+pub struct Field[E, V, R, Vis] {
+  // private fields
+}
+pub fn[E, V, R, Vis] Field::col_name(Self[E, V, R, Vis]) -> String
+pub fn[E, V, R, Vis] Field::col_ref(Self[E, V, R, Vis]) -> ColRef
+pub fn[E, V, R, Vis] Field::decl(Self[E, V, R, Vis]) -> ColumnDecl
+pub fn[E, V, R, Vis] Field::entity_name(Self[E, V, R, Vis]) -> String
+pub fn[E, V, R, Vis] Field::owner_id(Self[E, V, R, Vis]) -> Int32
+
+pub struct FieldMinter[E] {
+  // private fields
+}
+pub fn[E] FieldMinter::derived_bool(Self[E], String, nullable? : Bool) -> Field[E, Bool, DerivedRole, PublicVis]
+pub fn[E] FieldMinter::derived_decimal(Self[E], String, precision~ : Int32, scale~ : Int32, nullable? : Bool) -> Field[E, DecimalVal, DerivedRole, PublicVis]
+pub fn[E] FieldMinter::derived_int(Self[E], String, nullable? : Bool) -> Field[E, Int64, DerivedRole, PublicVis]
+pub fn[E] FieldMinter::derived_personal_string(Self[E], String, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool) -> Field[E, String, DerivedRole, PersonalVis]
+pub fn[E] FieldMinter::derived_secret_string(Self[E], String, nullable? : Bool) -> Field[E, String, DerivedRole, SecretVis]
+pub fn[E] FieldMinter::derived_string(Self[E], String, nullable? : Bool) -> Field[E, String, DerivedRole, PublicVis]
+pub fn[E] FieldMinter::fact_bool(Self[E], String, nullable? : Bool) -> Field[E, Bool, FactRole, PublicVis]
+pub fn[E] FieldMinter::fact_decimal(Self[E], String, precision~ : Int32, scale~ : Int32, nullable? : Bool) -> Field[E, DecimalVal, FactRole, PublicVis]
+pub fn[E] FieldMinter::fact_int(Self[E], String, nullable? : Bool) -> Field[E, Int64, FactRole, PublicVis]
+pub fn[E] FieldMinter::fact_personal_string(Self[E], String, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool) -> Field[E, String, FactRole, PersonalVis]
+pub fn[E, Target] FieldMinter::fact_ref(Self[E], Entity[Target], String, parent_ref_col? : String, nullable? : Bool) -> Field[E, String, ImmutableRefRole[Target], PublicVis]
+pub fn[E] FieldMinter::fact_secret_string(Self[E], String, nullable? : Bool) -> Field[E, String, FactRole, SecretVis]
+pub fn[E] FieldMinter::fact_string(Self[E], String, nullable? : Bool) -> Field[E, String, FactRole, PublicVis]
+pub fn[E] FieldMinter::fact_timestamp(Self[E], String, nullable? : Bool) -> Field[E, TimestampMs, FactRole, PublicVis]
+pub fn[E] FieldMinter::registered_bool(Self[E], String, nullable? : Bool) -> Field[E, Bool, RegisteredRole, PublicVis]
+pub fn[E] FieldMinter::registered_decimal(Self[E], String, precision~ : Int32, scale~ : Int32, nullable? : Bool) -> Field[E, DecimalVal, RegisteredRole, PublicVis]
+pub fn[E] FieldMinter::registered_int(Self[E], String, nullable? : Bool) -> Field[E, Int64, RegisteredRole, PublicVis]
+pub fn[E] FieldMinter::registered_json(Self[E], String, nullable? : Bool) -> Field[E, JsonVal, RegisteredRole, PublicVis]
+pub fn[E] FieldMinter::registered_personal_string(Self[E], String, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool) -> Field[E, String, RegisteredRole, PersonalVis]
+pub fn[E, Target] FieldMinter::registered_ref(Self[E], Entity[Target], String, parent_ref_col? : String, nullable? : Bool) -> Field[E, String, RegisteredRole, PublicVis]
+pub fn[E] FieldMinter::registered_secret_string(Self[E], String, nullable? : Bool) -> Field[E, String, RegisteredRole, SecretVis]
+pub fn[E] FieldMinter::registered_self_ref(Self[E], String, parent_ref_col? : String, nullable? : Bool) -> Field[E, String, RegisteredRole, PublicVis]
+pub fn[E] FieldMinter::registered_string(Self[E], String, nullable? : Bool) -> Field[E, String, RegisteredRole, PublicVis]
+pub fn[E] FieldMinter::registered_timestamp(Self[E], String, nullable? : Bool) -> Field[E, TimestampMs, RegisteredRole, PublicVis]
+pub fn[E] FieldMinter::registered_vector(Self[E], String, dims~ : Int32, nullable? : Bool) -> Field[E, VectorVal, RegisteredRole, PublicVis]
+pub fn[E] FieldMinter::state_col(Self[E], String, states~ : Array[String], initial_states~ : Array[String]) -> Field[E, String, StateRole[String], PublicVis]
+pub fn[E, S] FieldMinter::typed_state_col(Self[E], S, String, states~ : Array[String], initial_states~ : Array[String]) -> Field[E, String, StateRole[S], PublicVis]
+
+#derive(Eq, @debug.Debug)
+pub struct FieldPatch {
+  // private fields
+}
+pub fn FieldPatch::col(Self) -> String
+pub fn FieldPatch::entity(Self) -> String
+pub fn FieldPatch::kind(Self) -> FieldPatchKind
+pub fn FieldPatch::owner_id(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FieldPatchKind {
+  Set(expr~ : Expr, is_fact_init~ : Bool)
+  AddDelta(delta~ : Expr)
+  SetState(state~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FieldSensitivity {
+  Public
+  Secret
+  Personal(subject_entity~ : String, subject_path~ : ReadOnlyArray[String])
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) struct FkPair {
+  child_fk_col : String
+  parent_ref_col : String
+}
+pub fn FkPair::new(String, parent_ref_col? : String) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ForeignKeyConstraint {
+  name : String
+  child_fk_col : String
+  target_entity : String
+  parent_ref_col : String
+}
+
+#derive(Eq, @debug.Debug)
+pub struct GateDecl {
+  // private fields
+}
+pub fn GateDecl::decl_ordinal(Self) -> Int32
+pub fn GateDecl::entered_state(Self) -> String
+pub fn GateDecl::entity(Self) -> String
+pub fn GateDecl::name(Self) -> String
+pub fn GateDecl::owner_id(Self) -> Int32
+pub fn GateDecl::predicate(Self) -> Expr
+pub fn GateDecl::refusal_code(Self) -> String
+
+pub struct ImmutableRefRole[Target] {
+}
+pub impl[Target] BirthAssignableRole for ImmutableRefRole[Target]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct InteractionDecl {
+  name : String
+  params : ReadOnlyArray[ParamDecl]
+  reverify_caller_in_tx : Bool
+  caller_policy : PolicyExpr?
+  actions : ReadOnlyArray[ActionDecl]
+  outcome : OutcomeSpec
+}
+pub fn InteractionDecl::new(String, params? : Array[ParamDecl], reverify_caller_in_tx? : Bool, caller_policy? : PolicyExpr?, actions~ : Array[ActionDecl], outcome? : OutcomeSpec) -> Self
+
+pub struct JsonVal {
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MatchSpec {
+  MatchBorn(id_expr~ : Expr)
+  MatchKeyOrBorn(id_expr~ : Expr)
+  MatchConst(const_pk~ : String)
+  MatchSelf
+  MatchUpFk(fk_col~ : String, parent_ref_col~ : String)
+  MatchByColEq(target_col~ : String, scalar~ : ScalarRef, extra_filter~ : Expr?)
+}
+
+pub struct NamedBirth[E, P] {
+  // private fields
+}
+pub fn[E, P] NamedBirth::handle_id(Self[E, P]) -> Int32
+pub fn[E, P] NamedBirth::name(Self[E, P]) -> String
+
+pub struct NamedTransition[E, P] {
+  // private fields
+}
+pub fn[E, P] NamedTransition::handle_id(Self[E, P]) -> Int32
+pub fn[E, P] NamedTransition::name(Self[E, P]) -> String
+pub fn[E, P] NamedTransition::target_entity(Self[E, P]) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct NearestSpec {
+  vector_col : String
+  metric : VectorMetric
+  limit : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum OrderSpec {
+  ConstOrder(Int64)
+  TargetColOrder(col~ : String)
+  CauseColOrder(col~ : String)
+  ArgOrder(expr~ : Expr)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OutboxDecl {
+  name : String
+  topic : String
+  source_entity : String
+  trigger_state : String?
+  payload_cols : ReadOnlyArray[ProjectedCol]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum OutcomeSpec {
+  Unit
+  CreatedIds(entity~ : String)
+  UpdatedVersion(entity~ : String)
+  Projected(entity~ : String, cols~ : ReadOnlyArray[ProjectedCol])
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ParamDecl {
+  name : String
+  value_type : ColumnValueType
+  required : Bool
+}
+
+pub struct PersonalVis {
+}
+pub impl ProjectableVis for PersonalVis
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PolicyExpr {
+  AllowAll
+  DenyAll
+  Predicate(Expr)
+  Has(entity~ : String, predicate~ : PolicyExpr)
+  IsLive(subject_expr~ : Expr, is_caller_param_derived~ : Bool)
+  OnlyBy(col~ : String)
+  OnlyToExclude
+  And(PolicyExpr, PolicyExpr)
+  Or(PolicyExpr, PolicyExpr)
+  Not(PolicyExpr)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PolicyMode {
+  Allow
+  OnlyBy(col~ : String)
+  OnlyToExclude
+  CountOnly
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PolicySpec {
+  name : String
+  entity : String
+  mode : PolicyMode
+  shows_cols : ReadOnlyArray[String]
+  predicate : PolicyExpr
+}
+
+#derive(Eq, @debug.Debug)
+pub struct ProjectedCol {
+  // private fields
+}
+pub fn ProjectedCol::col(Self) -> String
+pub fn ProjectedCol::entity(Self) -> String
+pub fn ProjectedCol::sensitivity(Self) -> FieldSensitivity
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProjectionReducer {
+  Count
+  Sum(Expr)
+}
+
+pub struct PublicVis {
+}
+pub impl ProjectableVis for PublicVis
+
+#derive(Eq, @debug.Debug)
+pub struct QueryFilter {
+  // private fields
+}
+pub fn QueryFilter::expr(Self) -> Expr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct QuerySpec {
+  name : String
+  entity : String
+  filter : QueryFilter?
+  projections : ReadOnlyArray[ProjectedCol]
+  order_by : ReadOnlyArray[(String, SortDir)]
+  group_by : ReadOnlyArray[String]
+  nearest : NearestSpec?
+}
+
+pub struct RegisteredRole {
+}
+pub impl BirthAssignableRole for RegisteredRole
+pub impl PatchableRole for RegisteredRole
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RoundingMode {
+  HalfUp
+  HalfEven
+  Floor
+  Ceil
+  Truncate
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum ScalarRef {
+  ParamScalar(String)
+  ConstScalar(String)
+  CausePkScalar
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SchemaModule {
+  name : String
+  entities : ReadOnlyArray[EntitySpec]
+  interactions : ReadOnlyArray[InteractionDecl]
+  cascade_rules : ReadOnlyArray[CascadeRuleDecl]
+  policies : ReadOnlyArray[PolicySpec]
+  queries : ReadOnlyArray[QuerySpec]
+  outboxes : ReadOnlyArray[OutboxDecl]
+  timers : ReadOnlyArray[TimerDecl]
+  external_processes : ReadOnlyArray[ExternalProcessDecl]
+}
+pub fn SchemaModule::new(String, entities? : Array[EntitySpec], interactions? : Array[InteractionDecl], cascade_rules? : Array[CascadeRuleDecl], policies? : Array[PolicySpec], queries? : Array[QuerySpec], outboxes? : Array[OutboxDecl], timers? : Array[TimerDecl], external_processes? : Array[ExternalProcessDecl]) -> Self
+
+pub struct SecretVis {
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SharedBindingClaims {
+  from_states : ReadOnlyArray[String]?
+  valid_from_states : ReadOnlyArray[String]?
+  transition_tag : String?
+  reached_state : String?
+  claimed_pure_add : Bool?
+  has_custom_override_body : Bool
+}
+
+pub struct SharedTransition[E] {
+  // private fields
+}
+pub fn[E] SharedTransition::name(Self[E]) -> String
+pub fn[E] SharedTransition::spec(Self[E]) -> SharedTransitionSpec
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SharedTransitionSpec {
+  handle_id : Int32
+  owner_id : Int32
+  name : String
+  target_ent : String
+  from_states : ReadOnlyArray[String]?
+  valid_from_states : ReadOnlyArray[String]?
+  transition_tag : String?
+  reached_state : String?
+  body : TransitionStmt
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SortDir {
+  AscNullsFirst
+  DescNullsLast
+}
+
+pub struct StateRole[S] {
+}
+pub impl[S] BirthAssignableRole for StateRole[S]
+pub impl[S] PatchableRole for StateRole[S]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TimerDecl {
+  name : String
+  host_entity : String
+  due_at_col : String
+  target_transition_name : String
+  timezone : String?
+}
+
+pub struct TimestampMs {
+}
+pub impl NumericValue for TimestampMs
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TransitionStmt {
+  Skip
+  Refuse(code~ : String, branch_ordinal~ : Int32)
+  Patch(ReadOnlyArray[FieldPatch])
+  Branch(cond~ : Expr, then_branch~ : TransitionStmt, else_branch~ : TransitionStmt)
+  KeyOrBornBranch(on_born~ : TransitionStmt, on_existing~ : TransitionStmt)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UnaryOp {
+  Not
+  Neg
+  IsNull
+  IsNotNull
+  Abs
+  Substring(start~ : Int32, length~ : Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UniqueConstraint {
+  UniqueCols(name~ : String, cols~ : ReadOnlyArray[String])
+  SymmetricUnique(name~ : String, col_a~ : String, col_b~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum VectorMetric {
+  Cosine
+  L2
+}
+
+pub struct VectorVal {
+}
+
+// Type aliases
+
+// Traits
+pub trait BirthAssignableRole {
+}
+
+pub trait NumericValue {
+}
+pub impl NumericValue for Int64
+
+pub trait PatchableRole {
+}
+
+pub trait ProjectableVis {
+}

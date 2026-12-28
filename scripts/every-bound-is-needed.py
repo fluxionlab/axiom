@@ -199,7 +199,7 @@ def parse_moon_pkg_import_entries(
     cleaned = re.sub(r"//[^\n]*", "", pkg_text)
     entries: list[tuple[str, str | None, str | None]] = []
     block_re = re.compile(r'import\s*\{([^}]*)\}(?:\s*for\s*"([^"]+)")?', re.S)
-    entry_re = re.compile(r'"([^"]+)"(?:\s+as\s+@?([A-Za-z_][A-Za-z0-9_]*))?')
+    entry_re = re.compile(r'"([^"]+)"(?:\s+(?:as\s+@?|@)([A-Za-z_][A-Za-z0-9_]*))?')
     for m in block_re.finditer(cleaned):
         body, scope = m.group(1), m.group(2)
         for em in entry_re.finditer(body):
@@ -965,6 +965,20 @@ pub fn[E : @ontology.EntityRole, R : @ontology.PatchableRole[E] + @ontology.Writ
     )
     assert any("FORBIDDEN_RAW_JSON_CALL" in e for e in bad_raw), bad_raw
 
+    # 2b. MoonBit 1.0 moon.pkg `@alias` and legacy `as @alias` import parsing
+    alias_pkg_text = '''
+import {
+  "fluxionlab/axiom/internal/text" @t_modern,
+  "moonbitlang/core/json" as @j_legacy,
+}
+'''
+    parsed_aliases = parse_moon_pkg_import_entries(alias_pkg_text)
+    assert ("fluxionlab/axiom/internal/text", "t_modern", None) in parsed_aliases, parsed_aliases
+    assert ("moonbitlang/core/json", "j_legacy", None) in parsed_aliases, parsed_aliases
+    assert "t_modern" in aliases_for_pkg(
+        alias_pkg_text, "fluxionlab/axiom/internal/text", "text"
+    )
+
     # 3. driver -> @core symbol-level allowlist (including import aliases) & Cap leak checks
     assert check_driver_core_symbol_allowlist_text(
         "ok.mbt", "let d = @core.DecimalValue::{ unscaled, scale }"
@@ -1040,6 +1054,24 @@ pub fn SqlPlanOp::op_tag(self : SqlPlanOp) -> PlanOpTag {
         assert (syn_root / "src" / "internal" / "joined" / "moon.pkg").is_file(), (
             "transitive closure missed src/internal/joined"
         )
+
+        # Isolate synthetic workspace from any real new public packages and non-baseline
+        # must-not-compile suites already present in ROOT.
+        for pkg_name in NEW_PUBLIC_PKG_NAMES:
+            shutil.rmtree(syn_root / "src" / pkg_name, ignore_errors=True)
+        mnc_src_dir = syn_root / "scripts" / "must-not-compile" / "src"
+        if mnc_src_dir.is_dir():
+            for child in list(mnc_src_dir.iterdir()):
+                if child.name != "refused":
+                    if child.is_dir():
+                        shutil.rmtree(child, ignore_errors=True)
+                    else:
+                        child.unlink(missing_ok=True)
+            ref_dir = mnc_src_dir / "refused"
+            if ref_dir.is_dir():
+                for mbt_f in list(ref_dir.glob("*.mbt")):
+                    if mbt_f.name != "driver_access.mbt":
+                        mbt_f.unlink(missing_ok=True)
 
         # Create a synthetic src/ontology package with 1 sealed trait + 1 multiline generic bound
         onto_dir = syn_root / "src" / "ontology"

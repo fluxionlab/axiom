@@ -1,0 +1,194 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/plan"
+
+import {
+  "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/ontology",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const MAX_COMPILED_CASCADE_LAYERS : Int32 = 64
+
+pub fn compile_modules(Array[@ontology.SchemaModule]) -> CompiledPlan raise PlanError
+
+pub fn compiled_plan_internal_seal(@kernel.Cap, CompiledPlan) -> Int32
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror PlanError {
+  DuplicateEntityDeclaration(entity~ : String)
+  UnknownEntity(entity~ : String, context~ : String)
+  UnknownColumn(entity~ : String, col~ : String, context~ : String)
+  OwnerMismatch(entity~ : String, expected_owner_id~ : Int32, actual_owner_id~ : Int32)
+  TargetOwnershipViolation(decl~ : String, expected_entity~ : String, actual_entity~ : String)
+  DerivedColumnWriteForbidden(decl~ : String, entity~ : String, col~ : String)
+  FactColumnImmutable(decl~ : String, entity~ : String, col~ : String)
+  MissingToStatesOnStateWrite(entity~ : String, decl~ : String)
+  InvalidDynamicStateWrite(entity~ : String, decl~ : String)
+  RootActionCannotUseCauseColOrder(decl~ : String)
+  InvalidCauseTrigger(decl~ : String, reason~ : String)
+  SharedTransitionViolation(decl~ : String, reason~ : String)
+  SameRowScalarViolation(entity~ : String, col~ : String, reason~ : String)
+  MutableUniqueCannotBeFkTarget(entity~ : String, col~ : String, context~ : String)
+  MutableKeyInKeyedProjection(entity~ : String, col~ : String, key_col~ : String)
+  DerivedCycle(cycle~ : ReadOnlyArray[String])
+  IncompleteStateMetadataForUnrestrictedTransition(entity~ : String, decl~ : String)
+  BornInCascadeScc(entity~ : String)
+  ReentrantStateInScc(entity~ : String, state~ : String)
+  SelfReferentialFkInScc(entity~ : String, hop~ : String)
+  MutableOrNullableFkInScc(entity~ : String, col~ : String)
+  NonFunctionalHopInScc(from_node~ : String, to_node~ : String, hop~ : String)
+  MultiParentFkBranchInScc(entity~ : String)
+  NoUniqueCommonRootInScc(roots~ : ReadOnlyArray[String])
+  EntityFkCycleInScc(entity~ : String)
+  DisconnectedRootInScc(entity~ : String, root~ : String)
+  PotentialInvarianceViolated(from_node~ : String, to_node~ : String)
+  CascadeBoundOverflow
+  CascadeBoundExceedsLimit(bound~ : Int32, limit~ : Int32)
+  CompileNeedsOrder(decls~ : ReadOnlyArray[String], reason~ : String)
+  SecretColumnProjectionForbidden(context~ : String, entity~ : String, col~ : String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct CascadeGraphPlan {
+  max_layers : Int32
+  sccs : ReadOnlyArray[CascadeSccInfo]
+  total_static_checks_visited : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CascadeSccInfo {
+  scc_id : Int32
+  nodes : ReadOnlyArray[TriggerNode]
+  is_nontrivial : Bool
+  common_root : String?
+  layer_bound : Int32
+  has_intra_down : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CompiledIndexSpec {
+  name : String
+  entity : String
+  cols : ReadOnlyArray[(String, @ontology.SortDir)]
+  unique : Bool
+  partial_where : String?
+  vector_metric : @ontology.VectorMetric?
+  reason : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CompiledInteractionPlan {
+  name : String
+  isolation : IsolationLevel
+  max_layers : Int32
+  static_checks_visited : Int32
+  layers : ReadOnlyArray[CompiledLayerPlan]
+  touched_entities : ReadOnlyArray[String]
+  required_scc_gates : ReadOnlyArray[Int64]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CompiledLayerPlan {
+  layer_index : Int32
+  active_decl_names : ReadOnlyArray[String]
+  collision_groups : ReadOnlyArray[LayerCollisionGroup]
+  fold_entities : ReadOnlyArray[String]
+  set_entities : ReadOnlyArray[String]
+  mixed_fold_set_entities : ReadOnlyArray[String]
+  has_cross_table_war_cycle : Bool
+  war_entity_order : ReadOnlyArray[String]
+}
+
+pub struct CompiledPlan {
+  // private fields
+}
+pub fn CompiledPlan::cascade_graph(Self) -> CascadeGraphPlan
+pub fn CompiledPlan::cascade_rules(Self) -> ReadOnlyArray[@ontology.CascadeRuleDecl]
+pub fn CompiledPlan::derived_graph(Self) -> DerivedGraphPlan
+pub fn CompiledPlan::entities(Self) -> ReadOnlyArray[@ontology.EntitySpec]
+pub fn CompiledPlan::indexes(Self) -> ReadOnlyArray[CompiledIndexSpec]
+pub fn CompiledPlan::interaction(Self, String) -> CompiledInteractionPlan?
+pub fn CompiledPlan::interactions(Self) -> ReadOnlyArray[CompiledInteractionPlan]
+pub fn CompiledPlan::listing(Self) -> String
+pub fn CompiledPlan::listing_items(Self) -> ReadOnlyArray[ListingItem]
+pub fn CompiledPlan::table_write_graph(Self) -> TableWriteGraphPlan
+pub fn CompiledPlan::unique_constraints(Self) -> ReadOnlyArray[CompiledUniqueConstraint]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CompiledUniqueConstraint {
+  name : String
+  entity : String
+  cols : ReadOnlyArray[String]
+  is_symmetric : Bool
+  mode : UniqueMode
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DerivedGraphPlan {
+  topo_order : ReadOnlyArray[@ontology.ColRef]
+  direct_deps : ReadOnlyArray[(@ontology.ColRef, ReadOnlyArray[@ontology.ColRef])]
+  transitive_closure : ReadOnlyArray[(@ontology.ColRef, ReadOnlyArray[@ontology.ColRef])]
+}
+pub fn DerivedGraphPlan::closure_of(Self, @ontology.ColRef) -> ReadOnlyArray[@ontology.ColRef]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum IsolationLevel {
+  ReadCommitted
+  Serializable
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LayerCollisionGroup {
+  decl_names : ReadOnlyArray[String]
+  exempt_pure_add : Bool
+  exempt_shared_transition : Bool
+  requires_fold : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ListingItem {
+  category : String
+  subject : String
+  detail : String
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum Multiplicity {
+  One
+  Many
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TableSccInfo {
+  scc_id : Int32
+  entities : ReadOnlyArray[String]
+  has_self_reverse_loop : Bool
+  advisory_gate_id : Int64?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TableWriteGraphPlan {
+  entity_lock_order : ReadOnlyArray[(String, Int32)]
+  sccs : ReadOnlyArray[TableSccInfo]
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum TriggerNode {
+  Born(entity~ : String)
+  Enters(entity~ : String, state~ : String)
+}
+pub fn TriggerNode::entity(Self) -> String
+pub fn TriggerNode::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UniqueMode {
+  ImmediateImmutable
+  DeferredMutable
+}
+
+// Type aliases
+
+// Traits

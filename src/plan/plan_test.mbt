@@ -1,0 +1,2494 @@
+///|
+priv enum W1 {
+  W1
+}
+
+///|
+priv enum W2 {
+  W2
+}
+
+///|
+priv enum W3 {
+  W3
+}
+
+///|
+priv enum W4 {
+  W4
+}
+
+///|
+fn compile_err(mods : Array[@ontology.SchemaModule]) -> @plan.PlanError? {
+  try {
+    let _ = @plan.compile_modules(mods)
+    None
+  } catch {
+    e => Some(e)
+  }
+}
+
+///|
+test "plan: duplicate entity declaration is rejected" {
+  let (a1, _, _) = @ontology.define_entity(W1, "Order", fn(m) {
+    m.fact_string("id")
+  })
+  let (a2, _, _) = @ontology.define_entity(W2, "Order", fn(m) {
+    m.fact_string("id")
+  })
+  let m1 = @ontology.SchemaModule::new("m1", entities=[a1.build_spec()])
+  let m2 = @ontology.SchemaModule::new("m2", entities=[a2.build_spec()])
+  match compile_err([m1, m2]) {
+    Some(@plan.PlanError::DuplicateEntityDeclaration(entity="Order")) => ()
+    _ => fail("expected DuplicateEntityDeclaration(Order)")
+  }
+}
+
+///|
+test "plan: derived column cycle rejected (Scenario 56) & multi-hop transitive closure" {
+  let (a_auth, _, (x_col, y_col)) = @ontology.define_entity(W1, "A", fn(m) {
+    (m.derived_int("x"), m.derived_int("y"))
+  })
+  let d_x = a_auth.define_derived(
+    x_col,
+    @ontology.DerivedDef::SameRowScalar(expr=@ontology.field_expr(y_col)),
+  )
+  let d_y = a_auth.define_derived(
+    y_col,
+    @ontology.DerivedDef::SameRowScalar(expr=@ontology.field_expr(x_col)),
+  )
+  let cyc_mod = @ontology.SchemaModule::new("cyc", entities=[
+    a_auth.build_spec(derived=[d_x, d_y]),
+  ])
+  match compile_err([cyc_mod]) {
+    Some(@plan.PlanError::DerivedCycle(..)) => ()
+    _ => fail("expected DerivedCycle")
+  }
+
+  // Valid 2-hop transitive closure: line.units -> line.amount -> cart.total
+  let (cart_auth, cart_ent, (_cid, total_col)) = @ontology.define_entity(
+    W1,
+    "Cart",
+    fn(m) { (m.fact_string("id"), m.derived_int("total")) },
+  )
+  let (line_auth, _line_ent, (_lid, cart_fk, units_col, price_col, amount_col)) = @ontology.define_entity(
+    W2,
+    "Line",
+    fn(m) {
+      (
+        m.fact_string("id"),
+        m.fact_ref(cart_ent, "cart_id"),
+        m.registered_int("units"),
+        m.fact_int("price"),
+        m.derived_int("amount"),
+      )
+    },
+  )
+  let d_amount = line_auth.define_derived(
+    amount_col,
+    @ontology.DerivedDef::SameRowScalar(
+      expr=@ontology.Expr::Binary(
+        @ontology.BinaryOp::Mul,
+        @ontology.field_expr(units_col),
+        @ontology.field_expr(price_col),
+      ),
+    ),
+  )
+  let d_total = cart_auth.define_derived(
+    total_col,
+    @ontology.DerivedDef::GroupAggregate(
+      source_entity="Line",
+      group_by_fks=ReadOnlyArray::from_array([@ontology.FkPair::new("cart_id")]),
+      agg=@ontology.AggOp::Sum(@ontology.field_expr(amount_col)),
+      filter=None,
+    ),
+  )
+  let ok_mod = @ontology.SchemaModule::new("ok", entities=[
+    cart_auth.build_spec(derived=[d_total]),
+    line_auth.build_spec(derived=[d_amount]),
+  ])
+  let plan = @plan.compile_modules([ok_mod])
+  let dg = plan.derived_graph()
+  assert_eq(dg.topo_order.length(), 2)
+  assert_eq(dg.topo_order[0], @ontology.ColRef::new("Line", "amount"))
+  assert_eq(dg.topo_order[1], @ontology.ColRef::new("Cart", "total"))
+  let cl_units = dg.closure_of(@ontology.ColRef::new("Line", "units"))
+  assert_eq(cl_units.length(), 2)
+  let cl_fk = dg.closure_of(cart_fk.col_ref())
+  assert_eq(cl_fk.length(), 1)
+  assert_eq(cl_fk[0], @ontology.ColRef::new("Cart", "total"))
+}
+
+///|
+test "plan: same_row_scalar rejects cross-row and cross-entity reads" {
+  let (emp_auth, _, (_eid, mgr_col, name_col, bad_col)) = @ontology.define_entity(
+    W1,
+    "Emp",
+    fn(m) {
+      (
+        m.fact_string("id"),
+        m.registered_self_ref("mgr_id"),
+        m.registered_string("name"),
+        m.derived_string("forged_mgr"),
+      )
+    },
+  )
+  let d_bad = emp_auth.define_derived(
+    bad_col,
+    @ontology.DerivedDef::SameRowScalar(
+      expr=@ontology.row_field_expr(name_col, @ontology.field_expr(mgr_col)),
+    ),
+  )
+  match
+    compile_err([
+      @ontology.SchemaModule::new("bad_sr", entities=[
+        emp_auth.build_spec(derived=[d_bad]),
+      ]),
+    ]) {
+    Some(@plan.PlanError::SameRowScalarViolation(..)) => ()
+    _ => fail("expected SameRowScalarViolation")
+  }
+}
+
+///|
+test "plan: Born in cascade SCC rejected (Scenario 57 & direct Born->Born)" {
+  let (inv_auth, inv_ent, (id_col, cost_col)) = @ontology.define_entity(
+    W1,
+    "Invoice",
+    fn(m) { (m.fact_string("id"), m.fact_int("cost")) },
+  )
+  let birth_inv = inv_auth.export_birth(
+    "birth_inv",
+    body=@ontology.patch_stmt([
+      @ontology.birth_set(inv_auth, id_col, @ontology.Expr::TargetPk),
+      @ontology.birth_set(inv_auth, cost_col, @ontology.Expr::LitInt(1L)),
+    ]),
+  )
+  let r_self_born = @ontology.bind_birth_on_born(
+    "born_self",
+    inv_ent,
+    birth_inv,
+    id_expr=@ontology.Expr::CausePk,
+  )
+  let m = @ontology.SchemaModule::new(
+    "born_cyc",
+    entities=[inv_auth.build_spec()],
+    cascade_rules=[r_self_born],
+  )
+  match compile_err([m]) {
+    Some(@plan.PlanError::BornInCascadeScc(entity="Invoice")) => ()
+    _ => fail("expected BornInCascadeScc(Invoice)")
+  }
+}
+
+///|
+test "plan: reentrant state in SCC & multi-dest unrestricted predecessor rejected (Scenarios 58 & 67)" {
+  let (doc_auth, doc_ent, st_col) = @ontology.define_entity(W1, "Doc", fn(m) {
+    m.state_col("state", states=["draft", "review", "hold"], initial_states=[
+      "draft",
+    ])
+  })
+  let tr_multi = doc_auth.export_transition(
+    "flip_review_or_hold",
+    body=@ontology.TransitionStmt::Branch(
+      cond=@ontology.Expr::LitBool(true),
+      then_branch=@ontology.patch_stmt([
+        @ontology.patch_state(doc_auth, st_col, "review"),
+      ]),
+      else_branch=@ontology.patch_stmt([
+        @ontology.patch_state(doc_auth, st_col, "hold"),
+      ]),
+    ),
+  )
+  let r1 = @ontology.bind_transition_on_enter(
+    "on_review_to_hold",
+    doc_ent,
+    cause_state="review",
+    tr_multi,
+    match_spec=@ontology.MatchSpec::MatchSelf,
+  )
+  let r2 = @ontology.bind_transition_on_enter(
+    "on_hold_to_review",
+    doc_ent,
+    cause_state="hold",
+    tr_multi,
+    match_spec=@ontology.MatchSpec::MatchSelf,
+  )
+  match
+    compile_err([
+      @ontology.SchemaModule::new("s67", entities=[doc_auth.build_spec()], cascade_rules=[
+        r1, r2,
+      ]),
+    ]) {
+    Some(@plan.PlanError::ReentrantStateInScc(entity="Doc", ..)) => ()
+    _ => fail("expected ReentrantStateInScc(Doc)")
+  }
+}
+
+///|
+test "plan: state write without literal to_states rejected (Scenario 88 / M28)" {
+  let (item_auth, _, st_col) = @ontology.define_entity(W1, "Item", fn(m) {
+    m.state_col("state", states=["open", "closed"], initial_states=["open"])
+  })
+  let bad_tr = item_auth.export_param_transition(
+    "",
+    "dyn_state",
+    body=@ontology.patch_stmt([
+      @ontology.patch_set(item_auth, st_col, @ontology.Expr::Param("next_st")),
+    ]),
+  )
+  let act = @ontology.bind_action(
+    "go",
+    bad_tr,
+    match_spec=@ontology.MatchSpec::MatchConst(const_pk="i1"),
+  )
+  let inter = @ontology.InteractionDecl::new("run", actions=[act])
+  match
+    compile_err([
+      @ontology.SchemaModule::new("s88", entities=[item_auth.build_spec()], interactions=[
+        inter,
+      ]),
+    ]) {
+    Some(@plan.PlanError::InvalidDynamicStateWrite(entity="Item", decl="go")) =>
+      ()
+    _ => fail("expected InvalidDynamicStateWrite")
+  }
+}
+
+///|
+test "plan: bipartite 2-FK cycle & 4-node M:N join table cycle rejected (Scenarios 30 & 34)" {
+  let (left_auth, left_ent, l_st) = @ontology.define_entity(W1, "Left", fn(m) {
+    m.state_col("state", states=["a", "b"], initial_states=["a"])
+  })
+  let (right_auth, right_ent, r_st) = @ontology.define_entity(W2, "Right", fn(
+    m,
+  ) {
+    m.state_col("state", states=["a", "b"], initial_states=["a"])
+  })
+  let (link_auth, link_ent, (_lfk, _rfk, lk_st)) = @ontology.define_entity(
+    W3,
+    "Link",
+    fn(m) {
+      (
+        m.fact_ref(left_ent, "left_id"),
+        m.fact_ref(right_ent, "right_id"),
+        m.state_col("state", states=["x", "y"], initial_states=["x"]),
+      )
+    },
+  )
+  let tr_l = left_auth.export_transition(
+    "l_b",
+    from_states=Some(["a"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(left_auth, l_st, "b")]),
+  )
+  let tr_r = right_auth.export_transition(
+    "r_b",
+    from_states=Some(["a"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(right_auth, r_st, "b")]),
+  )
+  let tr_lk = link_auth.export_transition(
+    "lk_y",
+    from_states=Some(["x"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(link_auth, lk_st, "y")]),
+  )
+  let rules = [
+    @ontology.bind_transition_on_enter(
+      "l_to_lk",
+      left_ent,
+      cause_state="b",
+      tr_lk,
+      match_spec=@ontology.MatchSpec::MatchByColEq(
+        target_col="left_id",
+        scalar=@ontology.ScalarRef::CausePkScalar,
+        extra_filter=None,
+      ),
+    ),
+    @ontology.bind_transition_on_enter(
+      "lk_to_r",
+      link_ent,
+      cause_state="y",
+      tr_r,
+      match_spec=@ontology.MatchSpec::MatchUpFk(
+        fk_col="right_id",
+        parent_ref_col="id",
+      ),
+    ),
+    @ontology.bind_transition_on_enter(
+      "r_to_lk",
+      right_ent,
+      cause_state="b",
+      tr_lk,
+      match_spec=@ontology.MatchSpec::MatchByColEq(
+        target_col="right_id",
+        scalar=@ontology.ScalarRef::CausePkScalar,
+        extra_filter=None,
+      ),
+    ),
+    @ontology.bind_transition_on_enter(
+      "lk_to_l",
+      link_ent,
+      cause_state="y",
+      tr_l,
+      match_spec=@ontology.MatchSpec::MatchUpFk(
+        fk_col="left_id",
+        parent_ref_col="id",
+      ),
+    ),
+  ]
+  match
+    compile_err([
+      @ontology.SchemaModule::new(
+        "mn_cyc",
+        entities=[
+          left_auth.build_spec(),
+          right_auth.build_spec(),
+          link_auth.build_spec(),
+        ],
+        cascade_rules=rules,
+      ),
+    ]) {
+    Some(@plan.PlanError::MultiParentFkBranchInScc(entity="Link")) => ()
+    _ => fail("expected MultiParentFkBranchInScc(Link)")
+  }
+}
+
+///|
+test "plan: fiber-closed parent-child SCC accepted with exact B_0=3 (Scenario 31 & 36)" {
+  let (ord_auth, ord_ent, o_st) = @ontology.define_entity(W1, "Order", fn(m) {
+    m.state_col("state", states=["open", "closing"], initial_states=["open"])
+  })
+  let (esc_auth, esc_ent, (_oid, e_st)) = @ontology.define_entity(
+    W2,
+    "Escrow",
+    fn(m) {
+      (
+        m.fact_ref(ord_ent, "order_id"),
+        m.state_col("state", states=["held", "releasing"], initial_states=[
+          "held",
+        ]),
+      )
+    },
+  )
+  let sh_close = ord_auth.export_shared_transition(
+    "close_order",
+    from_states=Some(["open"]),
+    transition_tag=Some("close"),
+    reached_state=Some("closing"),
+    body=@ontology.patch_stmt([@ontology.patch_state(ord_auth, o_st, "closing")]),
+  )
+  let tr_rel = esc_auth.export_transition(
+    "rel_escrow",
+    from_states=Some(["held"]),
+    body=@ontology.patch_stmt([
+      @ontology.patch_state(esc_auth, e_st, "releasing"),
+    ]),
+  )
+  let r1 = @ontology.bind_transition_on_enter(
+    "ord_fan_esc",
+    ord_ent,
+    cause_state="closing",
+    tr_rel,
+    match_spec=@ontology.MatchSpec::MatchByColEq(
+      target_col="order_id",
+      scalar=@ontology.ScalarRef::CausePkScalar,
+      extra_filter=None,
+    ),
+  )
+  let r2 = @ontology.bind_shared_transition_on_enter(
+    "esc_close_ord",
+    esc_ent,
+    cause_state="releasing",
+    sh_close,
+    match_spec=@ontology.MatchSpec::MatchUpFk(
+      fk_col="order_id",
+      parent_ref_col="id",
+    ),
+  )
+  let act = @ontology.bind_shared_action(
+    "close_root",
+    sh_close,
+    match_spec=@ontology.MatchSpec::MatchConst(const_pk="o1"),
+  )
+  let plan = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "s31",
+      entities=[ord_auth.build_spec(), esc_auth.build_spec()],
+      cascade_rules=[r1, r2],
+      interactions=[@ontology.InteractionDecl::new("close", actions=[act])],
+    ),
+  ])
+  let cg = plan.cascade_graph()
+  assert_eq(cg.max_layers, 3)
+  let mut found_scc = false
+  for scc in cg.sccs {
+    if scc.is_nontrivial {
+      found_scc = true
+      assert_eq(scc.common_root, Some("Order"))
+      assert_eq(scc.layer_bound, 3)
+      assert_eq(scc.has_intra_down, true)
+    }
+  }
+  assert_true(found_scc)
+}
+
+///|
+test "plan: depth-65 sequential chain rejected & wide 1->70 fan-out accepted (Scenario 43)" {
+  let ents : Array[@ontology.EntitySpec] = []
+  let rules : Array[@ontology.CascadeRuleDecl] = []
+  let mut prev_ent : @ontology.Entity[W1]? = None
+  for k = 0; k < 66; k = k + 1 {
+    let ename = "E\{k}"
+    let (auth, ent, (_pid, st_col)) = @ontology.define_entity(W1, ename, fn(m) {
+      (
+        m.fact_string("p_id"),
+        m.state_col("state", states=["s0", "s1"], initial_states=["s0"]),
+      )
+    })
+    ents.push(auth.build_spec())
+    match prev_ent {
+      Some(pe) => {
+        let tr = auth.export_transition(
+          "tr_\{k}",
+          from_states=Some(["s0"]),
+          body=@ontology.patch_stmt([@ontology.patch_state(auth, st_col, "s1")]),
+        )
+        rules.push(
+          @ontology.bind_transition_on_enter(
+            "hop_\{k}",
+            pe,
+            cause_state="s1",
+            tr,
+            match_spec=@ontology.MatchSpec::MatchUpFk(
+              fk_col="p_id",
+              parent_ref_col="id",
+            ),
+          ),
+        )
+      }
+      None => ()
+    }
+    prev_ent = Some(ent)
+  }
+  match
+    compile_err([
+      @ontology.SchemaModule::new("deep65", entities=ents, cascade_rules=rules),
+    ]) {
+    Some(@plan.PlanError::CascadeBoundExceedsLimit(..)) => ()
+    _ => fail("expected CascadeBoundExceedsLimit")
+  }
+
+  let (root_auth, root_ent, root_st) = @ontology.define_entity(W1, "Root", fn(
+    m,
+  ) {
+    m.state_col("state", states=["s0", "s1"], initial_states=["s0"])
+  })
+  let wide_ents : Array[@ontology.EntitySpec] = [root_auth.build_spec()]
+  let wide_rules : Array[@ontology.CascadeRuleDecl] = []
+  for k = 0; k < 70; k = k + 1 {
+    let (la, _le, (_rfk, lst)) = @ontology.define_entity(W2, "Leaf\{k}", fn(m) {
+      (
+        m.fact_ref(root_ent, "root_id"),
+        m.state_col("state", states=["s0", "s1"], initial_states=["s0"]),
+      )
+    })
+    wide_ents.push(la.build_spec())
+    let tr = la.export_transition(
+      "leaf_go_\{k}",
+      from_states=Some(["s0"]),
+      body=@ontology.patch_stmt([@ontology.patch_state(la, lst, "s1")]),
+    )
+    wide_rules.push(
+      @ontology.bind_transition_on_enter(
+        "r_leaf_\{k}",
+        root_ent,
+        cause_state="s1",
+        tr,
+        match_spec=@ontology.MatchSpec::MatchByColEq(
+          target_col="root_id",
+          scalar=@ontology.ScalarRef::CausePkScalar,
+          extra_filter=None,
+        ),
+      ),
+    )
+  }
+  let root_tr = root_auth.export_transition(
+    "root_go",
+    from_states=Some(["s0"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(root_auth, root_st, "s1")]),
+  )
+  let wide_plan = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "wide70",
+      entities=wide_ents,
+      cascade_rules=wide_rules,
+      interactions=[
+        @ontology.InteractionDecl::new("go", actions=[
+          @ontology.bind_action(
+            "a0",
+            root_tr,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="r0"),
+          ),
+        ]),
+      ],
+    ),
+  ])
+  assert_eq(wide_plan.cascade_graph().max_layers, 2)
+}
+
+///|
+test "plan: DeferredMutable unique is Many (Scenario 68), rejected as FK target & KeyedProjection key" {
+  let (a_auth, a_ent, (_id, _code_col, val_col)) = @ontology.define_entity(
+    W1,
+    "Account",
+    fn(m) {
+      (
+        m.fact_string("id"),
+        m.registered_string("code"),
+        m.registered_int("val"),
+      )
+    },
+  )
+  let a_spec = a_auth.build_spec(uniques=[
+    @ontology.UniqueConstraint::UniqueCols(
+      name="uq_code",
+      cols=ReadOnlyArray::from_array(["code"]),
+    ),
+  ])
+  let (g_auth, _, (_gid, tot_col)) = @ontology.define_entity(W2, "Summary", fn(
+    m,
+  ) {
+    (m.fact_string("id"), m.derived_int("tot"))
+  })
+  let d_tot = g_auth.define_derived(
+    tot_col,
+    @ontology.DerivedDef::GroupAggregate(
+      source_entity="Account",
+      group_by_fks=ReadOnlyArray::from_array([@ontology.FkPair::new("id")]),
+      agg=@ontology.AggOp::Sum(@ontology.field_expr(val_col)),
+      filter=None,
+    ),
+  )
+  let tr_bump = a_auth.export_transition(
+    "bump",
+    body=@ontology.patch_stmt([
+      @ontology.patch_set(
+        a_auth,
+        val_col,
+        @ontology.Expr::Binary(
+          @ontology.BinaryOp::Add,
+          @ontology.row_field_expr(tot_col, @ontology.Expr::LitString("s1")),
+          @ontology.Expr::LitInt(1L),
+        ),
+      ),
+    ]),
+  )
+  let act_def_uq = @ontology.bind_action(
+    "by_mutable_code",
+    tr_bump,
+    match_spec=@ontology.MatchSpec::MatchByColEq(
+      target_col="code",
+      scalar=@ontology.ScalarRef::ConstScalar("C1"),
+      extra_filter=None,
+    ),
+  )
+  match
+    compile_err([
+      @ontology.SchemaModule::new(
+        "s68",
+        entities=[a_spec, g_auth.build_spec(derived=[d_tot])],
+        interactions=[
+          @ontology.InteractionDecl::new("run", actions=[act_def_uq]),
+        ],
+      ),
+    ]) {
+    Some(@plan.PlanError::CompileNeedsOrder(..)) => ()
+    _ => fail("expected CompileNeedsOrder for DeferredMutable unique")
+  }
+
+  let (c_auth, _, _) = @ontology.define_entity(W3, "Child", fn(m) {
+    m.fact_ref(a_ent, "acct_code", parent_ref_col="code")
+  })
+  match
+    compile_err([
+      @ontology.SchemaModule::new("bad_fk", entities=[
+        a_spec,
+        c_auth.build_spec(),
+      ]),
+    ]) {
+    Some(
+      @plan.PlanError::MutableUniqueCannotBeFkTarget(
+        entity="Account",
+        col="code",
+        ..
+      ),
+    ) => ()
+    _ => fail("expected MutableUniqueCannotBeFkTarget")
+  }
+
+  let (p_auth, _, p_val) = @ontology.define_entity(W4, "Proj", fn(m) {
+    m.derived_int("pv")
+  })
+  let d_kp = p_auth.define_derived(
+    p_val,
+    @ontology.DerivedDef::KeyedProjection(
+      source_entity="Account",
+      key_cols=ReadOnlyArray::from_array(["code"]),
+      value_expr=@ontology.field_expr(val_col),
+      reducer=None,
+    ),
+  )
+  match
+    compile_err([
+      @ontology.SchemaModule::new("bad_kp", entities=[
+        a_spec,
+        p_auth.build_spec(derived=[d_kp]),
+      ]),
+    ]) {
+    Some(
+      @plan.PlanError::MutableKeyInKeyedProjection(
+        entity="Proj",
+        col="pv",
+        key_col="code",
+      ),
+    ) => ()
+    _ => fail("expected MutableKeyInKeyedProjection")
+  }
+}
+
+///|
+test "plan: schema-level is_batch rejects unordered batch (Scenario 01 & 72) and tied ordinals (Scenario 41 & 47)" {
+  let (slot_auth, slot_ent, (_sid, taken_col)) = @ontology.define_entity(
+    W1,
+    "Slot",
+    fn(m) { (m.fact_string("id"), m.derived_int("taken")) },
+  )
+  let (bk_auth, _, (bid, slot_fk, st_col)) = @ontology.define_entity(
+    W2,
+    "Booking",
+    fn(m) {
+      (
+        m.fact_string("id"),
+        m.fact_ref(slot_ent, "slot_id"),
+        m.state_col("state", states=["held", "declined"], initial_states=[
+          "held", "declined",
+        ]),
+      )
+    },
+  )
+  let d_taken = slot_auth.define_derived(
+    taken_col,
+    @ontology.DerivedDef::GroupAggregate(
+      source_entity="Booking",
+      group_by_fks=ReadOnlyArray::from_array([@ontology.FkPair::new("slot_id")]),
+      agg=@ontology.AggOp::Count,
+      filter=Some(
+        @ontology.Expr::Binary(
+          @ontology.BinaryOp::Eq,
+          @ontology.field_expr(st_col),
+          @ontology.Expr::LitString("held"),
+        ),
+      ),
+    ),
+  )
+  let birth_bk = bk_auth.export_birth(
+    "hold_or_decline",
+    body=@ontology.TransitionStmt::Branch(
+      cond=@ontology.Expr::Binary(
+        @ontology.BinaryOp::Lt,
+        @ontology.row_field_expr(taken_col, @ontology.Expr::LitString("s1")),
+        @ontology.Expr::LitInt(2L),
+      ),
+      then_branch=@ontology.patch_stmt([
+        @ontology.birth_set(bk_auth, bid, @ontology.Expr::ArgField("id")),
+        @ontology.birth_set(bk_auth, slot_fk, @ontology.Expr::LitString("s1")),
+        @ontology.birth_state(bk_auth, st_col, "held"),
+      ]),
+      else_branch=@ontology.patch_stmt([
+        @ontology.birth_set(bk_auth, bid, @ontology.Expr::ArgField("id")),
+        @ontology.birth_set(bk_auth, slot_fk, @ontology.Expr::LitString("s1")),
+        @ontology.birth_state(bk_auth, st_col, "declined"),
+      ]),
+    ),
+  )
+
+  let act_unord = @ontology.bind_birth_action(
+    "batch_book",
+    birth_bk,
+    id_expr=@ontology.Expr::ArgField("id"),
+    is_batch=true,
+  )
+  match
+    compile_err([
+      @ontology.SchemaModule::new(
+        "s72",
+        entities=[slot_auth.build_spec(derived=[d_taken]), bk_auth.build_spec()],
+        interactions=[
+          @ontology.InteractionDecl::new("book", actions=[act_unord]),
+        ],
+      ),
+    ]) {
+    Some(@plan.PlanError::CompileNeedsOrder(..)) => ()
+    _ => fail("expected CompileNeedsOrder for unordered batch")
+  }
+
+  let act_ord = @ontology.bind_birth_action(
+    "batch_book_ord",
+    birth_bk,
+    id_expr=@ontology.Expr::ArgField("id"),
+    order=Some(
+      @ontology.OrderSpec::ArgOrder(expr=@ontology.Expr::ArgField("prio")),
+    ),
+    is_batch=true,
+  )
+  let plan_ord = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "s02",
+      entities=[slot_auth.build_spec(derived=[d_taken]), bk_auth.build_spec()],
+      interactions=[@ontology.InteractionDecl::new("book", actions=[act_ord])],
+    ),
+  ])
+  assert_eq(
+    plan_ord.interaction("book").unwrap().isolation,
+    @plan.IsolationLevel::Serializable,
+  )
+
+  let a_tie1 = @ontology.bind_birth_action(
+    "b1",
+    birth_bk,
+    id_expr=@ontology.Expr::LitString("b1"),
+    order=Some(@ontology.OrderSpec::ConstOrder(1L)),
+    binding_ordinal=0,
+  )
+  let a_tie2 = @ontology.bind_birth_action(
+    "b2",
+    birth_bk,
+    id_expr=@ontology.Expr::LitString("b2"),
+    order=Some(@ontology.OrderSpec::ConstOrder(1L)),
+    binding_ordinal=0,
+  )
+  match
+    compile_err([
+      @ontology.SchemaModule::new(
+        "s41",
+        entities=[slot_auth.build_spec(derived=[d_taken]), bk_auth.build_spec()],
+        interactions=[
+          @ontology.InteractionDecl::new("book_tie", actions=[a_tie1, a_tie2]),
+        ],
+      ),
+    ]) {
+    Some(
+      @plan.PlanError::CompileNeedsOrder(
+        reason="non_injective_static_order",
+        ..
+      ),
+    ) => ()
+    _ => fail("expected non_injective_static_order")
+  }
+}
+
+///|
+test "plan: Check(buyer != seller) disambiguation positive (S20) & negative (S50, S79)" {
+  fn make_deal_check(
+    nullable_parties : Bool,
+    scalar_a : @ontology.ScalarRef,
+    scalar_b : @ontology.ScalarRef,
+  ) -> @plan.PlanError? {
+    let (auth, _, (_id, _buyer, _seller, st_col)) = @ontology.define_entity(
+      W1,
+      "Deal",
+      fn(m) {
+        (
+          m.fact_string("id"),
+          m.fact_string("buyer", nullable=nullable_parties),
+          m.fact_string("seller", nullable=nullable_parties),
+          m.state_col("state", states=["active", "cancelled"], initial_states=[
+            "active",
+          ]),
+        )
+      },
+    )
+    let spec = auth.build_spec(checks=[
+      @ontology.CheckConstraint::NeqCols(
+        name="chk_distinct_parties",
+        col_a="buyer",
+        col_b="seller",
+      ),
+    ])
+    let tr_buyer = auth.export_transition(
+      "cancel_by_buyer",
+      from_states=Some(["active"]),
+      body=@ontology.patch_stmt([
+        @ontology.patch_state(auth, st_col, "cancelled"),
+      ]),
+    )
+    let tr_seller = auth.export_transition(
+      "cancel_by_seller",
+      from_states=Some(["active"]),
+      body=@ontology.patch_stmt([
+        @ontology.patch_state(auth, st_col, "cancelled"),
+      ]),
+    )
+    let a1 = @ontology.bind_action(
+      "buyer_side",
+      tr_buyer,
+      match_spec=@ontology.MatchSpec::MatchByColEq(
+        target_col="buyer",
+        scalar=scalar_a,
+        extra_filter=None,
+      ),
+    )
+    let a2 = @ontology.bind_action(
+      "seller_side",
+      tr_seller,
+      match_spec=@ontology.MatchSpec::MatchByColEq(
+        target_col="seller",
+        scalar=scalar_b,
+        extra_filter=None,
+      ),
+    )
+    compile_err([
+      @ontology.SchemaModule::new("deal_chk", entities=[spec], interactions=[
+        @ontology.InteractionDecl::new("deact", actions=[a1, a2]),
+      ]),
+    ])
+  }
+
+  match
+    make_deal_check(
+      false,
+      @ontology.ScalarRef::ParamScalar("uid"),
+      @ontology.ScalarRef::ParamScalar("uid"),
+    ) {
+    None => ()
+    Some(_) => fail("expected S20 Check disambiguation to compile")
+  }
+
+  match
+    make_deal_check(
+      false,
+      @ontology.ScalarRef::ParamScalar("u"),
+      @ontology.ScalarRef::ParamScalar("v"),
+    ) {
+    Some(@plan.PlanError::CompileNeedsOrder(..)) => ()
+    _ => fail("expected S50 CompileNeedsOrder")
+  }
+
+  match
+    make_deal_check(
+      true,
+      @ontology.ScalarRef::ParamScalar("uid"),
+      @ontology.ScalarRef::ParamScalar("uid"),
+    ) {
+    Some(@plan.PlanError::CompileNeedsOrder(..)) => ()
+    _ => fail("expected S79 nullable Check CompileNeedsOrder")
+  }
+}
+
+///|
+test "plan: SharedTransition exemptions (S11), cross-row d_clash rejection (S65), and forgery rejections (S99, S109, S110)" {
+  let (box_auth, _, (_id, n_col, st_col)) = @ontology.define_entity(W1, "Box", fn(
+    m,
+  ) {
+    (
+      m.fact_string("id"),
+      m.registered_int("n"),
+      m.state_col("state", states=["s0", "s1"], initial_states=["s0"]),
+    )
+  })
+  let sh_inc = box_auth.export_shared_transition(
+    "inc_box",
+    from_states=Some(["s0", "s1"]),
+    body=@ontology.patch_stmt([
+      @ontology.patch_state(box_auth, st_col, "s1"),
+      @ontology.patch_set(
+        box_auth,
+        n_col,
+        @ontology.Expr::Binary(
+          @ontology.BinaryOp::Add,
+          @ontology.field_expr(n_col),
+          @ontology.Expr::LitInt(1L),
+        ),
+      ),
+    ]),
+  )
+
+  let ok_a1 = @ontology.bind_shared_action(
+    "a1",
+    sh_inc,
+    match_spec=@ontology.MatchSpec::MatchConst(const_pk="b1"),
+  )
+  let ok_a2 = @ontology.bind_shared_action(
+    "a2",
+    sh_inc,
+    match_spec=@ontology.MatchSpec::MatchConst(const_pk="b1"),
+  )
+  let ok_plan = @plan.compile_modules([
+    @ontology.SchemaModule::new("s11", entities=[box_auth.build_spec()], interactions=[
+      @ontology.InteractionDecl::new("go", actions=[ok_a1, ok_a2]),
+    ]),
+  ])
+  assert_eq(
+    ok_plan.interaction("go").unwrap().layers[0].collision_groups[0].exempt_shared_transition,
+    true,
+  )
+
+  let bad_s99 = @ontology.bind_shared_action(
+    "bad99",
+    sh_inc,
+    match_spec=@ontology.MatchSpec::MatchConst(const_pk="b1"),
+    shared_claims=Some({
+      from_states: Some(ReadOnlyArray::from_array(["s0"])),
+      valid_from_states: None,
+      transition_tag: None,
+      reached_state: None,
+      claimed_pure_add: None,
+      has_custom_override_body: false,
+    }),
+  )
+  match
+    compile_err([
+      @ontology.SchemaModule::new("s99", entities=[box_auth.build_spec()], interactions=[
+        @ontology.InteractionDecl::new("go", actions=[bad_s99]),
+      ]),
+    ]) {
+    Some(
+      @plan.PlanError::SharedTransitionViolation(
+        reason="shared_transition_from_states_mismatch",
+        ..
+      ),
+    ) => ()
+    _ => fail("expected S99 SharedTransitionViolation")
+  }
+
+  let bad_s109 = @ontology.bind_shared_action(
+    "bad109",
+    sh_inc,
+    match_spec=@ontology.MatchSpec::MatchConst(const_pk="b1"),
+    shared_claims=Some({
+      from_states: Some(ReadOnlyArray::from_array(["s0", "s1"])),
+      valid_from_states: None,
+      transition_tag: None,
+      reached_state: None,
+      claimed_pure_add: Some(true),
+      has_custom_override_body: false,
+    }),
+  )
+  match
+    compile_err([
+      @ontology.SchemaModule::new("s109", entities=[box_auth.build_spec()], interactions=[
+        @ontology.InteractionDecl::new("go", actions=[bad_s109]),
+      ]),
+    ]) {
+    Some(
+      @plan.PlanError::SharedTransitionViolation(
+        reason="shared_transition_pure_add_mismatch",
+        ..
+      ),
+    ) => ()
+    _ => fail("expected S109 SharedTransitionViolation")
+  }
+
+  let forged_claims : @ontology.SharedBindingClaims = {
+    from_states: Some(ReadOnlyArray::from_array(["s0", "s1"])),
+    valid_from_states: None,
+    transition_tag: Some("fake"),
+    reached_state: Some("s1"),
+    claimed_pure_add: None,
+    has_custom_override_body: false,
+  }
+  let f1 = @ontology.bind_shared_action(
+    "f1",
+    sh_inc,
+    match_spec=@ontology.MatchSpec::MatchConst(const_pk="b1"),
+    shared_claims=Some(forged_claims),
+  )
+  let f2 = @ontology.bind_shared_action(
+    "f2",
+    sh_inc,
+    match_spec=@ontology.MatchSpec::MatchConst(const_pk="b1"),
+    shared_claims=Some(forged_claims),
+  )
+  match
+    compile_err([
+      @ontology.SchemaModule::new("s110", entities=[box_auth.build_spec()], interactions=[
+        @ontology.InteractionDecl::new("go", actions=[f1, f2]),
+      ]),
+    ]) {
+    Some(
+      @plan.PlanError::SharedTransitionViolation(
+        reason="shared_transition_tag_mismatch",
+        ..
+      ),
+    ) => ()
+    _ => fail("expected S110 SharedTransitionViolation")
+  }
+
+  let (grp_auth, _, (_gid, tot_col)) = @ontology.define_entity(W2, "Grp", fn(
+    m,
+  ) {
+    (m.fact_string("id"), m.derived_int("tot"))
+  })
+  let d_tot = grp_auth.define_derived(
+    tot_col,
+    @ontology.DerivedDef::GroupAggregate(
+      source_entity="Box",
+      group_by_fks=ReadOnlyArray::from_array([@ontology.FkPair::new("id")]),
+      agg=@ontology.AggOp::Sum(@ontology.field_expr(n_col)),
+      filter=None,
+    ),
+  )
+  let sh_read_tot = box_auth.export_shared_transition(
+    "inc_if_tot",
+    body=@ontology.TransitionStmt::Branch(
+      cond=@ontology.Expr::Binary(
+        @ontology.BinaryOp::Lt,
+        @ontology.row_field_expr(tot_col, @ontology.Expr::LitString("g1")),
+        @ontology.Expr::LitInt(10L),
+      ),
+      then_branch=@ontology.patch_stmt([
+        @ontology.patch_set(
+          box_auth,
+          n_col,
+          @ontology.Expr::Binary(
+            @ontology.BinaryOp::Add,
+            @ontology.field_expr(n_col),
+            @ontology.Expr::LitInt(1L),
+          ),
+        ),
+      ]),
+      else_branch=@ontology.TransitionStmt::Skip,
+    ),
+  )
+  let s65_a1 = @ontology.bind_shared_action(
+    "row1",
+    sh_read_tot,
+    match_spec=@ontology.MatchSpec::MatchConst(const_pk="b1"),
+  )
+  let s65_a2 = @ontology.bind_shared_action(
+    "row2",
+    sh_read_tot,
+    match_spec=@ontology.MatchSpec::MatchConst(const_pk="b2"),
+  )
+  match
+    compile_err([
+      @ontology.SchemaModule::new(
+        "s65",
+        entities=[box_auth.build_spec(), grp_auth.build_spec(derived=[d_tot])],
+        interactions=[
+          @ontology.InteractionDecl::new("go", actions=[s65_a1, s65_a2]),
+        ],
+      ),
+    ]) {
+    Some(@plan.PlanError::CompileNeedsOrder(..)) => ()
+    _ => fail("expected S65 CompileNeedsOrder")
+  }
+}
+
+///|
+test "plan: dual-window SCC saturation catches overlapping 1:1 SCC entry (Scenario 64)" {
+  let (a_auth, a_ent, (a_st, _a_tag)) = @ontology.define_entity(W1, "NodeA", fn(
+    m,
+  ) {
+    (
+      m.state_col("state", states=["s0", "s1"], initial_states=["s0"]),
+      m.fact_string("id"),
+    )
+  })
+  let (b_auth, b_ent, (_afk, b_st)) = @ontology.define_entity(W2, "NodeB", fn(
+    m,
+  ) {
+    (
+      m.fact_ref(a_ent, "a_id"),
+      m.state_col("state", states=["s0", "s1"], initial_states=["s0"]),
+    )
+  })
+  let (d_auth, _, (_did, d_side)) = @ontology.define_entity(W3, "Deal", fn(m) {
+    (m.fact_string("id"), m.registered_string("side"))
+  })
+  let tr_a = a_auth.export_transition(
+    "a_s1",
+    from_states=Some(["s0"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(a_auth, a_st, "s1")]),
+  )
+  let tr_b = b_auth.export_transition(
+    "b_s1",
+    from_states=Some(["s0"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(b_auth, b_st, "s1")]),
+  )
+  let tr_d = d_auth.export_transition(
+    "mark_deal",
+    body=@ontology.patch_stmt([
+      @ontology.patch_set(d_auth, d_side, @ontology.Expr::LitString("done")),
+    ]),
+  )
+  let rules = [
+    @ontology.bind_transition_on_enter(
+      "a_to_b",
+      a_ent,
+      cause_state="s1",
+      tr_b,
+      match_spec=@ontology.MatchSpec::MatchByColEq(
+        target_col="a_id",
+        scalar=@ontology.ScalarRef::CausePkScalar,
+        extra_filter=None,
+      ),
+    ),
+    @ontology.bind_transition_on_enter(
+      "b_to_a",
+      b_ent,
+      cause_state="s1",
+      tr_a,
+      match_spec=@ontology.MatchSpec::MatchUpFk(
+        fk_col="a_id",
+        parent_ref_col="id",
+      ),
+    ),
+    @ontology.bind_transition_on_enter(
+      "a_marks_deal",
+      a_ent,
+      cause_state="s1",
+      tr_d,
+      match_spec=@ontology.MatchSpec::MatchConst(const_pk="d1"),
+    ),
+  ]
+  let b_spec = b_auth.build_spec(uniques=[
+    @ontology.UniqueConstraint::UniqueCols(
+      name="uq_b_aid",
+      cols=ReadOnlyArray::from_array(["a_id"]),
+    ),
+  ])
+  let act1 = @ontology.bind_action(
+    "enter_a",
+    tr_a,
+    match_spec=@ontology.MatchSpec::MatchConst(const_pk="a1"),
+  )
+  let act2 = @ontology.bind_action(
+    "enter_b",
+    tr_b,
+    match_spec=@ontology.MatchSpec::MatchConst(const_pk="b2"),
+  )
+  match
+    compile_err([
+      @ontology.SchemaModule::new(
+        "s64",
+        entities=[a_auth.build_spec(), b_spec, d_auth.build_spec()],
+        cascade_rules=rules,
+        interactions=[
+          @ontology.InteractionDecl::new("dual_enter", actions=[act1, act2]),
+        ],
+      ),
+    ]) {
+    Some(@plan.PlanError::CompileNeedsOrder(..)) => ()
+    _ => fail("expected S64 multi-entry 1:1 SCC CompileNeedsOrder")
+  }
+
+  let single_plan = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "s64_single",
+      entities=[a_auth.build_spec(), b_spec, d_auth.build_spec()],
+      cascade_rules=rules,
+      interactions=[
+        @ontology.InteractionDecl::new("single_enter", actions=[act1]),
+      ],
+    ),
+  ])
+  assert_true(single_plan.interaction("single_enter") is Some(_))
+}
+
+///|
+test "plan: MatchKeyOrBorn unordered rejected, ordered accepted (S112), fact mutation rejected, SCC rejected" {
+  let (w_auth, w_ent, (cur_col, bal_col)) = @ontology.define_entity(
+    W1,
+    "Wallet",
+    fn(m) { (m.fact_string("currency"), m.registered_int("bal")) },
+  )
+  let kob_good = w_auth.export_birth(
+    "credit_wallet",
+    is_key_or_born=true,
+    body=@ontology.TransitionStmt::KeyOrBornBranch(
+      on_born=@ontology.patch_stmt([
+        @ontology.birth_set(w_auth, cur_col, @ontology.Expr::LitString("JPY")),
+        @ontology.patch_set(w_auth, bal_col, @ontology.Expr::LitInt(30L)),
+      ]),
+      on_existing=@ontology.patch_stmt([
+        @ontology.patch_set(
+          w_auth,
+          bal_col,
+          @ontology.Expr::Binary(
+            @ontology.BinaryOp::Add,
+            @ontology.field_expr(bal_col),
+            @ontology.Expr::LitInt(30L),
+          ),
+        ),
+      ]),
+    ),
+  )
+
+  let k1 = @ontology.bind_birth_action(
+    "k1",
+    kob_good,
+    id_expr=@ontology.Expr::LitString("w1"),
+    binding_ordinal=1,
+  )
+  let k2 = @ontology.bind_birth_action(
+    "k2",
+    kob_good,
+    id_expr=@ontology.Expr::LitString("w1"),
+    binding_ordinal=2,
+  )
+  match
+    compile_err([
+      @ontology.SchemaModule::new("kob_unord", entities=[w_auth.build_spec()], interactions=[
+        @ontology.InteractionDecl::new("go", actions=[k1, k2]),
+      ]),
+    ]) {
+    Some(@plan.PlanError::CompileNeedsOrder(..)) => ()
+    _ => fail("expected CompileNeedsOrder for unordered MatchKeyOrBorn")
+  }
+
+  let ko1 = @ontology.bind_birth_action(
+    "k1",
+    kob_good,
+    id_expr=@ontology.Expr::LitString("w1"),
+    order=Some(@ontology.OrderSpec::ConstOrder(1L)),
+    binding_ordinal=1,
+  )
+  let ko2 = @ontology.bind_birth_action(
+    "k2",
+    kob_good,
+    id_expr=@ontology.Expr::LitString("w1"),
+    order=Some(@ontology.OrderSpec::ConstOrder(2L)),
+    binding_ordinal=2,
+  )
+  let _ = @plan.compile_modules([
+    @ontology.SchemaModule::new("kob_ord", entities=[w_auth.build_spec()], interactions=[
+      @ontology.InteractionDecl::new("go", actions=[ko1, ko2]),
+    ]),
+  ])
+
+  let kob_bad_fact = w_auth.export_birth(
+    "bad_kob",
+    is_key_or_born=true,
+    body=@ontology.TransitionStmt::KeyOrBornBranch(
+      on_born=@ontology.patch_stmt([
+        @ontology.birth_set(w_auth, cur_col, @ontology.Expr::LitString("JPY")),
+      ]),
+      on_existing=@ontology.patch_stmt([
+        @ontology.birth_set(w_auth, cur_col, @ontology.Expr::LitString("USD")),
+      ]),
+    ),
+  )
+  match
+    compile_err([
+      @ontology.SchemaModule::new("kob_bf", entities=[w_auth.build_spec()], interactions=[
+        @ontology.InteractionDecl::new("go", actions=[
+          @ontology.bind_birth_action(
+            "bf",
+            kob_bad_fact,
+            id_expr=@ontology.Expr::LitString("w1"),
+          ),
+        ]),
+      ]),
+    ]) {
+    Some(
+      @plan.PlanError::FactColumnImmutable(entity="Wallet", col="currency", ..),
+    ) => ()
+    _ => fail("expected FactColumnImmutable on KeyOrBorn on_existing")
+  }
+
+  let r_kob_scc = @ontology.bind_birth_on_born(
+    "kob_loop",
+    w_ent,
+    kob_good,
+    id_expr=@ontology.Expr::CausePk,
+  )
+  match
+    compile_err([
+      @ontology.SchemaModule::new("kob_scc", entities=[w_auth.build_spec()], cascade_rules=[
+        r_kob_scc,
+      ]),
+    ]) {
+    Some(@plan.PlanError::BornInCascadeScc(entity="Wallet")) => ()
+    _ => fail("expected BornInCascadeScc for MatchKeyOrBorn loop")
+  }
+}
+
+///|
+test "plan: MatchUpFk(parent_ref_col), CauseColOrder, pure blind add (S08/S16), & observed add (S23)" {
+  let (p_auth, p_ent, (_pid, _code, p_st, p_bal)) = @ontology.define_entity(
+    W1,
+    "Parent",
+    fn(m) {
+      (
+        m.fact_string("id"),
+        m.fact_string("code"),
+        m.state_col("state", states=["unpaid", "paid"], initial_states=[
+          "unpaid",
+        ]),
+        m.registered_int("bal"),
+      )
+    },
+  )
+  let p_spec = p_auth.build_spec(uniques=[
+    @ontology.UniqueConstraint::UniqueCols(
+      name="uq_parent_code",
+      cols=ReadOnlyArray::from_array(["code"]),
+    ),
+  ])
+  let (pay_auth, pay_ent, (_pay_id, _pcode, _paid_seq, pay_st)) = @ontology.define_entity(
+    W2,
+    "Payment",
+    fn(m) {
+      (
+        m.fact_string("id"),
+        m.fact_ref(p_ent, "parent_code", parent_ref_col="code"),
+        m.fact_int("paid_seq"),
+        m.state_col("state", states=["open", "paid"], initial_states=["open"]),
+      )
+    },
+  )
+  let tr_p = p_auth.export_transition(
+    "mark_paid",
+    from_states=Some(["unpaid"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(p_auth, p_st, "paid")]),
+  )
+  let r_alt = @ontology.bind_transition_on_enter(
+    "pay_marks_parent",
+    pay_ent,
+    cause_state="paid",
+    tr_p,
+    match_spec=@ontology.MatchSpec::MatchUpFk(
+      fk_col="parent_code",
+      parent_ref_col="code",
+    ),
+    order=Some(@ontology.OrderSpec::CauseColOrder(col="paid_seq")),
+  )
+  let tr_pay = pay_auth.export_transition(
+    "settle",
+    from_states=Some(["open"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(pay_auth, pay_st, "paid")]),
+  )
+  let act_pay = @ontology.bind_action(
+    "settle_pay",
+    tr_pay,
+    match_spec=@ontology.MatchSpec::MatchConst(const_pk="pay1"),
+  )
+  let _ = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "s111",
+      entities=[p_spec, pay_auth.build_spec()],
+      cascade_rules=[r_alt],
+      interactions=[@ontology.InteractionDecl::new("settle", actions=[act_pay])],
+    ),
+  ])
+
+  let bad_root = @ontology.bind_action(
+    "bad_cause_ord",
+    tr_pay,
+    match_spec=@ontology.MatchSpec::MatchConst(const_pk="pay1"),
+    order=Some(@ontology.OrderSpec::CauseColOrder(col="paid_seq")),
+  )
+  match
+    compile_err([
+      @ontology.SchemaModule::new(
+        "bad_co",
+        entities=[p_spec, pay_auth.build_spec()],
+        interactions=[@ontology.InteractionDecl::new("bad", actions=[bad_root])],
+      ),
+    ]) {
+    Some(
+      @plan.PlanError::RootActionCannotUseCauseColOrder(decl="bad_cause_ord"),
+    ) => ()
+    _ => fail("expected RootActionCannotUseCauseColOrder")
+  }
+
+  let tr_add = p_auth.export_transition(
+    "add_bal",
+    body=@ontology.patch_stmt([
+      @ontology.patch_add(p_auth, p_bal, @ontology.Expr::LitInt(10L)),
+    ]),
+  )
+  let add1 = @ontology.bind_action(
+    "add1",
+    tr_add,
+    match_spec=@ontology.MatchSpec::MatchConst(const_pk="p1"),
+  )
+  let add2 = @ontology.bind_action(
+    "add2",
+    tr_add,
+    match_spec=@ontology.MatchSpec::MatchConst(const_pk="p1"),
+  )
+  let add_plan = @plan.compile_modules([
+    @ontology.SchemaModule::new("s16", entities=[p_spec], interactions=[
+      @ontology.InteractionDecl::new("adds", actions=[add1, add2]),
+    ]),
+  ])
+  assert_eq(
+    add_plan.interaction("adds").unwrap().layers[0].collision_groups[0].exempt_pure_add,
+    true,
+  )
+
+  let tr_guard = p_auth.export_transition(
+    "guarded_withdraw",
+    body=@ontology.TransitionStmt::Branch(
+      cond=@ontology.Expr::Binary(
+        @ontology.BinaryOp::Gte,
+        @ontology.field_expr(p_bal),
+        @ontology.Expr::LitInt(5L),
+      ),
+      then_branch=@ontology.patch_stmt([
+        @ontology.patch_add(p_auth, p_bal, @ontology.Expr::LitInt(-5L)),
+      ]),
+      else_branch=@ontology.TransitionStmt::Refuse(
+        code="INSUFFICIENT",
+        branch_ordinal=0,
+      ),
+    ),
+  )
+  let g_act = @ontology.bind_action(
+    "withdraw",
+    tr_guard,
+    match_spec=@ontology.MatchSpec::MatchConst(const_pk="p1"),
+  )
+  match
+    compile_err([
+      @ontology.SchemaModule::new("s23", entities=[p_spec], interactions=[
+        @ontology.InteractionDecl::new("mix", actions=[add1, g_act]),
+      ]),
+    ]) {
+    Some(@plan.PlanError::CompileNeedsOrder(..)) => ()
+    _ => fail("expected S23 CompileNeedsOrder")
+  }
+}
+
+///|
+test "plan: isolation derivation, G_tbl SCC gates (multi-table + self-ref Lookup), WAR cycle, indexes & listing" {
+  let (iso_auth, _, (_iid, hits_col)) = @ontology.define_entity(W1, "Counter", fn(
+    m,
+  ) {
+    (m.fact_string("id"), m.registered_int("hits"))
+  })
+  let tr_hit = iso_auth.export_transition(
+    "inc_hits",
+    body=@ontology.patch_stmt([
+      @ontology.patch_add(iso_auth, hits_col, @ontology.Expr::LitInt(1L)),
+    ]),
+  )
+  let act_pk = @ontology.bind_action(
+    "by_pk",
+    tr_hit,
+    match_spec=@ontology.MatchSpec::MatchByColEq(
+      target_col="id",
+      scalar=@ontology.ScalarRef::ParamScalar("id"),
+      extra_filter=None,
+    ),
+  )
+  let act_pred = @ontology.bind_action(
+    "by_hits_pred",
+    tr_hit,
+    match_spec=@ontology.MatchSpec::MatchByColEq(
+      target_col="hits",
+      scalar=@ontology.ScalarRef::ConstScalar("10"),
+      extra_filter=None,
+    ),
+  )
+  let rc_plan = @plan.compile_modules([
+    @ontology.SchemaModule::new("rc_only", entities=[iso_auth.build_spec()], interactions=[
+      @ontology.InteractionDecl::new("pk_hit", actions=[act_pk]),
+    ]),
+  ])
+  assert_eq(
+    rc_plan.interaction("pk_hit").unwrap().isolation,
+    @plan.IsolationLevel::ReadCommitted,
+  )
+
+  let ser_plan = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "ser_overlap",
+      entities=[iso_auth.build_spec()],
+      interactions=[
+        @ontology.InteractionDecl::new("pk_hit", actions=[act_pk]),
+        @ontology.InteractionDecl::new("pred_hit", actions=[act_pred]),
+      ],
+    ),
+  ])
+  assert_eq(
+    ser_plan.interaction("pred_hit").unwrap().isolation,
+    @plan.IsolationLevel::Serializable,
+  )
+  assert_eq(
+    ser_plan.interaction("pk_hit").unwrap().isolation,
+    @plan.IsolationLevel::Serializable,
+  )
+
+  let (emp_auth, _, (_eid, _mgr, name_col, mgr_name_col)) = @ontology.define_entity(
+    W2,
+    "Emp",
+    fn(m) {
+      (
+        m.fact_string("id"),
+        m.registered_self_ref("mgr_id"),
+        m.registered_string("name"),
+        m.derived_string("mgr_name"),
+      )
+    },
+  )
+  let d_mgr = emp_auth.define_derived(
+    mgr_name_col,
+    @ontology.DerivedDef::Lookup(
+      pointer_fk=@ontology.FkPair::new("mgr_id"),
+      target_entity="Emp",
+      target_col="name",
+    ),
+  )
+  let tr_rename = emp_auth.export_transition(
+    "rename",
+    body=@ontology.patch_stmt([
+      @ontology.patch_set(emp_auth, name_col, @ontology.Expr::Param("new_name")),
+    ]),
+  )
+  let emp_plan = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "self_lkp",
+      entities=[emp_auth.build_spec(derived=[d_mgr])],
+      interactions=[
+        @ontology.InteractionDecl::new("rename_emp", actions=[
+          @ontology.bind_action(
+            "do_rename",
+            tr_rename,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="e1"),
+          ),
+        ]),
+      ],
+    ),
+  ])
+  let rename_ip = emp_plan.interaction("rename_emp").unwrap()
+  assert_eq(rename_ip.isolation, @plan.IsolationLevel::Serializable)
+  assert_eq(rename_ip.required_scc_gates.length(), 1)
+  assert_true(emp_plan.indexes().length() >= 2)
+  assert_true(emp_plan.listing().contains("CompiledPlan Listing"))
+
+  let (ta_auth, _, (_ta_id, ta_v)) = @ontology.define_entity(W3, "TabA", fn(m) {
+    (m.fact_string("id"), m.registered_int("v"))
+  })
+  let (tb_auth, _, (_tb_id, tb_v)) = @ontology.define_entity(W4, "TabB", fn(m) {
+    (m.fact_string("id"), m.registered_int("v"))
+  })
+  let tr_ta = ta_auth.export_transition(
+    "copy_b",
+    body=@ontology.patch_stmt([
+      @ontology.patch_set(
+        ta_auth,
+        ta_v,
+        @ontology.row_field_expr(tb_v, @ontology.Expr::LitString("b1")),
+      ),
+    ]),
+  )
+  let tr_tb = tb_auth.export_transition(
+    "copy_a",
+    body=@ontology.patch_stmt([
+      @ontology.patch_set(
+        tb_auth,
+        tb_v,
+        @ontology.row_field_expr(ta_v, @ontology.Expr::LitString("a1")),
+      ),
+    ]),
+  )
+  let war_plan = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "s17_war",
+      entities=[ta_auth.build_spec(), tb_auth.build_spec()],
+      interactions=[
+        @ontology.InteractionDecl::new("swap_ab", actions=[
+          @ontology.bind_action(
+            "upd_a",
+            tr_ta,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="a1"),
+          ),
+          @ontology.bind_action(
+            "upd_b",
+            tr_tb,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="b1"),
+          ),
+        ]),
+      ],
+    ),
+  ])
+  assert_eq(
+    war_plan.interaction("swap_ab").unwrap().layers[0].has_cross_table_war_cycle,
+    true,
+  )
+  assert_true(war_plan.listing().contains("war_cycle_sibling_cte"))
+}
+
+///|
+test "plan: coprime (2,3,4,5) SCC polynomial static checks bound" {
+  let ents : Array[@ontology.EntitySpec] = []
+  let rules : Array[@ontology.CascadeRuleDecl] = []
+  let acts : Array[@ontology.ActionDecl] = []
+  let ks = [2, 3, 4, 5]
+  for idx = 0; idx < ks.length(); idx = idx + 1 {
+    let k = ks[idx]
+    let p_ent_name = "P\{idx}"
+    let c_ent_name = "C\{idx}"
+    let (p_auth, p_ent, p_st) = @ontology.define_entity(W1, p_ent_name, fn(m) {
+      m.state_col("state", states=["p0", "p1"], initial_states=["p0"])
+    })
+    let c_states : Array[String] = []
+    for j = 0; j <= k; j = j + 1 {
+      c_states.push("s\{j}")
+    }
+    let (c_auth, c_ent, (_pfk, c_st)) = @ontology.define_entity(
+      W2,
+      c_ent_name,
+      fn(m) {
+        (
+          m.fact_ref(p_ent, "pid"),
+          m.state_col("state", states=c_states, initial_states=["s0"]),
+        )
+      },
+    )
+    ents.push(p_auth.build_spec())
+    ents.push(c_auth.build_spec())
+    let t_up = p_auth.export_shared_transition(
+      "up_\{idx}",
+      from_states=Some(["p0"]),
+      body=@ontology.patch_stmt([@ontology.patch_state(p_auth, p_st, "p1")]),
+    )
+    let t_s1 = c_auth.export_transition(
+      "c_to_s1_\{idx}",
+      from_states=Some(["s0"]),
+      body=@ontology.patch_stmt([@ontology.patch_state(c_auth, c_st, "s1")]),
+    )
+    rules.push(
+      @ontology.bind_transition_on_enter(
+        "p_fan_\{idx}",
+        p_ent,
+        cause_state="p1",
+        t_s1,
+        match_spec=@ontology.MatchSpec::MatchByColEq(
+          target_col="pid",
+          scalar=@ontology.ScalarRef::CausePkScalar,
+          extra_filter=None,
+        ),
+      ),
+    )
+    for j = 1; j < k; j = j + 1 {
+      let cur_s = "s\{j}"
+      let nxt_s = "s\{j + 1}"
+      let t_step = c_auth.export_transition(
+        "step_\{idx}_\{j}",
+        from_states=Some([cur_s]),
+        body=@ontology.patch_stmt([@ontology.patch_state(c_auth, c_st, nxt_s)]),
+      )
+      rules.push(
+        @ontology.bind_transition_on_enter(
+          "r_step_\{idx}_\{j}",
+          c_ent,
+          cause_state=cur_s,
+          t_step,
+          match_spec=@ontology.MatchSpec::MatchSelf,
+        ),
+      )
+    }
+    rules.push(
+      @ontology.bind_shared_transition_on_enter(
+        "c_up_\{idx}",
+        c_ent,
+        cause_state="s\{k}",
+        t_up,
+        match_spec=@ontology.MatchSpec::MatchUpFk(
+          fk_col="pid",
+          parent_ref_col="id",
+        ),
+      ),
+    )
+    acts.push(
+      @ontology.bind_action(
+        "start_\{idx}",
+        t_s1,
+        match_spec=@ontology.MatchSpec::MatchConst(const_pk="c_\{idx}"),
+      ),
+    )
+  }
+  let plan = @plan.compile_modules([
+    @ontology.SchemaModule::new("coprime", entities=ents, cascade_rules=rules, interactions=[
+      @ontology.InteractionDecl::new("go", actions=acts),
+    ]),
+  ])
+  let cg = plan.cascade_graph()
+  assert_true(cg.max_layers <= @plan.MAX_COMPILED_CASCADE_LAYERS)
+  let ip = plan.interaction("go").unwrap()
+  assert_true(ip.static_checks_visited <= cg.max_layers + 5)
+}
+
+///|
+test "plan: depth-2 multi-state tree SCC exact B_0=17 (Scenario 37) & multi-cause Check rejected (Scenario 32)" {
+  // Scenario 37: Order[1] <-> Escrow[2] <-> SubEscrow[2] => B_2=2, B_1=2+3*2=8, B_0=1+2*8=17!
+  let (ord_auth, ord_ent, o_st) = @ontology.define_entity(W1, "Order", fn(m) {
+    m.state_col("state", states=["open", "closing"], initial_states=["open"])
+  })
+  let (esc_auth, esc_ent, (_oid, e_st)) = @ontology.define_entity(
+    W2,
+    "Escrow",
+    fn(m) {
+      (
+        m.fact_ref(ord_ent, "order_id"),
+        m.state_col("state", states=["held", "releasing", "released"], initial_states=[
+          "held",
+        ]),
+      )
+    },
+  )
+  let (sub_auth, sub_ent, (_eid, s_st)) = @ontology.define_entity(
+    W3,
+    "SubEscrow",
+    fn(m) {
+      (
+        m.fact_ref(esc_ent, "escrow_id"),
+        m.state_col("state", states=["active", "draining", "drained"], initial_states=[
+          "active",
+        ]),
+      )
+    },
+  )
+  let sh_ord = ord_auth.export_shared_transition(
+    "o_close",
+    from_states=Some(["open"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(ord_auth, o_st, "closing")]),
+  )
+  let tr_e_rel = esc_auth.export_transition(
+    "e_rel",
+    from_states=Some(["held"]),
+    body=@ontology.patch_stmt([
+      @ontology.patch_state(esc_auth, e_st, "releasing"),
+    ]),
+  )
+  let tr_e_done = esc_auth.export_transition(
+    "e_done",
+    from_states=Some(["releasing"]),
+    body=@ontology.patch_stmt([
+      @ontology.patch_state(esc_auth, e_st, "released"),
+    ]),
+  )
+  let tr_s_drain = sub_auth.export_transition(
+    "s_drain",
+    from_states=Some(["active"]),
+    body=@ontology.patch_stmt([
+      @ontology.patch_state(sub_auth, s_st, "draining"),
+    ]),
+  )
+  let tr_s_done = sub_auth.export_transition(
+    "s_done",
+    from_states=Some(["draining"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(sub_auth, s_st, "drained")]),
+  )
+  let s37_rules = [
+    @ontology.bind_transition_on_enter(
+      "o_to_e",
+      ord_ent,
+      cause_state="closing",
+      tr_e_rel,
+      match_spec=@ontology.MatchSpec::MatchByColEq(
+        target_col="order_id",
+        scalar=@ontology.ScalarRef::CausePkScalar,
+        extra_filter=None,
+      ),
+    ),
+    @ontology.bind_transition_on_enter(
+      "e_to_s",
+      esc_ent,
+      cause_state="releasing",
+      tr_s_drain,
+      match_spec=@ontology.MatchSpec::MatchByColEq(
+        target_col="escrow_id",
+        scalar=@ontology.ScalarRef::CausePkScalar,
+        extra_filter=None,
+      ),
+    ),
+    @ontology.bind_transition_on_enter(
+      "s_self",
+      sub_ent,
+      cause_state="draining",
+      tr_s_done,
+      match_spec=@ontology.MatchSpec::MatchSelf,
+    ),
+    @ontology.bind_transition_on_enter(
+      "s_up_e",
+      sub_ent,
+      cause_state="drained",
+      tr_e_done,
+      match_spec=@ontology.MatchSpec::MatchUpFk(
+        fk_col="escrow_id",
+        parent_ref_col="id",
+      ),
+      order=Some(@ontology.OrderSpec::ConstOrder(1L)),
+      binding_ordinal=1,
+    ),
+    @ontology.bind_shared_transition_on_enter(
+      "e_up_o",
+      esc_ent,
+      cause_state="released",
+      sh_ord,
+      match_spec=@ontology.MatchSpec::MatchUpFk(
+        fk_col="order_id",
+        parent_ref_col="id",
+      ),
+    ),
+  ]
+  let plan37 = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "s37",
+      entities=[
+        ord_auth.build_spec(),
+        esc_auth.build_spec(),
+        sub_auth.build_spec(),
+      ],
+      cascade_rules=s37_rules,
+      interactions=[
+        @ontology.InteractionDecl::new("go", actions=[
+          @ontology.bind_shared_action(
+            "a0",
+            sh_ord,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="o1"),
+          ),
+        ]),
+      ],
+    ),
+  ])
+  assert_eq(plan37.cascade_graph().max_layers, 17)
+
+  // Scenario 32: multi-cause (batch) user deactivation -> Check(buyer != seller) CANNOT disambiguate!
+  let (u_auth, u_ent, u_st) = @ontology.define_entity(W1, "User", fn(m) {
+    m.state_col("state", states=["active", "gone"], initial_states=["active"])
+  })
+  let (d_auth, _, (_did, _b, _s, d_st)) = @ontology.define_entity(W2, "Deal", fn(
+    m,
+  ) {
+    (
+      m.fact_string("id"),
+      m.fact_ref(u_ent, "buyer"),
+      m.fact_ref(u_ent, "seller"),
+      m.state_col("state", states=["open", "closed"], initial_states=["open"]),
+    )
+  })
+  let d_spec = d_auth.build_spec(checks=[
+    @ontology.CheckConstraint::NeqCols(
+      name="chk_bs",
+      col_a="buyer",
+      col_b="seller",
+    ),
+  ])
+  let tr_u = u_auth.export_transition(
+    "deactivate",
+    from_states=Some(["active"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(u_auth, u_st, "gone")]),
+  )
+  let tr_d = d_auth.export_transition(
+    "close_deal",
+    from_states=Some(["open"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(d_auth, d_st, "closed")]),
+  )
+  let r_b = @ontology.bind_transition_on_enter(
+    "by_buyer",
+    u_ent,
+    cause_state="gone",
+    tr_d,
+    match_spec=@ontology.MatchSpec::MatchByColEq(
+      target_col="buyer",
+      scalar=@ontology.ScalarRef::CausePkScalar,
+      extra_filter=None,
+    ),
+  )
+  let r_s = @ontology.bind_transition_on_enter(
+    "by_seller",
+    u_ent,
+    cause_state="gone",
+    tr_d,
+    match_spec=@ontology.MatchSpec::MatchByColEq(
+      target_col="seller",
+      scalar=@ontology.ScalarRef::CausePkScalar,
+      extra_filter=None,
+    ),
+  )
+  // Batch root action -> cause_mult == Many -> Check cannot disambiguate -> CompileNeedsOrder!
+  let act_batch_u = @ontology.bind_action(
+    "batch_deact",
+    tr_u,
+    match_spec=@ontology.MatchSpec::MatchByColEq(
+      target_col="id",
+      scalar=@ontology.ScalarRef::ParamScalar("uid"),
+      extra_filter=None,
+    ),
+    is_batch=true,
+  )
+  match
+    compile_err([
+      @ontology.SchemaModule::new(
+        "s32",
+        entities=[u_auth.build_spec(), d_spec],
+        cascade_rules=[r_b, r_s],
+        interactions=[
+          @ontology.InteractionDecl::new("deact_many", actions=[act_batch_u]),
+        ],
+      ),
+    ]) {
+    Some(@plan.PlanError::CompileNeedsOrder(..)) => ()
+    _ => fail("expected S32 multi-cause Check CompileNeedsOrder")
+  }
+}
+
+///|
+test "plan: multi-table G_tbl cycle (bidirectional Lookup) & many-cause MatchUpFk collision (S78)" {
+  let (a_auth, a_ent, (_aid, a_label, a_b_label)) = @ontology.define_entity(
+    W1,
+    "EntA",
+    fn(m) {
+      (
+        m.fact_string("id"),
+        m.registered_string("label"),
+        m.derived_string("b_label"),
+      )
+    },
+  )
+  let (b_auth, b_ent, (_bid, _a_ptr, b_label, b_a_label)) = @ontology.define_entity(
+    W2,
+    "EntB",
+    fn(m) {
+      (
+        m.fact_string("id"),
+        m.registered_ref(a_ent, "a_id"),
+        m.registered_string("label"),
+        m.derived_string("a_label"),
+      )
+    },
+  )
+  let _ = a_b_label
+  let d_ba = b_auth.define_derived(
+    b_a_label,
+    @ontology.DerivedDef::Lookup(
+      pointer_fk=@ontology.FkPair::new("a_id"),
+      target_entity="EntA",
+      target_col="label",
+    ),
+  )
+  let tr_a = a_auth.export_transition(
+    "set_a",
+    body=@ontology.patch_stmt([
+      @ontology.patch_set(a_auth, a_label, @ontology.Expr::LitString("A2")),
+    ]),
+  )
+  let tr_b = b_auth.export_transition(
+    "set_b",
+    body=@ontology.patch_stmt([
+      @ontology.patch_set(b_auth, b_label, @ontology.Expr::LitString("B2")),
+    ]),
+  )
+  let plan = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "gtbl_2",
+      entities=[a_auth.build_spec(), b_auth.build_spec(derived=[d_ba])],
+      interactions=[
+        @ontology.InteractionDecl::new("upd_a", actions=[
+          @ontology.bind_action(
+            "a1",
+            tr_a,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="a1"),
+          ),
+        ]),
+        @ontology.InteractionDecl::new("upd_b", actions=[
+          @ontology.bind_action(
+            "b1",
+            tr_b,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="b1"),
+          ),
+        ]),
+      ],
+    ),
+  ])
+  let _ = b_ent
+  // EntA <-> EntB form a 2-table G_tbl SCC via Lookup host->target & target->host!
+  assert_eq(plan.interaction("upd_a").unwrap().required_scc_gates.length(), 1)
+  assert_eq(plan.interaction("upd_b").unwrap().required_scc_gates.length(), 1)
+
+  // Scenario 78: many-cause MatchUpFk updating same parent column without order -> CompileNeedsOrder!
+  let (p_auth, p_ent, (_pid, p_last)) = @ontology.define_entity(W3, "Parent", fn(
+    m,
+  ) {
+    (m.fact_string("id"), m.registered_string("last_child"))
+  })
+  let (c_auth, c_ent, (_cid, _pfk, c_st)) = @ontology.define_entity(
+    W4,
+    "Child",
+    fn(m) {
+      (
+        m.fact_string("id"),
+        m.fact_ref(p_ent, "parent_id"),
+        m.state_col("state", states=["s0", "s1"], initial_states=["s0"]),
+      )
+    },
+  )
+  let tr_c = c_auth.export_transition(
+    "c_go",
+    from_states=Some(["s0"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(c_auth, c_st, "s1")]),
+  )
+  let tr_p = p_auth.export_transition(
+    "set_last",
+    body=@ontology.patch_stmt([
+      @ontology.patch_set(p_auth, p_last, @ontology.Expr::CausePk),
+    ]),
+  )
+  let r78 = @ontology.bind_transition_on_enter(
+    "child_marks_parent",
+    c_ent,
+    cause_state="s1",
+    tr_p,
+    match_spec=@ontology.MatchSpec::MatchUpFk(
+      fk_col="parent_id",
+      parent_ref_col="id",
+    ),
+  )
+  let act78 = @ontology.bind_action(
+    "batch_c",
+    tr_c,
+    match_spec=@ontology.MatchSpec::MatchByColEq(
+      target_col="id",
+      scalar=@ontology.ScalarRef::ParamScalar("cid"),
+      extra_filter=None,
+    ),
+    is_batch=true,
+  )
+  match
+    compile_err([
+      @ontology.SchemaModule::new(
+        "s78",
+        entities=[p_auth.build_spec(), c_auth.build_spec()],
+        cascade_rules=[r78],
+        interactions=[@ontology.InteractionDecl::new("go", actions=[act78])],
+      ),
+    ]) {
+    Some(@plan.PlanError::CompileNeedsOrder(..)) => ()
+    _ => fail("expected S78 many-cause MatchUpFk CompileNeedsOrder")
+  }
+}
+
+///|
+test "plan: S35 figure-8 SCC, S48 single-cause multi-target, S63 cross-layer 1:1 SCC, SharedTransition guards, SymmetricUnique & Gate isolation" {
+  // 1) SharedTransition rejecting external Param input, custom body override, and MatchBorn
+  let (b_auth, _, (_bid, b_n)) = @ontology.define_entity(W1, "Box", fn(m) {
+    (m.fact_string("id"), m.registered_int("n"))
+  })
+  let sh_ext = b_auth.export_shared_transition(
+    "bad_param_shared",
+    body=@ontology.patch_stmt([
+      @ontology.patch_set(b_auth, b_n, @ontology.Expr::Param("x")),
+    ]),
+  )
+  match
+    compile_err([
+      @ontology.SchemaModule::new("sh_ext", entities=[b_auth.build_spec()], interactions=[
+        @ontology.InteractionDecl::new("go", actions=[
+          @ontology.bind_shared_action(
+            "a",
+            sh_ext,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="b1"),
+          ),
+        ]),
+      ]),
+    ]) {
+    Some(
+      @plan.PlanError::SharedTransitionViolation(
+        reason="shared_transition_body_uses_external_input",
+        ..
+      ),
+    ) => ()
+    _ => fail("expected shared_transition_body_uses_external_input")
+  }
+
+  let sh_ok = b_auth.export_shared_transition(
+    "ok_inc",
+    body=@ontology.patch_stmt([
+      @ontology.patch_set(
+        b_auth,
+        b_n,
+        @ontology.Expr::Binary(
+          @ontology.BinaryOp::Add,
+          @ontology.field_expr(b_n),
+          @ontology.Expr::LitInt(1L),
+        ),
+      ),
+    ]),
+  )
+  match
+    compile_err([
+      @ontology.SchemaModule::new("sh_born", entities=[b_auth.build_spec()], interactions=[
+        @ontology.InteractionDecl::new("go", actions=[
+          @ontology.bind_shared_action(
+            "a",
+            sh_ok,
+            match_spec=@ontology.MatchSpec::MatchBorn(
+              id_expr=@ontology.Expr::LitString("b1"),
+            ),
+          ),
+        ]),
+      ]),
+    ]) {
+    Some(
+      @plan.PlanError::SharedTransitionViolation(
+        reason="born_or_key_or_born_cannot_claim_shared_transition",
+        ..
+      ),
+    ) => ()
+    _ => fail("expected born_or_key_or_born_cannot_claim_shared_transition")
+  }
+
+  match
+    compile_err([
+      @ontology.SchemaModule::new(
+        "sh_override",
+        entities=[b_auth.build_spec()],
+        interactions=[
+          @ontology.InteractionDecl::new("go", actions=[
+            @ontology.bind_shared_action(
+              "a",
+              sh_ok,
+              match_spec=@ontology.MatchSpec::MatchConst(const_pk="b1"),
+              shared_claims=Some({
+                from_states: None,
+                valid_from_states: None,
+                transition_tag: None,
+                reached_state: None,
+                claimed_pure_add: None,
+                has_custom_override_body: true,
+              }),
+            ),
+          ]),
+        ],
+      ),
+    ]) {
+    Some(
+      @plan.PlanError::SharedTransitionViolation(
+        reason="shared_transition_cannot_override_do",
+        ..
+      ),
+    ) => ()
+    _ => fail("expected shared_transition_cannot_override_do")
+  }
+
+  // 2) Scenario 48: single-cause multi-target MatchByColEq derived clash rejected
+  let (g_auth, g_ent, (_gid, g_sum)) = @ontology.define_entity(W2, "Grp", fn(
+    m,
+  ) {
+    (m.fact_string("id"), m.derived_int("sum_v"))
+  })
+  let (m_auth, _, (_mid, _gfk, m_v)) = @ontology.define_entity(W3, "Mem", fn(
+    m,
+  ) {
+    (m.fact_string("id"), m.fact_ref(g_ent, "grp_id"), m.registered_int("v"))
+  })
+  let d_sum = g_auth.define_derived(
+    g_sum,
+    @ontology.DerivedDef::GroupAggregate(
+      source_entity="Mem",
+      group_by_fks=ReadOnlyArray::from_array([@ontology.FkPair::new("grp_id")]),
+      agg=@ontology.AggOp::Sum(@ontology.field_expr(m_v)),
+      filter=None,
+    ),
+  )
+  let tr_m = m_auth.export_transition(
+    "set_v_from_sum",
+    body=@ontology.patch_stmt([
+      @ontology.patch_set(
+        m_auth,
+        m_v,
+        @ontology.row_field_expr(g_sum, @ontology.Expr::LitString("g1")),
+      ),
+    ]),
+  )
+  let act48 = @ontology.bind_action(
+    "upd_all_in_grp",
+    tr_m,
+    match_spec=@ontology.MatchSpec::MatchByColEq(
+      target_col="grp_id",
+      scalar=@ontology.ScalarRef::ConstScalar("g1"),
+      extra_filter=None,
+    ),
+  )
+  match
+    compile_err([
+      @ontology.SchemaModule::new(
+        "s48",
+        entities=[g_auth.build_spec(derived=[d_sum]), m_auth.build_spec()],
+        interactions=[@ontology.InteractionDecl::new("go", actions=[act48])],
+      ),
+    ]) {
+    Some(@plan.PlanError::CompileNeedsOrder(..)) => ()
+    _ => fail("expected S48 single-cause multi-target CompileNeedsOrder")
+  }
+
+  // 3) SymmetricUnique classification + GateDecl upgrading ReadCommitted -> Serializable
+  let (pair_auth, _, (_pid, _u1, _u2, p_bal, p_st)) = @ontology.define_entity(
+    W4,
+    "Pair",
+    fn(m) {
+      (
+        m.fact_string("id"),
+        m.fact_string("u1"),
+        m.fact_string("u2"),
+        m.registered_int("bal"),
+        m.state_col("state", states=["open", "settled"], initial_states=["open"]),
+      )
+    },
+  )
+  let gate_bal = pair_auth.define_gate(
+    "non_neg_bal",
+    entered_state="settled",
+    refusal_code="UNDERFUNDED",
+    predicate=@ontology.Expr::Binary(
+      @ontology.BinaryOp::Gte,
+      @ontology.field_expr(p_bal),
+      @ontology.Expr::LitInt(0L),
+    ),
+  )
+  let p_spec = pair_auth.build_spec(
+    uniques=[
+      @ontology.UniqueConstraint::SymmetricUnique(
+        name="uq_pair_sym",
+        col_a="u1",
+        col_b="u2",
+      ),
+    ],
+    gates=[gate_bal],
+  )
+  let tr_bal = pair_auth.export_transition(
+    "bump_bal",
+    body=@ontology.patch_stmt([
+      @ontology.patch_add(pair_auth, p_bal, @ontology.Expr::LitInt(1L)),
+    ]),
+  )
+  let _ = p_st
+  let plan_sym = @plan.compile_modules([
+    @ontology.SchemaModule::new("sym_gate", entities=[p_spec], interactions=[
+      @ontology.InteractionDecl::new("bump", actions=[
+        @ontology.bind_action(
+          "a",
+          tr_bal,
+          match_spec=@ontology.MatchSpec::MatchConst(const_pk="p1"),
+        ),
+      ]),
+    ]),
+  ])
+  assert_eq(plan_sym.unique_constraints().length(), 1)
+  assert_eq(plan_sym.unique_constraints()[0].is_symmetric, true)
+  assert_eq(
+    plan_sym.unique_constraints()[0].mode,
+    @plan.UniqueMode::ImmediateImmutable,
+  )
+  // Gate reads Pair.bal -> upgrades single-row PK writer on Pair.bal to Serializable!
+  assert_eq(
+    plan_sym.interaction("bump").unwrap().isolation,
+    @plan.IsolationLevel::Serializable,
+  )
+
+  // 4) Scenario 35: figure-eight 3-node M:N SCC rejected (Link joins two parents via two FKs)
+  let (f_a, f_a_ent, f_a_st) = @ontology.define_entity(W1, "FigA", fn(m) {
+    m.state_col("state", states=["s0", "s1"], initial_states=["s0"])
+  })
+  let (f_b, f_b_ent, f_b_st) = @ontology.define_entity(W2, "FigB", fn(m) {
+    m.state_col("state", states=["s0", "s1"], initial_states=["s0"])
+  })
+  let (f_j, f_j_ent, (_fa_fk, _fb_fk, f_j_st)) = @ontology.define_entity(
+    W3,
+    "FigJoin",
+    fn(m) {
+      (
+        m.fact_ref(f_a_ent, "a_id"),
+        m.fact_ref(f_b_ent, "b_id"),
+        m.state_col("state", states=["s0", "s1"], initial_states=["s0"]),
+      )
+    },
+  )
+  let tr_fa = f_a.export_transition(
+    "fa1",
+    from_states=Some(["s0"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(f_a, f_a_st, "s1")]),
+  )
+  let tr_fb = f_b.export_transition(
+    "fb1",
+    from_states=Some(["s0"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(f_b, f_b_st, "s1")]),
+  )
+  let tr_fj = f_j.export_transition(
+    "fj1",
+    from_states=Some(["s0"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(f_j, f_j_st, "s1")]),
+  )
+  match
+    compile_err([
+      @ontology.SchemaModule::new(
+        "s35_fig8",
+        entities=[f_a.build_spec(), f_b.build_spec(), f_j.build_spec()],
+        cascade_rules=[
+          @ontology.bind_transition_on_enter(
+            "a_j",
+            f_a_ent,
+            cause_state="s1",
+            tr_fj,
+            match_spec=@ontology.MatchSpec::MatchByColEq(
+              target_col="a_id",
+              scalar=@ontology.ScalarRef::CausePkScalar,
+              extra_filter=None,
+            ),
+          ),
+          @ontology.bind_transition_on_enter(
+            "j_a",
+            f_j_ent,
+            cause_state="s1",
+            tr_fa,
+            match_spec=@ontology.MatchSpec::MatchUpFk(
+              fk_col="a_id",
+              parent_ref_col="id",
+            ),
+          ),
+          @ontology.bind_transition_on_enter(
+            "b_j",
+            f_b_ent,
+            cause_state="s1",
+            tr_fj,
+            match_spec=@ontology.MatchSpec::MatchByColEq(
+              target_col="b_id",
+              scalar=@ontology.ScalarRef::CausePkScalar,
+              extra_filter=None,
+            ),
+          ),
+          @ontology.bind_transition_on_enter(
+            "j_b",
+            f_j_ent,
+            cause_state="s1",
+            tr_fb,
+            match_spec=@ontology.MatchSpec::MatchUpFk(
+              fk_col="b_id",
+              parent_ref_col="id",
+            ),
+          ),
+        ],
+      ),
+    ]) {
+    Some(@plan.PlanError::MultiParentFkBranchInScc(entity="FigJoin")) => ()
+    _ => fail("expected S35 MultiParentFkBranchInScc(FigJoin)")
+  }
+
+  // 5) Scenario 63: cross-layer overlapping entry into 1:1 SCC upgrades scc_many_rem -> CompileNeedsOrder
+  let (c_a, c_a_ent, c_a_st) = @ontology.define_entity(W1, "CycA", fn(m) {
+    m.state_col("state", states=["s0", "s1"], initial_states=["s0"])
+  })
+  let (c_b, c_b_ent, (_cafk, c_b_st)) = @ontology.define_entity(W2, "CycB", fn(
+    m,
+  ) {
+    (
+      m.fact_ref(c_a_ent, "a_id"),
+      m.state_col("state", states=["s0", "s1"], initial_states=["s0"]),
+    )
+  })
+  let (c_d, c_d_ent, c_d_st) = @ontology.define_entity(W3, "Delay", fn(m) {
+    m.state_col("state", states=["s0", "s1"], initial_states=["s0"])
+  })
+  let (c_out, _, (_oid, c_out_v)) = @ontology.define_entity(W4, "Sink", fn(m) {
+    (m.fact_string("id"), m.registered_string("v"))
+  })
+  let tr_ca = c_a.export_transition(
+    "ca1",
+    from_states=Some(["s0"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(c_a, c_a_st, "s1")]),
+  )
+  let tr_cb = c_b.export_transition(
+    "cb1",
+    from_states=Some(["s0"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(c_b, c_b_st, "s1")]),
+  )
+  let tr_cd = c_d.export_transition(
+    "cd1",
+    from_states=Some(["s0"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(c_d, c_d_st, "s1")]),
+  )
+  let tr_sink = c_out.export_transition(
+    "mark_sink",
+    body=@ontology.patch_stmt([
+      @ontology.patch_set(c_out, c_out_v, @ontology.Expr::LitString("hit")),
+    ]),
+  )
+  let cb_spec = c_b.build_spec(uniques=[
+    @ontology.UniqueConstraint::UniqueCols(
+      name="uq_cb_aid",
+      cols=ReadOnlyArray::from_array(["a_id"]),
+    ),
+  ])
+  match
+    compile_err([
+      @ontology.SchemaModule::new(
+        "s63_overlap",
+        entities=[
+          c_a.build_spec(),
+          cb_spec,
+          c_d.build_spec(),
+          c_out.build_spec(),
+        ],
+        cascade_rules=[
+          @ontology.bind_transition_on_enter(
+            "ca_to_cb",
+            c_a_ent,
+            cause_state="s1",
+            tr_cb,
+            match_spec=@ontology.MatchSpec::MatchByColEq(
+              target_col="a_id",
+              scalar=@ontology.ScalarRef::CausePkScalar,
+              extra_filter=None,
+            ),
+          ),
+          @ontology.bind_transition_on_enter(
+            "cb_to_ca",
+            c_b_ent,
+            cause_state="s1",
+            tr_ca,
+            match_spec=@ontology.MatchSpec::MatchUpFk(
+              fk_col="a_id",
+              parent_ref_col="id",
+            ),
+          ),
+          // Delayed second wave enters CycA at layer 1 while layer-0 wave still has scc_one_rem > 0!
+          @ontology.bind_transition_on_enter(
+            "delay_to_ca",
+            c_d_ent,
+            cause_state="s1",
+            tr_ca,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="a2"),
+          ),
+          @ontology.bind_transition_on_enter(
+            "ca_marks_sink",
+            c_a_ent,
+            cause_state="s1",
+            tr_sink,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="sink1"),
+          ),
+        ],
+        interactions=[
+          @ontology.InteractionDecl::new("cross_layer_overlap", actions=[
+            @ontology.bind_action(
+              "wave0_ca",
+              tr_ca,
+              match_spec=@ontology.MatchSpec::MatchConst(const_pk="a1"),
+            ),
+            @ontology.bind_action(
+              "wave0_delay",
+              tr_cd,
+              match_spec=@ontology.MatchSpec::MatchConst(const_pk="d1"),
+            ),
+          ]),
+        ],
+      ),
+    ]) {
+    Some(@plan.PlanError::CompileNeedsOrder(..)) => ()
+    _ => fail("expected S63 cross-layer overlapping 1:1 SCC CompileNeedsOrder")
+  }
+}

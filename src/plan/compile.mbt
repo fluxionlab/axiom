@@ -1,0 +1,829 @@
+///|
+fn opt_array_eq(a : ReadOnlyArray[String]?, b : ReadOnlyArray[String]?) -> Bool {
+  match (a, b) {
+    (None, None) => true
+    (Some(xs), Some(ys)) => {
+      if xs.length() != ys.length() {
+        return false
+      }
+      for i = 0; i < xs.length(); i = i + 1 {
+        if xs[i] != ys[i] {
+          return false
+        }
+      }
+      true
+    }
+    _ => false
+  }
+}
+
+///|
+fn normalize_and_validate_decl(
+  ctx : CompileCtx,
+  uid : String,
+  name : String,
+  is_action : Bool,
+  cause_ent : String,
+  cause_state : String,
+  cause_on_born : Bool,
+  owner_id : Int32,
+  target_ent : String,
+  match_spec : @ontology.MatchSpec,
+  from_states : ReadOnlyArray[String]?,
+  valid_from_states : ReadOnlyArray[String]?,
+  transition_tag : String?,
+  reached_state : String?,
+  shared_transition : @ontology.SharedTransitionSpec?,
+  shared_claims : @ontology.SharedBindingClaims?,
+  body : @ontology.TransitionStmt,
+  order : @ontology.OrderSpec?,
+  binding_ordinal : Int32,
+  is_batch : Bool,
+  param_expr : @ontology.Expr?,
+  shared_tag_registry : Map[Int32, (String?, String?)],
+) -> NormDecl raise PlanError {
+  let target_spec = match ctx.entities.get(target_ent) {
+    None =>
+      raise PlanError::UnknownEntity(entity=target_ent, context="decl:\{name}")
+    Some(s) => s
+  }
+  if owner_id != target_spec.owner_id() {
+    raise PlanError::OwnerMismatch(
+      entity=target_ent,
+      expected_owner_id=target_spec.owner_id(),
+      actual_owner_id=owner_id,
+    )
+  }
+
+  if !is_action {
+    if !ctx.entities.contains(cause_ent) {
+      raise PlanError::UnknownEntity(
+        entity=cause_ent,
+        context="cascade_cause:\{name}",
+      )
+    }
+    if cause_on_born && cause_state != "" {
+      raise PlanError::InvalidCauseTrigger(
+        decl=name,
+        reason="cannot set both cause_on_born and cause_state",
+      )
+    }
+    if !cause_on_born && cause_state == "" {
+      raise PlanError::InvalidCauseTrigger(
+        decl=name,
+        reason="must set either cause_on_born or cause_state",
+      )
+    }
+  } else {
+    match order {
+      Some(@ontology.OrderSpec::CauseColOrder(..)) =>
+        raise PlanError::RootActionCannotUseCauseColOrder(decl=name)
+      _ => ()
+    }
+  }
+
+  let is_pure_born = match match_spec {
+    @ontology.MatchSpec::MatchBorn(..) => true
+    _ => false
+  }
+  let is_key_or_born = match match_spec {
+    @ontology.MatchSpec::MatchKeyOrBorn(..) => true
+    _ => false
+  }
+
+  // Validate MatchUpFk parent_ref_col is an immediate immutable unique column or "id".
+  match match_spec {
+    @ontology.MatchSpec::MatchUpFk(fk_col~, parent_ref_col~) => {
+      if !is_action {
+        let fk_cr = @ontology.ColRef::new(cause_ent, fk_col)
+        if !ctx.columns.contains(fk_cr) {
+          raise PlanError::UnknownColumn(
+            entity=cause_ent,
+            col=fk_col,
+            context="MatchUpFk:\{name}",
+          )
+        }
+      }
+      if !is_valid_fk_parent_col(ctx, target_ent, parent_ref_col) {
+        raise PlanError::MutableUniqueCannotBeFkTarget(
+          entity=target_ent,
+          col=parent_ref_col,
+          context="MatchUpFk:\{name}",
+        )
+      }
+    }
+    @ontology.MatchSpec::MatchByColEq(target_col~, ..) =>
+      if target_col != "id" &&
+        !ctx.columns.contains(@ontology.ColRef::new(target_ent, target_col)) {
+        raise PlanError::UnknownColumn(
+          entity=target_ent,
+          col=target_col,
+          context="MatchByColEq:\{name}",
+        )
+      }
+    _ => ()
+  }
+
+  // Mechanically extract effects directly from the closed `TransitionStmt` AST.
+  let effects = @ontology.extract_body_effects(
+    target_spec.owner_id(),
+    target_ent,
+    body,
+    is_pure_born~,
+  )
+
+  if effects.foreign_owner_writes.length() > 0 {
+    let first = effects.foreign_owner_writes[0]
+    raise PlanError::TargetOwnershipViolation(
+      decl=name,
+      expected_entity=target_ent,
+      actual_entity=first.0,
+    )
+  }
+
+  if effects.fact_writes_on_existing.length() > 0 {
+    let bad = effects.fact_writes_on_existing[0]
+    raise PlanError::FactColumnImmutable(
+      decl=name,
+      entity=bad.entity,
+      col=bad.col,
+    )
+  }
+
+  // Verify written columns exist, are not Derived, and Fact columns are not mutated on non-birth updates.
+  for wc in effects.w_cols {
+    if wc.entity != target_ent {
+      raise PlanError::TargetOwnershipViolation(
+        decl=name,
+        expected_entity=target_ent,
+        actual_entity=wc.entity,
+      )
+    }
+    match ctx.columns.get(wc) {
+      None =>
+        raise PlanError::UnknownColumn(
+          entity=wc.entity,
+          col=wc.col,
+          context="write:\{name}",
+        )
+      Some(cdecl) =>
+        match cdecl.role {
+          @ontology.ColumnRoleKind::Derived =>
+            raise PlanError::DerivedColumnWriteForbidden(
+              decl=name,
+              entity=wc.entity,
+              col=wc.col,
+            )
+          @ontology.ColumnRoleKind::Fact
+          | @ontology.ColumnRoleKind::ImmutableRef(..) =>
+            if !is_pure_born {
+              raise PlanError::FactColumnImmutable(
+                decl=name,
+                entity=wc.entity,
+                col=wc.col,
+              )
+            }
+          _ => ()
+        }
+    }
+  }
+
+  // State writes MUST declare non-empty literal `to_states` (Scenario 88 / M28).
+  if effects.has_dynamic_state_write {
+    raise PlanError::InvalidDynamicStateWrite(entity=target_ent, decl=name)
+  }
+  if effects.writes_state && effects.to_states.length() == 0 {
+    raise PlanError::MissingToStatesOnStateWrite(entity=target_ent, decl=name)
+  }
+
+  // Validate SharedTransition strict non-override & zero-external-input invariants (Scenario 99, 100, 109, 110).
+  match shared_transition {
+    Some(st) => {
+      if is_pure_born || is_key_or_born {
+        raise PlanError::SharedTransitionViolation(
+          decl=name,
+          reason="born_or_key_or_born_cannot_claim_shared_transition",
+        )
+      }
+      if st.target_ent != target_ent || st.owner_id != target_spec.owner_id() {
+        raise PlanError::SharedTransitionViolation(
+          decl=name,
+          reason="shared_transition_target_mismatch",
+        )
+      }
+      let st_effects = @ontology.extract_body_effects(
+        st.owner_id,
+        st.target_ent,
+        st.body,
+        is_pure_born=false,
+      )
+      if st_effects.uses_external_input {
+        raise PlanError::SharedTransitionViolation(
+          decl=name,
+          reason="shared_transition_body_uses_external_input",
+        )
+      }
+      if body != st.body {
+        raise PlanError::SharedTransitionViolation(
+          decl=name,
+          reason="shared_transition_cannot_override_body",
+        )
+      }
+      if !opt_array_eq(from_states, st.from_states) {
+        raise PlanError::SharedTransitionViolation(
+          decl=name,
+          reason="shared_transition_from_states_mismatch",
+        )
+      }
+      if !opt_array_eq(valid_from_states, st.valid_from_states) {
+        raise PlanError::SharedTransitionViolation(
+          decl=name,
+          reason="shared_transition_valid_from_states_mismatch",
+        )
+      }
+      if transition_tag != st.transition_tag {
+        raise PlanError::SharedTransitionViolation(
+          decl=name,
+          reason="shared_transition_tag_mismatch",
+        )
+      }
+      if reached_state != st.reached_state {
+        raise PlanError::SharedTransitionViolation(
+          decl=name,
+          reason="shared_transition_reached_state_mismatch",
+        )
+      }
+      // Also validate explicit external claims if attached.
+      match shared_claims {
+        Some(claims) => {
+          if claims.has_custom_override_body {
+            raise PlanError::SharedTransitionViolation(
+              decl=name,
+              reason="shared_transition_cannot_override_do",
+            )
+          }
+          if !opt_array_eq(claims.from_states, st.from_states) {
+            raise PlanError::SharedTransitionViolation(
+              decl=name,
+              reason="shared_transition_from_states_mismatch",
+            )
+          }
+          if !opt_array_eq(claims.valid_from_states, st.valid_from_states) {
+            raise PlanError::SharedTransitionViolation(
+              decl=name,
+              reason="shared_transition_valid_from_states_mismatch",
+            )
+          }
+          if claims.transition_tag != st.transition_tag {
+            raise PlanError::SharedTransitionViolation(
+              decl=name,
+              reason="shared_transition_tag_mismatch",
+            )
+          }
+          if claims.reached_state != st.reached_state {
+            raise PlanError::SharedTransitionViolation(
+              decl=name,
+              reason="shared_transition_reached_state_mismatch",
+            )
+          }
+          match claims.claimed_pure_add {
+            Some(pa) =>
+              if pa != st_effects.pure_add {
+                raise PlanError::SharedTransitionViolation(
+                  decl=name,
+                  reason="shared_transition_pure_add_mismatch",
+                )
+              }
+            None => ()
+          }
+        }
+        None => ()
+      }
+      if (transition_tag is None) != (reached_state is None) {
+        raise PlanError::SharedTransitionViolation(
+          decl=name,
+          reason="shared_transition_incomplete_reached_spec",
+        )
+      }
+      let pair = (transition_tag, reached_state)
+      match shared_tag_registry.get(st.handle_id) {
+        None => shared_tag_registry[st.handle_id] = pair
+        Some(prev) =>
+          if prev != pair {
+            raise PlanError::SharedTransitionViolation(
+              decl=name,
+              reason="shared_transition_asymmetric_reached_tag",
+            )
+          }
+      }
+    }
+    None => ()
+  }
+
+  // Compute complete `effective_r_cols` mechanically from AST + MatchSpec + gating + OrderSpec.
+  let r_seen : Map[@ontology.ColRef, Bool] = Map([])
+  let r_list : Array[@ontology.ColRef] = []
+  for rc in effects.r_cols {
+    add_col_if_new(r_seen, r_list, rc)
+  }
+  match match_spec {
+    @ontology.MatchSpec::MatchUpFk(fk_col~, ..) =>
+      if !is_action {
+        add_col_if_new(r_seen, r_list, @ontology.ColRef::new(cause_ent, fk_col))
+      }
+    @ontology.MatchSpec::MatchByColEq(target_col~, extra_filter~, ..) => {
+      add_col_if_new(
+        r_seen,
+        r_list,
+        @ontology.ColRef::new(target_ent, target_col),
+      )
+      match extra_filter {
+        Some(ef) => add_expr_cols_if_new(r_seen, r_list, ef)
+        None => ()
+      }
+    }
+    @ontology.MatchSpec::MatchBorn(id_expr~)
+    | @ontology.MatchSpec::MatchKeyOrBorn(id_expr~) =>
+      add_expr_cols_if_new(r_seen, r_list, id_expr)
+    _ => ()
+  }
+  if from_states is Some(_) || valid_from_states is Some(_) {
+    add_col_if_new(r_seen, r_list, @ontology.ColRef::new(target_ent, "state"))
+  }
+  match order {
+    Some(@ontology.OrderSpec::TargetColOrder(col~)) =>
+      add_col_if_new(r_seen, r_list, @ontology.ColRef::new(target_ent, col))
+    Some(@ontology.OrderSpec::CauseColOrder(col~)) =>
+      add_col_if_new(r_seen, r_list, @ontology.ColRef::new(cause_ent, col))
+    Some(@ontology.OrderSpec::ArgOrder(expr~)) =>
+      add_expr_cols_if_new(r_seen, r_list, expr)
+    _ => ()
+  }
+  match param_expr {
+    Some(pe) => add_expr_cols_if_new(r_seen, r_list, pe)
+    None => ()
+  }
+  r_list.sort()
+
+  // Verify every read column exists on its declared entity (except implicit `"id"`).
+  for rc in r_list {
+    if rc.col != "id" && !ctx.columns.contains(rc) {
+      raise PlanError::UnknownColumn(
+        entity=rc.entity,
+        col=rc.col,
+        context="read:\{name}",
+      )
+    }
+  }
+
+  {
+    uid,
+    name,
+    is_action,
+    cause_ent,
+    cause_state,
+    cause_on_born,
+    target_ent,
+    match_spec,
+    from_states,
+    valid_from_states,
+    to_states: effects.to_states,
+    shared_transition,
+    w_cols: effects.w_cols,
+    effective_r_cols: ReadOnlyArray::from_array(r_list),
+    pure_add: effects.pure_add,
+    order,
+    binding_ordinal,
+    is_batch,
+  }
+}
+
+///|
+/// Compiles a set of immutable open `SchemaModule`s into a closed-world `CompiledPlan`.
+/// Performs all static validations (duplicate entities, single-source AST extraction,
+/// `SharedTransition` non-override, Graph 1 acyclicity & closure, Graph 2 `Born|Enters`
+/// Tarjan SCC common-root potential & `<= 64` bound, abstract layer collision/order checks
+/// with dual-window SCC saturation, 4-condition isolation level derivation, `G_tbl` SCC
+/// advisory gate planning, composite index synthesis, and diagnostic listing).
+pub fn compile_modules(
+  modules : Array[@ontology.SchemaModule],
+) -> CompiledPlan raise PlanError {
+  let ctx : CompileCtx = {
+    entities: Map([]),
+    entity_names: [],
+    columns: Map([]),
+    nullable_cols: Map([]),
+    mutable_cols: Map([]),
+    immediate_single_unique: Map([]),
+    unique_constraints: [],
+    neq_checks: Map([]),
+    entity_states: Map([]),
+    derived_defs: Map([]),
+    all_gates: [],
+    all_interactions: [],
+    all_rules: [],
+    all_queries: [],
+    listing_items: [],
+  }
+
+  let entity_specs_list : Array[@ontology.EntitySpec] = []
+
+  // Pass 0a: Register entities, reject duplicates, index columns, checks, and initial mutable sets.
+  for m in modules {
+    for ent in m.entities {
+      if ctx.entities.contains(ent.name()) {
+        raise PlanError::DuplicateEntityDeclaration(entity=ent.name())
+      }
+      ctx.entities[ent.name()] = ent
+      ctx.entity_names.push(ent.name())
+      entity_specs_list.push(ent)
+      if !ent.record_changes() {
+        ctx.listing_items.push({
+          category: "audit_disabled",
+          subject: ent.name(),
+          detail: "record_changes=false (column-level _Change_ auditing disabled by declaration)",
+        })
+      }
+      for c in ent.columns() {
+        let cr = @ontology.ColRef::new(ent.name(), c.name)
+        ctx.columns[cr] = c
+        if c.nullable {
+          ctx.nullable_cols[cr] = true
+        }
+        match c.role {
+          @ontology.ColumnRoleKind::Registered => ctx.mutable_cols[cr] = true
+          @ontology.ColumnRoleKind::State(states~, initial_states~) => {
+            ctx.mutable_cols[cr] = true
+            for st in states {
+              add_state_to_entity(ctx, ent.name(), st)
+            }
+            for st in initial_states {
+              add_state_to_entity(ctx, ent.name(), st)
+            }
+          }
+          _ => ()
+        }
+        match c.sensitivity {
+          @ontology.FieldSensitivity::Public =>
+            ctx.listing_items.push({
+              category: "sensitivity_unmarked",
+              subject: "\{ent.name()}.\{c.name}",
+              detail: "public (opt-in sensitivity unmarked)",
+            })
+          _ => ()
+        }
+      }
+      for chk in ent.checks() {
+        match chk {
+          @ontology.CheckConstraint::NeqCols(col_a~, col_b~, ..) => {
+            ctx.neq_checks[(ent.name(), col_a, col_b)] = true
+            ctx.neq_checks[(ent.name(), col_b, col_a)] = true
+          }
+          @ontology.CheckConstraint::Predicate(..) => ()
+        }
+      }
+      for g in ent.gates() {
+        if g.owner_id() != ent.owner_id() {
+          raise PlanError::OwnerMismatch(
+            entity=ent.name(),
+            expected_owner_id=ent.owner_id(),
+            actual_owner_id=g.owner_id(),
+          )
+        }
+        ctx.all_gates.push(g)
+      }
+    }
+    for inter in m.interactions {
+      ctx.all_interactions.push(inter)
+    }
+    for r in m.cascade_rules {
+      ctx.all_rules.push(r)
+    }
+    for q in m.queries {
+      ctx.all_queries.push(q)
+    }
+  }
+  ctx.entity_names.sort()
+
+  // Pass 0b: Classify UniqueConstraints (ImmediateImmutable vs DeferredMutable).
+  for ent_name in ctx.entity_names {
+    let ent = ctx.entities[ent_name]
+    for uq in ent.uniques() {
+      let (uq_name, uq_cols, is_sym) = match uq {
+        @ontology.UniqueConstraint::UniqueCols(name~, cols~) =>
+          (name, cols, false)
+        @ontology.UniqueConstraint::SymmetricUnique(name~, col_a~, col_b~) =>
+          (name, ReadOnlyArray::from_array([col_a, col_b]), true)
+      }
+      let mut all_imm = uq_cols.length() > 0
+      for col in uq_cols {
+        let cr = @ontology.ColRef::new(ent_name, col)
+        if !ctx.columns.contains(cr) {
+          raise PlanError::UnknownColumn(
+            entity=ent_name,
+            col~,
+            context="unique_constraint:\{uq_name}",
+          )
+        }
+        if !is_immutable_non_null_col(ctx, ent_name, col) {
+          all_imm = false
+        }
+      }
+      let mode = if all_imm {
+        UniqueMode::ImmediateImmutable
+      } else {
+        UniqueMode::DeferredMutable
+      }
+      if mode == UniqueMode::ImmediateImmutable && uq_cols.length() == 1 {
+        ctx.immediate_single_unique[@ontology.ColRef::new(ent_name, uq_cols[0])] = true
+      }
+      ctx.unique_constraints.push({
+        name: uq_name,
+        entity: ent_name,
+        cols: uq_cols,
+        is_symmetric: is_sym,
+        mode,
+      })
+    }
+  }
+
+  // Pass 0c: Validate ForeignKeyConstraints (parent_ref_col MUST be immediate immutable unique or "id").
+  for ent_name in ctx.entity_names {
+    let ent = ctx.entities[ent_name]
+    for fk in ent.foreign_keys() {
+      if !ctx.entities.contains(fk.target_entity) {
+        raise PlanError::UnknownEntity(
+          entity=fk.target_entity,
+          context="foreign_key:\{fk.name}",
+        )
+      }
+      if !ctx.columns.contains(@ontology.ColRef::new(ent_name, fk.child_fk_col)) {
+        raise PlanError::UnknownColumn(
+          entity=ent_name,
+          col=fk.child_fk_col,
+          context="foreign_key:\{fk.name}",
+        )
+      }
+      if !is_valid_fk_parent_col(ctx, fk.target_entity, fk.parent_ref_col) {
+        raise PlanError::MutableUniqueCannotBeFkTarget(
+          entity=fk.target_entity,
+          col=fk.parent_ref_col,
+          context="foreign_key:\{fk.name}",
+        )
+      }
+    }
+  }
+
+  // Pass 1: Normalize and validate all CascadeRuleDecls and Interaction ActionDecls.
+  let shared_tag_registry : Map[Int32, (String?, String?)] = Map([])
+  let norm_rules : Array[NormDecl] = []
+  let all_norm_decls : Array[NormDecl] = []
+
+  for r_idx = 0; r_idx < ctx.all_rules.length(); r_idx = r_idx + 1 {
+    let r = ctx.all_rules[r_idx]
+    let nr = normalize_and_validate_decl(
+      ctx,
+      "rule:\{r_idx}:\{r.name()}",
+      r.name(),
+      false,
+      r.cause_ent(),
+      r.cause_state(),
+      r.cause_on_born(),
+      r.owner_id(),
+      r.target_ent(),
+      r.match_spec(),
+      r.from_states(),
+      r.valid_from_states(),
+      r.transition_tag(),
+      r.reached_state(),
+      r.shared_transition(),
+      r.shared_claims(),
+      r.body(),
+      r.order(),
+      r.binding_ordinal(),
+      false,
+      r.param_expr(),
+      shared_tag_registry,
+    )
+    if !nr.pure_born() {
+      for wc in nr.w_cols {
+        ctx.mutable_cols[wc] = true
+      }
+    }
+    norm_rules.push(nr)
+    all_norm_decls.push(nr)
+  }
+
+  let interaction_norm_actions : Array[Array[NormDecl]] = []
+  for i_idx = 0; i_idx < ctx.all_interactions.length(); i_idx = i_idx + 1 {
+    let inter = ctx.all_interactions[i_idx]
+    // Validate Secret column projection prohibition in OutcomeSpec.
+    match inter.outcome {
+      @ontology.OutcomeSpec::Projected(entity~, cols~) =>
+        for pcol in cols {
+          let cr = @ontology.ColRef::new(pcol.entity(), pcol.col())
+          match ctx.columns.get(cr) {
+            Some(cdecl) =>
+              match cdecl.sensitivity {
+                @ontology.FieldSensitivity::Secret =>
+                  raise PlanError::SecretColumnProjectionForbidden(
+                    context="interaction_outcome:\{inter.name}",
+                    entity~,
+                    col=pcol.col(),
+                  )
+                _ => ()
+              }
+            None => ()
+          }
+        }
+      _ => ()
+    }
+    let acts : Array[NormDecl] = []
+    for a_idx = 0; a_idx < inter.actions.length(); a_idx = a_idx + 1 {
+      let a = inter.actions[a_idx]
+      let na = normalize_and_validate_decl(
+        ctx,
+        "act:\{i_idx}:\{a_idx}:\{a.name()}",
+        a.name(),
+        true,
+        "",
+        "",
+        false,
+        a.owner_id(),
+        a.target_ent(),
+        a.match_spec(),
+        a.from_states(),
+        a.valid_from_states(),
+        a.transition_tag(),
+        a.reached_state(),
+        a.shared_transition(),
+        a.shared_claims(),
+        a.body(),
+        a.order(),
+        a.binding_ordinal(),
+        a.is_batch(),
+        a.param_expr(),
+        shared_tag_registry,
+      )
+      if !na.pure_born() {
+        for wc in na.w_cols {
+          ctx.mutable_cols[wc] = true
+        }
+      }
+      acts.push(na)
+      all_norm_decls.push(na)
+    }
+    interaction_norm_actions.push(acts)
+  }
+
+  // Validate Secret column projection prohibition in QuerySpecs.
+  for q in ctx.all_queries {
+    if !ctx.entities.contains(q.entity) {
+      raise PlanError::UnknownEntity(entity=q.entity, context="query:\{q.name}")
+    }
+    for pcol in q.projections {
+      let cr = @ontology.ColRef::new(pcol.entity(), pcol.col())
+      match ctx.columns.get(cr) {
+        Some(cdecl) =>
+          match cdecl.sensitivity {
+            @ontology.FieldSensitivity::Secret =>
+              raise PlanError::SecretColumnProjectionForbidden(
+                context="query_projection:\{q.name}",
+                entity=q.entity,
+                col=pcol.col(),
+              )
+            _ => ()
+          }
+        None => ()
+      }
+    }
+  }
+
+  // Pass 2: Graph 1 derived column acyclicity & multi-hop transitive closure.
+  let (derived_graph, _, closure_map) = validate_and_build_graph1(ctx)
+
+  // Pass 3: Graph 2 first-class `Born | Enters` cascade graph, Tarjan SCC potential & <= 64 bound.
+  let (cascade_graph_base, scc_infos) = build_and_validate_graph2(
+    ctx, all_norm_decls, norm_rules,
+  )
+
+  // Pass 4: Per-interaction abstract layer simulation, dual-window SCC saturation, & collision/order checks.
+  let interaction_layer_plans : Array[Array[CompiledLayerPlan]] = []
+  let interaction_checks_visited : Array[Int32] = []
+  let interaction_touched : Array[Array[String]] = []
+  let mut total_checks = 0
+
+  for i_idx = 0; i_idx < ctx.all_interactions.length(); i_idx = i_idx + 1 {
+    let (lplans, visited, touched) = simulate_interaction_layers(
+      ctx,
+      interaction_norm_actions[i_idx],
+      norm_rules,
+      scc_infos,
+      cascade_graph_base.max_layers,
+      closure_map,
+    )
+    interaction_layer_plans.push(lplans)
+    interaction_checks_visited.push(visited)
+    interaction_touched.push(touched)
+    total_checks = total_checks + visited
+  }
+
+  let cascade_graph : CascadeGraphPlan = {
+    max_layers: cascade_graph_base.max_layers,
+    sccs: cascade_graph_base.sccs,
+    total_static_checks_visited: total_checks,
+  }
+
+  // Pass 5: Isolation level derivation.
+  let isolation_levels = derive_isolation_levels(
+    ctx, interaction_norm_actions, interaction_layer_plans,
+  )
+
+  // Pass 6: Table-level lock/write graph `G_tbl` & SCC advisory gates.
+  let (table_write_graph, _, self_reverse_loop) = build_table_write_graph(
+    ctx, norm_rules,
+  )
+
+  let compiled_interactions : Array[CompiledInteractionPlan] = []
+  for i_idx = 0; i_idx < ctx.all_interactions.length(); i_idx = i_idx + 1 {
+    let inter = ctx.all_interactions[i_idx]
+    let req_gates = compute_required_scc_gates(
+      ctx,
+      interaction_touched[i_idx],
+      table_write_graph,
+      self_reverse_loop,
+    )
+    compiled_interactions.push({
+      name: inter.name,
+      isolation: isolation_levels[i_idx],
+      max_layers: cascade_graph.max_layers,
+      static_checks_visited: interaction_checks_visited[i_idx],
+      layers: ReadOnlyArray::from_array(interaction_layer_plans[i_idx]),
+      touched_entities: ReadOnlyArray::from_array(interaction_touched[i_idx]),
+      required_scc_gates: ReadOnlyArray::from_array(req_gates),
+    })
+  }
+
+  // Pass 7: Automatic composite index synthesis.
+  let indexes = synthesize_indexes(ctx, all_norm_decls)
+
+  // Pass 8: Additional non-blocking listing diagnostics (unequal-depth diamonds, cross-derived reads, WAR cycles, mixed fold+set).
+  for entry in derived_graph.direct_deps {
+    let dn = entry.0
+    for dep in entry.1 {
+      if ctx.derived_defs.contains(dep) {
+        ctx.listing_items.push({
+          category: "cross_derived_read",
+          subject: "\{dn.entity}.\{dn.col}",
+          detail: "reads derived column \{dep.entity}.\{dep.col}",
+        })
+      }
+    }
+  }
+  for i_idx = 0; i_idx < compiled_interactions.length(); i_idx = i_idx + 1 {
+    let ip = compiled_interactions[i_idx]
+    let target_first_layer : Map[String, Int32] = Map([])
+    for lp in ip.layers {
+      if lp.has_cross_table_war_cycle {
+        ctx.listing_items.push({
+          category: "war_cycle_sibling_cte",
+          subject: "\{ip.name}:layer_\{lp.layer_index}",
+          detail: "cross-table mutual read-write cycle compiled to PostgreSQL 18 sibling CTEs sharing s0",
+        })
+      }
+      if lp.mixed_fold_set_entities.length() > 0 {
+        ctx.listing_items.push({
+          category: "mixed_fold_set_publish",
+          subject: "\{ip.name}:layer_\{lp.layer_index}",
+          detail: "entities \{lp.mixed_fold_set_entities.length()} use _FoldStage_<Entity> single-publish merge",
+        })
+      }
+      for ent in lp.set_entities {
+        match target_first_layer.get(ent) {
+          None => target_first_layer[ent] = lp.layer_index
+          Some(prev_l) =>
+            if prev_l != lp.layer_index {
+              ctx.listing_items.push({
+                category: "unequal_depth_convergence",
+                subject: "\{ip.name}:\{ent}",
+                detail: "target entity reached at distinct layers \{prev_l} and \{lp.layer_index}",
+              })
+            }
+        }
+      }
+    }
+  }
+
+  {
+    seal_version: 1,
+    entities: ReadOnlyArray::from_array(entity_specs_list),
+    cascade_rules: ReadOnlyArray::from_array(ctx.all_rules),
+    unique_constraints: ReadOnlyArray::from_array(ctx.unique_constraints),
+    indexes: ReadOnlyArray::from_array(indexes),
+    derived_graph,
+    cascade_graph,
+    table_write_graph,
+    interactions: ReadOnlyArray::from_array(compiled_interactions),
+    listing_items: ReadOnlyArray::from_array(ctx.listing_items),
+  }
+}
