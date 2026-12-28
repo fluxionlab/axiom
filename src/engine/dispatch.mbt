@@ -4270,14 +4270,20 @@ async fn Engine::execute_dispatch_body_in_tx(
           }
         }
         let binder = ParamBinder::new(2)
+        // Exhaustive over all `@ontology.PolicyExpr` constructors (zero wildcards, `DEF-C31-03`)
         fn bind_outcome_policy_params(p : @ontology.PolicyExpr) -> Unit {
           match p {
+            @ontology.PolicyExpr::AllowAll
+            | @ontology.PolicyExpr::DenyAll
+            | @ontology.PolicyExpr::OnlyToExclude => ()
             @ontology.PolicyExpr::Predicate(expr) =>
               binder.bind_expr_params(expr, input, param_types)
             @ontology.PolicyExpr::OnlyBy(col~) => {
               let v = input.params.get(col).unwrap_or(@driver.SqlValue::Null)
               let _ = binder.bind_value(col, v, hint_ty=param_types.get(col))
             }
+            @ontology.PolicyExpr::IsLive(subject_expr~, ..) =>
+              binder.bind_expr_params(subject_expr, input, param_types)
             @ontology.PolicyExpr::And(a, b) | @ontology.PolicyExpr::Or(a, b) => {
               bind_outcome_policy_params(a)
               bind_outcome_policy_params(b)
@@ -4285,7 +4291,6 @@ async fn Engine::execute_dispatch_body_in_tx(
             @ontology.PolicyExpr::Not(a) => bind_outcome_policy_params(a)
             @ontology.PolicyExpr::Has(predicate~, ..) =>
               bind_outcome_policy_params(predicate)
-            _ => ()
           }
         }
         for pol in ent_policies {
@@ -4445,7 +4450,13 @@ async fn Engine::enforce_caller_policy_in_tx(
       p : @ontology.PolicyExpr,
     ) -> Unit raise EngineError {
       match p {
-        @ontology.PolicyExpr::Predicate(expr) => collect_expr_lock_targets(expr)
+        @ontology.PolicyExpr::AllowAll
+        | @ontology.PolicyExpr::DenyAll
+        | @ontology.PolicyExpr::OnlyBy(..)
+        | @ontology.PolicyExpr::OnlyToExclude => ()
+        @ontology.PolicyExpr::Predicate(expr)
+        | @ontology.PolicyExpr::IsLive(subject_expr=expr, ..) =>
+          collect_expr_lock_targets(expr)
         @ontology.PolicyExpr::And(a, b) | @ontology.PolicyExpr::Or(a, b) => {
           collect_policy_lock_targets(a)
           collect_policy_lock_targets(b)
@@ -4453,7 +4464,6 @@ async fn Engine::enforce_caller_policy_in_tx(
         @ontology.PolicyExpr::Not(a) => collect_policy_lock_targets(a)
         @ontology.PolicyExpr::Has(predicate~, ..) =>
           collect_policy_lock_targets(predicate)
-        _ => ()
       }
     }
     collect_policy_lock_targets(policy)
@@ -4532,7 +4542,26 @@ async fn Engine::enforce_caller_policy_in_tx(
         let inner = compile_policy_sql(predicate, "_hp")
         "EXISTS (SELECT 1 FROM \{tbl} AS _hp WHERE (\{inner}) IS TRUE)"
       }
-      _ => "FALSE"
+      @ontology.PolicyExpr::IsLive(subject_expr~, ..) => {
+        binder.bind_expr_params(subject_expr, input, param_types)
+        let s = @sql_compiler.compile_expr_sql(
+          subject_expr,
+          table_alias~,
+          col_types=self.col_types,
+          param_slots=binder.slots,
+        )
+        "((\{s}) IS NOT NULL)"
+      }
+      @ontology.PolicyExpr::OnlyBy(col~) => {
+        let v = input.params.get(col).unwrap_or(@driver.SqlValue::Null)
+        let slot = binder.bind_value(col, v, hint_ty=param_types.get(col))
+        if table_alias.length() > 0 {
+          "(\{table_alias}.\{@sql_compiler.quote_pg_ident(col)} = \{slot})"
+        } else {
+          "(\{@sql_compiler.quote_pg_ident(col)} = \{slot})"
+        }
+      }
+      @ontology.PolicyExpr::OnlyToExclude => "FALSE"
     }
   }
   let policy_sql = compile_policy_sql(policy, "")

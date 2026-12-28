@@ -4582,3 +4582,284 @@ test "m02_s23 plan: query/outcome visibility, Secret filter rejection, CountOnly
     _ => fail("expected OutcomeColumnNotVisible")
   }
 }
+
+///|
+enum PlanC31Doc {
+  Witness
+}
+
+///|
+test "def_c31_01: NearestSpec hidden vector_col, secret/hidden partition_literal, and EntitySpec secret vector_index partition_pred rejected" {
+  let (auth_d, _, (d_title, d_tenant, _d_sec, _d_emb)) = @ontology.define_entity(
+    PlanC31Doc::Witness,
+    "c31_doc",
+    fn(m) {
+      let title = m.registered_string("title")
+      let tenant = m.fact_string("tenant_id")
+      let sec = m.registered_secret_string("secret_tag")
+      let emb = m.registered_vector("emb", dims=8)
+      (title, tenant, sec, emb)
+    },
+  )
+  let _ = d_tenant
+
+  // 1a. Hidden vector_col ("emb" not in shows_cols=["title"]) -> QueryColumnNotVisible
+  let r1a : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_c31_1a",
+        entities=[auth_d.build_spec()],
+        policies=[
+          @ontology.PolicySpec::new(
+            name="p_title_only",
+            entity="c31_doc",
+            shows_cols=["title"],
+            predicate=@ontology.PolicyExpr::AllowAll,
+          ),
+        ],
+        queries=[
+          @ontology.QuerySpec::new(
+            name="q_hidden_emb",
+            entity="c31_doc",
+            projections=[@ontology.project_field(d_title)],
+            nearest=Some(
+              @ontology.NearestSpec::new(
+                vector_col="emb",
+                metric=@ontology.VectorMetric::Cosine,
+                limit=5,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  match r1a {
+    Err(@plan.PlanError::QueryColumnNotVisible(col="emb", ..)) => ()
+    _ => fail("DEF-C31-01(1a): expected QueryColumnNotVisible(col=emb)")
+  }
+
+  // 1b. Secret partition_literal ("secret_tag") -> SecretColumnProjectionForbidden
+  let r1b : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new("m_c31_1b", entities=[auth_d.build_spec()], queries=[
+        @ontology.QuerySpec::new(
+          name="q_sec_part",
+          entity="c31_doc",
+          projections=[@ontology.project_field(d_title)],
+          nearest=Some(
+            @ontology.NearestSpec::new(
+              vector_col="emb",
+              metric=@ontology.VectorMetric::Cosine,
+              limit=5,
+              partition_literal=Some(("secret_tag", "top")),
+            ),
+          ),
+        ),
+      ]),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  match r1b {
+    Err(@plan.PlanError::SecretColumnProjectionForbidden(col="secret_tag", ..)) =>
+      ()
+    _ =>
+      fail(
+        "DEF-C31-01(1b): expected SecretColumnProjectionForbidden(col=secret_tag)",
+      )
+  }
+
+  // 1c. Hidden non-secret partition_literal ("tenant_id" not in shows_cols=["title","emb"]) -> QueryColumnNotVisible
+  let r1c : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_c31_1c",
+        entities=[auth_d.build_spec()],
+        policies=[
+          @ontology.PolicySpec::new(
+            name="p_title_emb",
+            entity="c31_doc",
+            shows_cols=["title", "emb"],
+            predicate=@ontology.PolicyExpr::AllowAll,
+          ),
+        ],
+        queries=[
+          @ontology.QuerySpec::new(
+            name="q_hidden_part",
+            entity="c31_doc",
+            projections=[@ontology.project_field(d_title)],
+            nearest=Some(
+              @ontology.NearestSpec::new(
+                vector_col="emb",
+                metric=@ontology.VectorMetric::Cosine,
+                limit=5,
+                partition_literal=Some(("tenant_id", "t1")),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  match r1c {
+    Err(@plan.PlanError::QueryColumnNotVisible(col="tenant_id", ..)) => ()
+    _ => fail("DEF-C31-01(1c): expected QueryColumnNotVisible(col=tenant_id)")
+  }
+
+  // 1d. Homologous check: EntitySpec.vector_indexes partition_pred referencing Secret column -> SecretColumnProjectionForbidden
+  let r1d : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new("m_c31_1d", entities=[
+        auth_d.build_spec(vector_indexes=[
+          @ontology.VectorIndexDecl::new(
+            name="idx_bad_sec_part",
+            vector_col="emb",
+            metric=@ontology.VectorMetric::Cosine,
+            partition_pred=Some(("secret_tag", "top")),
+          ),
+        ]),
+      ]),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  match r1d {
+    Err(@plan.PlanError::SecretColumnProjectionForbidden(col="secret_tag", ..)) =>
+      ()
+    _ =>
+      fail(
+        "DEF-C31-01(1d): expected SecretColumnProjectionForbidden on vector_index partition_pred",
+      )
+  }
+}
+
+///|
+test "def_c31_02_plan: PolicyMode::OnlyBy and disjunctive OR policies synthesize per-branch leading-column B-Tree indexes" {
+  let (auth_d, _, (d_ten, d_tag, _d_emb)) = @ontology.define_entity(
+    PlanC31Doc::Witness,
+    "c31_idx_doc",
+    fn(m) {
+      let ten = m.fact_string("tenant_id")
+      let tag = m.registered_string("tag")
+      let emb = m.registered_vector("emb", dims=8)
+      (ten, tag, emb)
+    },
+  )
+
+  // 1. PolicyMode::OnlyBy(col="tenant_id") synthesizes B-Tree index led by "tenant_id"
+  let p_onlyby = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "m_c31_onlyby",
+      entities=[auth_d.build_spec()],
+      policies=[
+        @ontology.PolicySpec::new(
+          name="pol_only_ten",
+          entity="c31_idx_doc",
+          mode=@ontology.PolicyMode::OnlyBy(col="tenant_id"),
+          predicate=@ontology.PolicyExpr::AllowAll,
+        ),
+      ],
+      queries=[
+        @ontology.QuerySpec::new(
+          name="q_only_sel",
+          entity="c31_idx_doc",
+          params=[
+            {
+              name: "tenant_id",
+              value_type: @ontology.ColumnValueType::Text,
+              required: true,
+            },
+          ],
+          projections=[@ontology.project_field(d_ten)],
+        ),
+      ],
+    ),
+  ])
+  let mut has_onlyby_idx = false
+  for idx in p_onlyby.indexes() {
+    if idx.entity == "c31_idx_doc" &&
+      idx.vector_metric is None &&
+      idx.cols.length() > 0 &&
+      idx.cols[0].0 == "tenant_id" {
+      has_onlyby_idx = true
+    }
+  }
+  assert_true(has_onlyby_idx)
+
+  // 2. Disjunctive OR policies (`tenant_id = $tenant_id` OR `tag = 'public'`) synthesize separate leading indexes for BOTH "tenant_id" AND "tag"
+  let p_or = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "m_c31_or",
+      entities=[auth_d.build_spec()],
+      policies=[
+        @ontology.PolicySpec::new(
+          name="pol_ten",
+          entity="c31_idx_doc",
+          predicate=@ontology.PolicyExpr::Predicate(
+            @ontology.Expr::Binary(
+              @ontology.BinaryOp::Eq,
+              @ontology.Expr::TargetCol(entity="c31_idx_doc", col="tenant_id"),
+              @ontology.Expr::Param("tenant_id"),
+            ),
+          ),
+        ),
+        @ontology.PolicySpec::new(
+          name="pol_tag",
+          entity="c31_idx_doc",
+          predicate=@ontology.PolicyExpr::Predicate(
+            @ontology.Expr::Binary(
+              @ontology.BinaryOp::Eq,
+              @ontology.Expr::TargetCol(entity="c31_idx_doc", col="tag"),
+              @ontology.Expr::LitString("public"),
+            ),
+          ),
+        ),
+      ],
+      queries=[
+        @ontology.QuerySpec::new(
+          name="q_or_near",
+          entity="c31_idx_doc",
+          params=[
+            {
+              name: "tenant_id",
+              value_type: @ontology.ColumnValueType::Text,
+              required: true,
+            },
+          ],
+          projections=[
+            @ontology.project_field(d_ten),
+            @ontology.project_field(d_tag),
+          ],
+          nearest=Some(
+            @ontology.NearestSpec::new(
+              vector_col="emb",
+              metric=@ontology.VectorMetric::Cosine,
+              limit=5,
+            ),
+          ),
+        ),
+      ],
+    ),
+  ])
+  let mut lead_ten = false
+  let mut lead_tag = false
+  for idx in p_or.indexes() {
+    if idx.entity == "c31_idx_doc" &&
+      idx.vector_metric is None &&
+      idx.cols.length() > 0 {
+      if idx.cols[0].0 == "tenant_id" {
+        lead_ten = true
+      }
+      if idx.cols[0].0 == "tag" {
+        lead_tag = true
+      }
+    }
+  }
+  assert_true(lead_ten)
+  assert_true(lead_tag)
+}

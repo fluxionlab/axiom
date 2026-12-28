@@ -191,7 +191,7 @@ fn Engine::compile_and_bind_query(
     None => raise EngineError::UnknownQuery(name=query_name)
   }
 
-  // Validate required query parameters
+  // Validate required query parameters & limit_override > 0 across all read modes (`DEF-C31-04`)
   for p in q.params {
     if p.required && !input.params.contains(p.name) {
       raise EngineError::InvalidParam(
@@ -199,6 +199,16 @@ fn Engine::compile_and_bind_query(
         reason="required query parameter missing for '\{query_name}'",
       )
     }
+  }
+  match input.limit_override {
+    Some(lim) =>
+      if lim <= 0 {
+        raise EngineError::InvalidParam(
+          name="limit",
+          reason="query limit must be > 0",
+        )
+      }
+    None => ()
   }
 
   // Derive static cursor null mask from decoded `KeysetCursor`
@@ -288,8 +298,15 @@ fn Engine::compile_and_bind_query(
         }
       @sql_compiler.QueryParamBinding::NearestAnnK(ann_k~) =>
         bound.push(@driver.SqlValue::Int(ann_k.to_int64()))
-      @sql_compiler.QueryParamBinding::NearestLimit(limit~) =>
+      @sql_compiler.QueryParamBinding::NearestLimit(limit~) => {
+        if limit <= 0 {
+          raise EngineError::InvalidParam(
+            name="limit",
+            reason="Nearest query limit must be > 0",
+          )
+        }
         bound.push(@driver.SqlValue::Int(limit.to_int64()))
+      }
     }
   }
 

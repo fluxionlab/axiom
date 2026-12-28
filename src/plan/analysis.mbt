@@ -874,21 +874,20 @@ fn synthesize_indexes(
   }
   for q in ctx.all_queries {
     let cq_opt = cq_map.get(q.name)
-    // Extract static equality filter & policy columns on `q.entity`
-    let eq_seen : Map[String, Bool] = Map([])
-    let eq_cols : Array[String] = []
-    match cq_opt {
+    // Extract per-disjunctive-branch equality filter & policy columns (including `PolicyMode::OnlyBy`
+    // and separate branches for `OR` / multiple disjunctive policies, `DEF-C31-02`).
+    let pol_branches = match cq_opt {
       Some(cq) =>
-        for pol in cq.applicable_policies {
-          collect_eq_cols_from_policy(pol.predicate, q.entity, eq_seen, eq_cols)
-        }
-      None => ()
+        collect_eq_branches_from_policies(cq.applicable_policies, q.entity)
+      None => [[]]
     }
-    match q.filter {
-      Some(qf) =>
-        collect_eq_cols_from_expr(qf.expr(), q.entity, eq_seen, eq_cols)
-      None => ()
+    let flt_branches = match q.filter {
+      Some(qf) => collect_eq_branches_from_expr(qf.expr(), q.entity)
+      None => [[]]
     }
+    let eq_branches = combine_conjunctive_eq_branches(
+      pol_branches, flt_branches,
+    )
 
     // Join target reference column indexes (if not PK `"id"`)
     for hop in q.joins {
@@ -908,72 +907,86 @@ fn synthesize_indexes(
       }
     }
 
-    // Query ORDER BY / GROUP BY / Filter composite B-Tree index
+    // Query ORDER BY / GROUP BY / Filter composite B-Tree indexes (one per disjunctive branch!)
     if q.order_by.length() > 0 {
-      let cols : Array[(String, @ontology.SortDir)] = []
-      let used : Map[String, Bool] = Map([])
-      for ec in eq_cols {
-        if !used.contains(ec) {
-          used[ec] = true
-          cols.push((ec, @ontology.SortDir::AscNullsFirst))
+      for b_idx = 0; b_idx < eq_branches.length(); b_idx = b_idx + 1 {
+        let eq_cols = eq_branches[b_idx]
+        let cols : Array[(String, @ontology.SortDir)] = []
+        let used : Map[String, Bool] = Map([])
+        for ec in eq_cols {
+          if !used.contains(ec) {
+            used[ec] = true
+            cols.push((ec, @ontology.SortDir::AscNullsFirst))
+          }
         }
-      }
-      for ob in q.order_by {
-        if ob.0 != "id" && !used.contains(ob.0) {
-          used[ob.0] = true
-          cols.push(ob)
+        for ob in q.order_by {
+          if ob.0 != "id" && !used.contains(ob.0) {
+            used[ob.0] = true
+            cols.push(ob)
+          }
         }
+        cols.push(("id", @ontology.SortDir::AscNullsFirst))
+        let suf = if b_idx == 0 { "" } else { "_b\{b_idx}" }
+        add_idx({
+          name: "idx_\{q.entity}_qry_\{q.name}\{suf}",
+          entity: q.entity,
+          cols: ReadOnlyArray::from_array(cols),
+          unique: false,
+          partial_where: None,
+          vector_metric: None,
+          reason: "query_cursor:\{q.name}",
+        })
       }
-      cols.push(("id", @ontology.SortDir::AscNullsFirst))
-      add_idx({
-        name: "idx_\{q.entity}_qry_\{q.name}",
-        entity: q.entity,
-        cols: ReadOnlyArray::from_array(cols),
-        unique: false,
-        partial_where: None,
-        vector_metric: None,
-        reason: "query_cursor:\{q.name}",
-      })
     } else if q.group_by.length() > 0 {
-      let cols : Array[(String, @ontology.SortDir)] = []
-      let used : Map[String, Bool] = Map([])
-      for ec in eq_cols {
-        if !used.contains(ec) {
-          used[ec] = true
-          cols.push((ec, @ontology.SortDir::AscNullsFirst))
+      for b_idx = 0; b_idx < eq_branches.length(); b_idx = b_idx + 1 {
+        let eq_cols = eq_branches[b_idx]
+        let cols : Array[(String, @ontology.SortDir)] = []
+        let used : Map[String, Bool] = Map([])
+        for ec in eq_cols {
+          if !used.contains(ec) {
+            used[ec] = true
+            cols.push((ec, @ontology.SortDir::AscNullsFirst))
+          }
+        }
+        for gc in q.group_by {
+          if gc != "id" && !used.contains(gc) {
+            used[gc] = true
+            cols.push((gc, @ontology.SortDir::AscNullsFirst))
+          }
+        }
+        cols.push(("id", @ontology.SortDir::AscNullsFirst))
+        let suf = if b_idx == 0 { "" } else { "_b\{b_idx}" }
+        add_idx({
+          name: "idx_\{q.entity}_grp_\{q.name}\{suf}",
+          entity: q.entity,
+          cols: ReadOnlyArray::from_array(cols),
+          unique: false,
+          partial_where: None,
+          vector_metric: None,
+          reason: "query_group_by:\{q.name}",
+        })
+      }
+    } else {
+      for b_idx = 0; b_idx < eq_branches.length(); b_idx = b_idx + 1 {
+        let eq_cols = eq_branches[b_idx]
+        if eq_cols.length() > 0 {
+          let cols : Array[(String, @ontology.SortDir)] = []
+          for ec in eq_cols {
+            cols.push((ec, @ontology.SortDir::AscNullsFirst))
+          }
+          cols.push(("id", @ontology.SortDir::AscNullsFirst))
+          let suf = if b_idx == 0 { "" } else { "_b\{b_idx}" }
+          add_idx({
+            name: "idx_\{q.entity}_flt_\{q.name}\{suf}",
+            entity: q.entity,
+            cols: ReadOnlyArray::from_array(cols),
+            unique: false,
+            partial_where: None,
+            vector_metric: None,
+            reason: "query_filter_policy:\{q.name}",
+          })
         }
       }
-      for gc in q.group_by {
-        if gc != "id" && !used.contains(gc) {
-          used[gc] = true
-          cols.push((gc, @ontology.SortDir::AscNullsFirst))
-        }
-      }
-      cols.push(("id", @ontology.SortDir::AscNullsFirst))
-      add_idx({
-        name: "idx_\{q.entity}_grp_\{q.name}",
-        entity: q.entity,
-        cols: ReadOnlyArray::from_array(cols),
-        unique: false,
-        partial_where: None,
-        vector_metric: None,
-        reason: "query_group_by:\{q.name}",
-      })
-    } else if eq_cols.length() > 0 {
-      let cols : Array[(String, @ontology.SortDir)] = []
-      for ec in eq_cols {
-        cols.push((ec, @ontology.SortDir::AscNullsFirst))
-      }
-      cols.push(("id", @ontology.SortDir::AscNullsFirst))
-      add_idx({
-        name: "idx_\{q.entity}_flt_\{q.name}",
-        entity: q.entity,
-        cols: ReadOnlyArray::from_array(cols),
-        unique: false,
-        partial_where: None,
-        vector_metric: None,
-        reason: "query_filter_policy:\{q.name}",
-      })
     }
 
     // Nearest index synthesis: STRICTLY Mode B only (NEVER synthesize global HNSW for Mode A!)
@@ -992,37 +1005,41 @@ fn synthesize_indexes(
               vector_metric: Some(ns.metric),
               reason: "query_nearest_mode_b:\{q.name}",
             })
-          Some(NearestExecutionMode::AuthorizedExact) => {
-            // Synthesize policy/filter B-Tree index for Mode A `WITH "auth_rows" AS MATERIALIZED (...)`
-            let pcols : Array[(String, @ontology.SortDir)] = []
-            let pused : Map[String, Bool] = Map([])
-            for ec in eq_cols {
-              if !pused.contains(ec) {
-                pused[ec] = true
-                pcols.push((ec, @ontology.SortDir::AscNullsFirst))
+          Some(NearestExecutionMode::AuthorizedExact) =>
+            // Synthesize per-disjunctive-branch policy/filter B-Tree indexes for Mode A
+            // `WITH "auth_rows" AS MATERIALIZED (...)` (`DEF-C31-02`).
+            for b_idx = 0; b_idx < eq_branches.length(); b_idx = b_idx + 1 {
+              let eq_cols = eq_branches[b_idx]
+              let pcols : Array[(String, @ontology.SortDir)] = []
+              let pused : Map[String, Bool] = Map([])
+              for ec in eq_cols {
+                if !pused.contains(ec) {
+                  pused[ec] = true
+                  pcols.push((ec, @ontology.SortDir::AscNullsFirst))
+                }
+              }
+              match ns.partition_literal {
+                Some((pc, _)) =>
+                  if !pused.contains(pc) {
+                    pused[pc] = true
+                    pcols.push((pc, @ontology.SortDir::AscNullsFirst))
+                  }
+                None => ()
+              }
+              if pcols.length() > 0 {
+                pcols.push(("id", @ontology.SortDir::AscNullsFirst))
+                let suf = if b_idx == 0 { "" } else { "_b\{b_idx}" }
+                add_idx({
+                  name: "idx_\{q.entity}_auth_\{q.name}\{suf}",
+                  entity: q.entity,
+                  cols: ReadOnlyArray::from_array(pcols),
+                  unique: false,
+                  partial_where: None,
+                  vector_metric: None,
+                  reason: "query_nearest_mode_a_policy_btree:\{q.name}",
+                })
               }
             }
-            match ns.partition_literal {
-              Some((pc, _)) =>
-                if !pused.contains(pc) {
-                  pused[pc] = true
-                  pcols.push((pc, @ontology.SortDir::AscNullsFirst))
-                }
-              None => ()
-            }
-            if pcols.length() > 0 {
-              pcols.push(("id", @ontology.SortDir::AscNullsFirst))
-              add_idx({
-                name: "idx_\{q.entity}_auth_\{q.name}",
-                entity: q.entity,
-                cols: ReadOnlyArray::from_array(pcols),
-                unique: false,
-                partial_where: None,
-                vector_metric: None,
-                reason: "query_nearest_mode_a_policy_btree:\{q.name}",
-              })
-            }
-          }
           None => ()
         }
       _ => ()

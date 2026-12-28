@@ -267,6 +267,9 @@ fn alloc_policy_slots(
   pol : @ontology.PolicyExpr,
 ) -> Unit {
   match pol {
+    @ontology.PolicyExpr::AllowAll
+    | @ontology.PolicyExpr::DenyAll
+    | @ontology.PolicyExpr::OnlyToExclude => ()
     @ontology.PolicyExpr::Predicate(expr) => alloc_expr_slots(alloc, expr)
     @ontology.PolicyExpr::OnlyBy(col~) => {
       let _ = alloc.alloc_user_param(col)
@@ -280,7 +283,6 @@ fn alloc_policy_slots(
       alloc_policy_slots(alloc, b)
     }
     @ontology.PolicyExpr::Not(inner) => alloc_policy_slots(alloc, inner)
-    _ => ()
   }
 }
 
@@ -447,6 +449,74 @@ fn compile_query_predicate_sql(
       let base = "(NOT (\{inner_sql}))"
       if attach_witnesses {
         match build_join_witness_sql(inner, join_chains) {
+          Some(w) => "((\{w}) AND \{base})"
+          None => base
+        }
+      } else {
+        base
+      }
+    }
+    @ontology.Expr::Unary(@ontology.UnaryOp::IsNull, inner) => {
+      let inner_sql = compile_expr_sql(
+        inner,
+        table_alias~,
+        col_types~,
+        param_slots~,
+      )
+      let base = "((\{inner_sql}) IS NULL)"
+      // Preserve explicit hop-absence test `JoinCol(alias, "id") IS NULL`,
+      // while binding multi-hop path existence witnesses for any non-PK attribute
+      // `JoinCol(alias, col != "id") IS NULL` so it stays 100% consistent with
+      // `NOT (JoinCol(alias, col) IS NOT NULL)` (`DEF-C31-04`).
+      let is_explicit_hop_id = match inner {
+        @ontology.Expr::JoinCol(col="id", ..) => true
+        _ => false
+      }
+      if attach_witnesses && !is_explicit_hop_id {
+        match build_join_witness_sql(inner, join_chains) {
+          Some(w) => "((\{w}) AND \{base})"
+          None => base
+        }
+      } else {
+        base
+      }
+    }
+    @ontology.Expr::Unary(@ontology.UnaryOp::IsNotNull, inner) => {
+      let inner_sql = compile_expr_sql(
+        inner,
+        table_alias~,
+        col_types~,
+        param_slots~,
+      )
+      let base = "((\{inner_sql}) IS NOT NULL)"
+      if attach_witnesses {
+        match build_join_witness_sql(inner, join_chains) {
+          Some(w) => "((\{w}) AND \{base})"
+          None => base
+        }
+      } else {
+        base
+      }
+    }
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
+      let cs = compile_query_predicate_sql(
+        cond, table_alias, col_types, param_slots, join_chains, join_entities, false,
+      )
+      let ts = compile_expr_sql(
+        then_expr,
+        table_alias~,
+        col_types~,
+        param_slots~,
+      )
+      let es = compile_expr_sql(
+        else_expr,
+        table_alias~,
+        col_types~,
+        param_slots~,
+      )
+      let base = "(CASE WHEN (\{cs}) THEN (\{ts}) ELSE (\{es}) END)"
+      if attach_witnesses {
+        match build_join_witness_sql(expr, join_chains) {
           Some(w) => "((\{w}) AND \{base})"
           None => base
         }

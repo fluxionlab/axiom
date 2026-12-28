@@ -1734,3 +1734,121 @@ test "m02_s23 sql_compiler: single-SQL read queries, 3VL LEFT JOIN witness, WITH
   assert_true(c_exact.sql.has_prefix("WITH \"auth_rows\" AS MATERIALIZED ("))
   assert_true(c_exact.sql.contains("<=>"))
 }
+
+///|
+test "def_c31_04 sql_compiler: multi-hop IsNull(JoinCol(col != id)) & IfElse attach path witnesses while JoinCol(id) IS NULL stays explicit" {
+  let (auth_reg, ent_reg, _r_tier) = @ontology.define_entity(
+    ScS23Reg::Witness,
+    "sc_c31_reg",
+    fn(m) { m.registered_string("tier", nullable=true) },
+  )
+  let (auth_cust, ent_cust, _c_reg) = @ontology.define_entity(
+    ScS23Cust::Witness,
+    "sc_c31_cust",
+    fn(m) { m.registered_ref(ent_reg, "reg_id", nullable=true) },
+  )
+  let (auth_ord, _, o_cust) = @ontology.define_entity(
+    ScS23Order::Witness,
+    "sc_c31_ord",
+    fn(m) { m.registered_ref(ent_cust, "cust_id", nullable=true) },
+  )
+  let joins = [
+    @ontology.QueryJoinHop::new(
+      join_alias="c",
+      from_fk_col="cust_id",
+      target_entity="sc_c31_cust",
+    ),
+    @ontology.QueryJoinHop::new(
+      join_alias="r",
+      from_alias="c",
+      from_fk_col="reg_id",
+      target_entity="sc_c31_reg",
+    ),
+  ]
+  let q_attr = @ontology.QuerySpec::new(
+    name="q_attr_null",
+    entity="sc_c31_ord",
+    joins~,
+    filter=Some(
+      @ontology.query_where(
+        @ontology.Expr::Unary(
+          @ontology.UnaryOp::IsNull,
+          @ontology.Expr::JoinCol(join_alias="r", col="tier"),
+        ),
+      ),
+    ),
+    projections=[@ontology.project_field(o_cust)],
+  )
+  let q_hop_id = @ontology.QuerySpec::new(
+    name="q_hop_id_null",
+    entity="sc_c31_ord",
+    joins~,
+    filter=Some(
+      @ontology.query_where(
+        @ontology.Expr::Unary(
+          @ontology.UnaryOp::IsNull,
+          @ontology.Expr::JoinCol(join_alias="r", col="id"),
+        ),
+      ),
+    ),
+    projections=[@ontology.project_field(o_cust)],
+  )
+  let q_if = @ontology.QuerySpec::new(
+    name="q_ifelse",
+    entity="sc_c31_ord",
+    joins~,
+    filter=Some(
+      @ontology.query_where(
+        @ontology.Expr::IfElse(
+          cond=@ontology.Expr::Binary(
+            @ontology.BinaryOp::Eq,
+            @ontology.Expr::JoinCol(join_alias="r", col="tier"),
+            @ontology.Expr::LitString("gold"),
+          ),
+          then_expr=@ontology.Expr::LitBool(false),
+          else_expr=@ontology.Expr::LitBool(true),
+        ),
+      ),
+    ),
+    projections=[@ontology.project_field(o_cust)],
+  )
+  let plan = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "sc_c31_04",
+      entities=[
+        auth_reg.build_spec(),
+        auth_cust.build_spec(),
+        auth_ord.build_spec(),
+      ],
+      queries=[q_attr, q_hop_id, q_if],
+    ),
+  ])
+
+  let c_attr = @sql_compiler.compile_read_query(
+    plan,
+    q_attr,
+    plan.compiled_query("q_attr_null").unwrap(),
+  )
+  assert_true(
+    c_attr.sql.contains("\"c\".\"id\" IS NOT NULL AND \"r\".\"id\" IS NOT NULL"),
+  )
+  assert_true(c_attr.sql.contains("\"r\".\"tier\") IS NULL"))
+
+  let c_hop_id = @sql_compiler.compile_read_query(
+    plan,
+    q_hop_id,
+    plan.compiled_query("q_hop_id_null").unwrap(),
+  )
+  assert_false(c_hop_id.sql.contains("\"r\".\"id\" IS NOT NULL"))
+  assert_true(c_hop_id.sql.contains("\"r\".\"id\") IS NULL"))
+
+  let c_if = @sql_compiler.compile_read_query(
+    plan,
+    q_if,
+    plan.compiled_query("q_ifelse").unwrap(),
+  )
+  assert_true(
+    c_if.sql.contains("\"c\".\"id\" IS NOT NULL AND \"r\".\"id\" IS NOT NULL"),
+  )
+  assert_true(c_if.sql.contains("CASE WHEN"))
+}

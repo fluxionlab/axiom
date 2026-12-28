@@ -69,61 +69,228 @@ fn policy_expr_is_partition_only(
 }
 
 ///|
-/// Collects root-entity equality filter column names (`TargetCol(entity, col) = ...`)
-/// from an expression for automatic B-Tree index synthesis.
-fn collect_eq_cols_from_expr(
+fn merge_eq_col_lists(a : Array[String], b : Array[String]) -> Array[String] {
+  let out : Array[String] = []
+  let seen : Map[String, Bool] = Map([])
+  for c in a {
+    if !seen.contains(c) {
+      seen[c] = true
+      out.push(c)
+    }
+  }
+  for c in b {
+    if !seen.contains(c) {
+      seen[c] = true
+      out.push(c)
+    }
+  }
+  out
+}
+
+///|
+fn combine_conjunctive_eq_branches(
+  left : Array[Array[String]],
+  right : Array[Array[String]],
+) -> Array[Array[String]] {
+  let out : Array[Array[String]] = []
+  let seen : Map[String, Bool] = Map([])
+  for lb in left {
+    for rb in right {
+      let merged = merge_eq_col_lists(lb, rb)
+      let key = merged.join(",")
+      if !seen.contains(key) {
+        seen[key] = true
+        out.push(merged)
+      }
+    }
+  }
+  if out.length() == 0 {
+    [[]]
+  } else {
+    out
+  }
+}
+
+///|
+/// Collects root-entity equality filter column branches (`TargetCol(entity, col) = ...`)
+/// per disjunctive `OR` branch for automatic B-Tree index synthesis (`DEF-C31-02`).
+fn collect_eq_branches_from_expr(
   expr : @ontology.Expr,
   entity : String,
-  seen : Map[String, Bool],
-  out : Array[String],
-) -> Unit {
+) -> Array[Array[String]] {
   match expr {
-    @ontology.Expr::Binary(@ontology.BinaryOp::And, l, r) => {
-      collect_eq_cols_from_expr(l, entity, seen, out)
-      collect_eq_cols_from_expr(r, entity, seen, out)
+    @ontology.Expr::Binary(@ontology.BinaryOp::And, l, r) =>
+      combine_conjunctive_eq_branches(
+        collect_eq_branches_from_expr(l, entity),
+        collect_eq_branches_from_expr(r, entity),
+      )
+    @ontology.Expr::Binary(@ontology.BinaryOp::Or, l, r) => {
+      let out : Array[Array[String]] = []
+      let seen : Map[String, Bool] = Map([])
+      for b in collect_eq_branches_from_expr(l, entity) {
+        let k = b.join(",")
+        if !seen.contains(k) {
+          seen[k] = true
+          out.push(b)
+        }
+      }
+      for b in collect_eq_branches_from_expr(r, entity) {
+        let k = b.join(",")
+        if !seen.contains(k) {
+          seen[k] = true
+          out.push(b)
+        }
+      }
+      if out.length() == 0 {
+        [[]]
+      } else {
+        out
+      }
     }
     @ontology.Expr::Binary(@ontology.BinaryOp::Eq, l, r) => {
+      let cols : Array[String] = []
       match l {
         @ontology.Expr::TargetCol(entity=e, col~) =>
-          if e == entity && col != "id" && !seen.contains(col) {
-            seen[col] = true
-            out.push(col)
+          if e == entity && col != "id" {
+            cols.push(col)
           }
         _ => ()
       }
       match r {
         @ontology.Expr::TargetCol(entity=e, col~) =>
-          if e == entity && col != "id" && !seen.contains(col) {
-            seen[col] = true
-            out.push(col)
+          if e == entity && col != "id" && !cols.contains(col) {
+            cols.push(col)
           }
         _ => ()
       }
+      [cols]
     }
-    _ => ()
+    _ => [[]]
   }
 }
 
 ///|
-fn collect_eq_cols_from_policy(
+/// Exhaustively extracts per-disjunctive-branch equality filter columns from a `PolicyExpr`.
+fn collect_eq_branches_from_policy_expr(
   p : @ontology.PolicyExpr,
   entity : String,
-  seen : Map[String, Bool],
-  out : Array[String],
-) -> Unit {
+) -> Array[Array[String]] {
   match p {
+    @ontology.PolicyExpr::AllowAll
+    | @ontology.PolicyExpr::DenyAll
+    | @ontology.PolicyExpr::OnlyToExclude
+    | @ontology.PolicyExpr::Has(..)
+    | @ontology.PolicyExpr::IsLive(..)
+    | @ontology.PolicyExpr::Not(_) => [[]]
     @ontology.PolicyExpr::Predicate(expr) =>
-      collect_eq_cols_from_expr(expr, entity, seen, out)
+      collect_eq_branches_from_expr(expr, entity)
     @ontology.PolicyExpr::OnlyBy(col~) =>
-      if col != "id" && !seen.contains(col) {
-        seen[col] = true
-        out.push(col)
+      if col != "id" {
+        [[col]]
+      } else {
+        [[]]
       }
-    @ontology.PolicyExpr::And(a, b) | @ontology.PolicyExpr::Or(a, b) => {
-      collect_eq_cols_from_policy(a, entity, seen, out)
-      collect_eq_cols_from_policy(b, entity, seen, out)
+    @ontology.PolicyExpr::And(a, b) =>
+      combine_conjunctive_eq_branches(
+        collect_eq_branches_from_policy_expr(a, entity),
+        collect_eq_branches_from_policy_expr(b, entity),
+      )
+    @ontology.PolicyExpr::Or(a, b) => {
+      let out : Array[Array[String]] = []
+      let seen : Map[String, Bool] = Map([])
+      for br in collect_eq_branches_from_policy_expr(a, entity) {
+        let k = br.join(",")
+        if !seen.contains(k) {
+          seen[k] = true
+          out.push(br)
+        }
+      }
+      for br in collect_eq_branches_from_policy_expr(b, entity) {
+        let k = br.join(",")
+        if !seen.contains(k) {
+          seen[k] = true
+          out.push(br)
+        }
+      }
+      if out.length() == 0 {
+        [[]]
+      } else {
+        out
+      }
     }
-    _ => ()
+  }
+}
+
+///|
+/// Extracts per-disjunctive-branch equality filter columns across all applicable
+/// `PolicySpec`s on `entity` (explicitly handling `PolicyMode::OnlyBy(col~)` and
+/// preserving separate disjunctive branches across multiple `Allow`/`OnlyBy` policies,
+/// `DEF-C31-02`).
+fn collect_eq_branches_from_policies(
+  policies : ReadOnlyArray[@ontology.PolicySpec],
+  entity : String,
+) -> Array[Array[String]] {
+  let out : Array[Array[String]] = []
+  let seen : Map[String, Bool] = Map([])
+  let mut has_unconditional_allow = false
+  for pol in policies {
+    match pol.mode {
+      @ontology.PolicyMode::Allow =>
+        if pol.predicate == @ontology.PolicyExpr::AllowAll {
+          has_unconditional_allow = true
+        } else {
+          for br in collect_eq_branches_from_policy_expr(pol.predicate, entity) {
+            if br.length() > 0 {
+              let k = br.join(",")
+              if !seen.contains(k) {
+                seen[k] = true
+                out.push(br)
+              }
+            }
+          }
+        }
+      @ontology.PolicyMode::OnlyBy(col~) => {
+        let base : Array[Array[String]] = if col != "id" {
+          [[col]]
+        } else {
+          [[]]
+        }
+        let pred_brs = if pol.predicate == @ontology.PolicyExpr::AllowAll {
+          [[]]
+        } else {
+          collect_eq_branches_from_policy_expr(pol.predicate, entity)
+        }
+        for br in combine_conjunctive_eq_branches(base, pred_brs) {
+          if br.length() > 0 {
+            let k = br.join(",")
+            if !seen.contains(k) {
+              seen[k] = true
+              out.push(br)
+            }
+          }
+        }
+      }
+      @ontology.PolicyMode::CountOnly =>
+        if pol.predicate == @ontology.PolicyExpr::AllowAll {
+          has_unconditional_allow = true
+        } else {
+          for br in collect_eq_branches_from_policy_expr(pol.predicate, entity) {
+            if br.length() > 0 {
+              let k = br.join(",")
+              if !seen.contains(k) {
+                seen[k] = true
+                out.push(br)
+              }
+            }
+          }
+        }
+      @ontology.PolicyMode::OnlyToExclude => ()
+    }
+  }
+  if has_unconditional_allow || out.length() == 0 {
+    [[]]
+  } else {
+    out
   }
 }
 
@@ -395,7 +562,16 @@ fn validate_vector_indexes_policies_and_outcomes(
       seen_names[vi.name] = true
       let vcr = @ontology.ColRef::new(ent_name, vi.vector_col)
       match ctx.columns.get(vcr) {
-        Some(cdecl) =>
+        Some(cdecl) => {
+          match cdecl.sensitivity {
+            @ontology.FieldSensitivity::Secret =>
+              raise PlanError::SecretColumnProjectionForbidden(
+                context="vector_index:\{vi.name}",
+                entity=ent_name,
+                col=vi.vector_col,
+              )
+            _ => ()
+          }
           match cdecl.value_type {
             @ontology.ColumnValueType::Vector(..) => ()
             _ =>
@@ -405,6 +581,7 @@ fn validate_vector_indexes_policies_and_outcomes(
                 reason="column '\{vi.vector_col}' is not a Vector column",
               )
           }
+        }
         None =>
           raise PlanError::UnknownColumn(
             entity=ent_name,
@@ -421,7 +598,16 @@ fn validate_vector_indexes_policies_and_outcomes(
                 col=pcol,
                 context="vector_index_partition:\{vi.name}",
               )
-            Some(pcdecl) =>
+            Some(pcdecl) => {
+              match pcdecl.sensitivity {
+                @ontology.FieldSensitivity::Secret =>
+                  raise PlanError::SecretColumnProjectionForbidden(
+                    context="vector_index_partition:\{vi.name}",
+                    entity=ent_name,
+                    col=pcol,
+                  )
+                _ => ()
+              }
               match pcdecl.value_type {
                 @ontology.ColumnValueType::Vector(..)
                 | @ontology.ColumnValueType::Bytes
@@ -433,6 +619,7 @@ fn validate_vector_indexes_policies_and_outcomes(
                   )
                 _ => ()
               }
+            }
           }
         None => ()
       }
@@ -801,6 +988,16 @@ fn validate_and_compile_queries(
             reason="Nearest ann_k (\{ns.ann_k}) must be >= limit (\{ns.limit})",
           )
         }
+        // Enforce Secret & policy visibility (`root_visible_cols`) on BOTH `vector_col`
+        // and `partition_literal` via `check_col_not_secret_and_visible` (`DEF-C31-01`).
+        check_col_not_secret_and_visible(
+          ctx,
+          "query_nearest:\{q.name}",
+          q.name,
+          q.entity,
+          ns.vector_col,
+          root_visible_cols,
+        )
         let vcr = @ontology.ColRef::new(q.entity, ns.vector_col)
         match ctx.columns.get(vcr) {
           None =>
@@ -809,16 +1006,7 @@ fn validate_and_compile_queries(
               col=ns.vector_col,
               context="query_nearest:\{q.name}",
             )
-          Some(cdecl) => {
-            match cdecl.sensitivity {
-              @ontology.FieldSensitivity::Secret =>
-                raise PlanError::SecretColumnProjectionForbidden(
-                  context="query_nearest:\{q.name}",
-                  entity=q.entity,
-                  col=ns.vector_col,
-                )
-              _ => ()
-            }
+          Some(cdecl) =>
             match cdecl.value_type {
               @ontology.ColumnValueType::Vector(..) => ()
               _ =>
@@ -827,18 +1015,17 @@ fn validate_and_compile_queries(
                   reason="Nearest column '\{ns.vector_col}' is not a Vector column",
                 )
             }
-          }
         }
         match ns.partition_literal {
           Some((pcol, _)) =>
-            if pcol != "id" &&
-              !ctx.columns.contains(@ontology.ColRef::new(q.entity, pcol)) {
-              raise PlanError::UnknownColumn(
-                entity=q.entity,
-                col=pcol,
-                context="query_nearest_partition:\{q.name}",
-              )
-            }
+            check_col_not_secret_and_visible(
+              ctx,
+              "query_nearest_partition:\{q.name}",
+              q.name,
+              q.entity,
+              pcol,
+              root_visible_cols,
+            )
           None => ()
         }
 
