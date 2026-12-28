@@ -2028,7 +2028,7 @@ async test "m02_s22_03_r05_multitable_scc_and_self_ref_lookup_barriers" {
             bar_a_held.val = true
             for _step = 0; _step < 200; _step = _step + 1 {
               let wrows = pg.query(
-                "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND granted = false AND classid = 0 AND objid = $1::int4 AND objsubid = 1",
+                "SELECT count(*) FROM pg_locks WHERE database = (SELECT oid FROM pg_database WHERE datname = current_database()) AND locktype = 'advisory' AND granted = false AND classid = 0 AND objid = $1::int4 AND objsubid = 1",
                 [@driver.SqlValue::Int(gid_2tbl)],
               )
               let w = match wrows[0].get_at(0) {
@@ -2201,7 +2201,7 @@ async test "m02_s22_03_r05_multitable_scc_and_self_ref_lookup_barriers" {
             bar_b_held.val = true
             for _step = 0; _step < 200; _step = _step + 1 {
               let wrows = pg.query(
-                "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND granted = false AND classid = 0 AND objid = $1::int4 AND objsubid = 1",
+                "SELECT count(*) FROM pg_locks WHERE database = (SELECT oid FROM pg_database WHERE datname = current_database()) AND locktype = 'advisory' AND granted = false AND classid = 0 AND objid = $1::int4 AND objsubid = 1",
                 [@driver.SqlValue::Int(gid_1tbl_self)],
               )
               let w = match wrows[0].get_at(0) {
@@ -2988,7 +2988,7 @@ async test "m02_s22_04_r05_four_conn_mixed_isolation_and_fairness_gate" {
         let mut w1_waiting = false
         for _step = 0; _step < 200; _step = _step + 1 {
           let lrows = pg.query(
-            "SELECT COUNT(*) AS c FROM pg_locks WHERE locktype = 'advisory' AND objsubid = 1 AND mode = 'ExclusiveLock' AND granted = FALSE AND ((classid::bigint << 32) | objid::bigint) = $1::bigint",
+            "SELECT COUNT(*) AS c FROM pg_locks WHERE database = (SELECT oid FROM pg_database WHERE datname = current_database()) AND locktype = 'advisory' AND objsubid = 1 AND mode = 'ExclusiveLock' AND granted = FALSE AND ((classid::bigint << 32) | objid::bigint) = $1::bigint",
             [@driver.SqlValue::Int(bucket_key)],
           )
           if lrows.length() > 0 && s21_row_int(lrows[0], "c") >= 1L {
@@ -3011,7 +3011,7 @@ async test "m02_s22_04_r05_four_conn_mixed_isolation_and_fairness_gate" {
         let mut r2_queued = false
         for _step = 0; _step < 200; _step = _step + 1 {
           let lrows = pg.query(
-            "SELECT COUNT(*) AS c FROM pg_locks WHERE locktype = 'advisory' AND objsubid = 1 AND mode = 'ShareLock' AND granted = FALSE AND ((classid::bigint << 32) | objid::bigint) = $1::bigint",
+            "SELECT COUNT(*) AS c FROM pg_locks WHERE database = (SELECT oid FROM pg_database WHERE datname = current_database()) AND locktype = 'advisory' AND objsubid = 1 AND mode = 'ShareLock' AND granted = FALSE AND ((classid::bigint << 32) | objid::bigint) = $1::bigint",
             [@driver.SqlValue::Int(bucket_key)],
           )
           if lrows.length() > 0 && s21_row_int(lrows[0], "c") >= 1L {
