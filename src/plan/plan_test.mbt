@@ -7155,3 +7155,96 @@ test "def_c43_02 plan: zero-policy public root & LEFT JOIN VisibleOr allowed whi
   }
   assert_true(r_co is Err(@plan.PlanError::CountOnlyViolation(..)))
 }
+
+///|
+enum PlanC45Subj {
+  Witness
+}
+
+///|
+enum PlanC45H1 {
+  Witness
+}
+
+///|
+enum PlanC45H2 {
+  Witness
+}
+
+///|
+enum PlanC45H3 {
+  Witness
+}
+
+///|
+test "def_c45_01 plan: SubjectErasurePlan.guarded_descendant_paths enumerates 1-hop, 2-hop, 3-hop non-Personal, and non-PK parent_ref_col chains" {
+  let (auth_s, ent_s, (_s_code, _s_email)) = @ontology.define_entity(
+    PlanC45Subj::Witness,
+    "p45_subj",
+    fn(m) {
+      (
+        m.fact_string("ext_code"),
+        m.registered_personal_string("email", subject_entity="p45_subj", subject_path=[
+          "id",
+        ]),
+      )
+    },
+  )
+  let (auth_h1, ent_h1, _h1_ref) = @ontology.define_entity(
+    PlanC45H1::Witness,
+    "p45_h1",
+    fn(m) { m.fact_ref(ent_s, "subj_code", parent_ref_col="ext_code") },
+  )
+  let (auth_h2, ent_h2, _h2_ref) = @ontology.define_entity(
+    PlanC45H2::Witness,
+    "p45_h2",
+    fn(m) { m.fact_ref(ent_h1, "h1_id") },
+  )
+  let (auth_h3, _ent_h3, _h3_ref) = @ontology.define_entity(
+    PlanC45H3::Witness,
+    "p45_h3",
+    fn(m) { m.fact_ref(ent_h2, "h2_id") },
+  )
+  let plan = @plan.compile_modules([
+    @ontology.SchemaModule::new("m_p45_chain", entities=[
+      auth_s.build_spec(uniques=[
+        @ontology.UniqueConstraint::UniqueCols(
+          name="uq_p45_subj_code",
+          cols=ReadOnlyArray::from_array(["ext_code"]),
+        ),
+      ]),
+      auth_h1.build_spec(),
+      auth_h2.build_spec(),
+      auth_h3.build_spec(),
+    ]),
+  ])
+  match plan.erasure_plan("p45_subj") {
+    Some(ep) => {
+      assert_eq(ep.guarded_descendant_paths.length(), 3)
+      let mut saw_h1 = false
+      let mut saw_h2 = false
+      let mut saw_h3 = false
+      for p in ep.guarded_descendant_paths {
+        if p.length() == 1 &&
+          p[0].from_entity == "p45_h1" &&
+          p[0].parent_ref_col == "ext_code" {
+          saw_h1 = true
+        }
+        if p.length() == 2 &&
+          p[0].from_entity == "p45_h2" &&
+          p[1].parent_ref_col == "ext_code" {
+          saw_h2 = true
+        }
+        if p.length() == 3 &&
+          p[0].from_entity == "p45_h3" &&
+          p[2].parent_ref_col == "ext_code" {
+          saw_h3 = true
+        }
+      }
+      assert_true(saw_h1)
+      assert_true(saw_h2)
+      assert_true(saw_h3)
+    }
+    None => fail("expected SubjectErasurePlan for p45_subj")
+  }
+}

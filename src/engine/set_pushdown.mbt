@@ -989,42 +989,131 @@ priv struct ActiveLayerDecl {
 }
 
 ///|
-/// Mode C: Attempts to execute an entire non-colliding layer (Layer 0 OR Layer L >= 1 cascade)
-/// via zero-row-pull parameterized flat set SQL (`SetBirthWithChange` / `SetUpdateWithChange` /
-/// `OrderedLateralLock` / embedded Rule-6 `SetReachedSpec` / embedded cross-table IVM CTEs).
-/// Returns `(handled, newly_used_dispatch_reached, emitted_triggers)`.
-/// Performs ALL eligibility checks BEFORE executing any SQL so fallback to Mode D is atomic.
-async fn Engine::try_execute_flat_set_layer_in_tx(
+/// Returns `true` iff `expr` reads a column of `cause_ent` via `Expr::CauseCol`.
+fn expr_uses_cause_col_only(expr : @ontology.Expr) -> Bool {
+  match expr {
+    @ontology.Expr::CauseCol(..) => true
+    @ontology.Expr::Unary(_, inner) => expr_uses_cause_col_only(inner)
+    @ontology.Expr::Binary(_, l, r) =>
+      expr_uses_cause_col_only(l) || expr_uses_cause_col_only(r)
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) =>
+      expr_uses_cause_col_only(cond) ||
+      expr_uses_cause_col_only(then_expr) ||
+      expr_uses_cause_col_only(else_expr)
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) =>
+      expr_uses_cause_col_only(col_expr) || expr_uses_cause_col_only(fallback)
+    _ => false
+  }
+}
+
+///|
+/// Returns `true` iff `stmt` reads a column of `cause_ent` via `Expr::CauseCol`.
+fn stmt_uses_cause_col_only(stmt : @ontology.TransitionStmt) -> Bool {
+  match stmt {
+    @ontology.TransitionStmt::Skip | @ontology.TransitionStmt::Refuse(..) =>
+      false
+    @ontology.TransitionStmt::Patch(ps) => {
+      for p in ps {
+        match p.kind() {
+          @ontology.FieldPatchKind::Set(expr~, ..) =>
+            if expr_uses_cause_col_only(expr) {
+              return true
+            }
+          @ontology.FieldPatchKind::AddDelta(delta~) =>
+            if expr_uses_cause_col_only(delta) {
+              return true
+            }
+          @ontology.FieldPatchKind::SetState(..) => ()
+        }
+      }
+      false
+    }
+    @ontology.TransitionStmt::Branch(cond~, then_branch~, else_branch~) =>
+      expr_uses_cause_col_only(cond) ||
+      stmt_uses_cause_col_only(then_branch) ||
+      stmt_uses_cause_col_only(else_branch)
+    @ontology.TransitionStmt::KeyOrBornBranch(on_born~, on_existing~) =>
+      stmt_uses_cause_col_only(on_born) || stmt_uses_cause_col_only(on_existing)
+  }
+}
+
+///|
+/// Returns `true` iff `d` actually reads rows from `d.cause_ent` in `s0` (not merely matching
+/// on the in-memory `cause_pk` string via `MatchByColEq(..., CausePkScalar)`).
+fn decl_reads_cause_entity(d : RuntimeDecl) -> Bool {
+  if d.cause_ent.length() == 0 {
+    return false
+  }
+  match d.match_spec {
+    @ontology.MatchSpec::MatchUpFk(..) => return true
+    @ontology.MatchSpec::MatchByColEq(extra_filter=Some(ef), ..) =>
+      if expr_uses_cause_col_only(ef) {
+        return true
+      }
+    @ontology.MatchSpec::MatchBorn(id_expr~)
+    | @ontology.MatchSpec::MatchKeyOrBorn(id_expr~) =>
+      if expr_uses_cause_col_only(id_expr) {
+        return true
+      }
+    _ => ()
+  }
+  match d.order {
+    Some(@ontology.OrderSpec::CauseColOrder(..)) => return true
+    _ => ()
+  }
+  if stmt_uses_cause_col_only(d.body) {
+    return true
+  }
+  for rc, _ in d.r_cols {
+    if rc.entity == d.cause_ent {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn map_sets_intersect(a : Map[String, Bool], b : Map[String, Bool]) -> Bool {
+  for k, _ in a {
+    if b.contains(k) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// Partitions a non-WAR-cycle layer into independent zero-row-pull Mode C entity plans
+/// (`pre_c_plans` before the first Mode D entity, `post_c_plans` after) and remaining Mode D
+/// declarations (`mode_d_decls`), preserving exact `(war_ord, G_tbl entity_lock_order)` and
+/// proving 100% read/write/IVM/gate disjointness between Mode C and Mode D partitions (`DEF-C45-02`).
+fn Engine::partition_layer_mode_c_and_mode_d(
   self : Engine,
-  tx : &@driver.TransactionConn,
-  layer : Int32,
   lp_opt : @plan.CompiledLayerPlan?,
   active_decls : Array[ActiveLayerDecl],
   input : DispatchInput,
   param_types : Map[String, @ontology.ColumnValueType],
   all_gates : Array[@ontology.GateDecl],
-  reached : Map[ReachedKey, Array[ReachedCauseRecord]],
   already_used_dispatch_reached : Bool,
-  created_ids_by_ent : Map[String, Array[String]],
-  touched_ids_by_ent : Map[String, Map[String, Bool]],
-  updated_max_version_by_ent : Map[String, Int64],
-  all_reached_causes : Array[ReachedCauseRecord],
-  tx_initial_state : Map[(String, String), String?],
-  tx_entered_states : Map[(String, String, String), Bool],
-  tx_visited_states_by_row : Map[(String, String), Array[String?]],
-  tx_initial_col_vals : Map[(String, String, String), @driver.SqlValue],
-) -> (Bool, Bool, Array[EmittedTrigger]) raise EngineError {
+) -> (
+  Array[FlatEntityExecPlan],
+  Array[ActiveLayerDecl],
+  Array[FlatEntityExecPlan],
+) raise EngineError {
   if active_decls.length() == 0 {
-    return (true, false, [])
+    return ([], [], [])
   }
-  match lp_opt {
-    Some(lp) =>
-      if lp.fold_entities.length() > 0 ||
-        lp.mixed_fold_set_entities.length() > 0 ||
-        lp.has_cross_table_war_cycle {
-        return (false, false, [])
-      }
-    None => return (false, false, [])
+  let lp = match lp_opt {
+    Some(p) => p
+    None => return ([], active_decls, [])
+  }
+  if lp.mixed_fold_set_entities.length() > 0 || lp.has_cross_table_war_cycle {
+    return ([], active_decls, [])
+  }
+
+  let fold_ents : Map[String, Bool] = Map([])
+  for fe in lp.fold_entities {
+    fold_ents[fe] = true
   }
 
   // Group active declarations by target entity
@@ -1043,12 +1132,8 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
 
   // Order entities by compiled WAR entity order (if available) then `G_tbl` lock order
   let war_ord : Map[String, Int32] = Map([])
-  match lp_opt {
-    Some(lp) =>
-      for i = 0; i < lp.war_entity_order.length(); i = i + 1 {
-        war_ord[lp.war_entity_order[i]] = i
-      }
-    None => ()
+  for i = 0; i < lp.war_entity_order.length(); i = i + 1 {
+    war_ord[lp.war_entity_order[i]] = i
   }
   let lock_ord : Map[String, Int32] = Map([])
   for pair in self.plan.table_write_graph().entity_lock_order {
@@ -1071,12 +1156,20 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
     }
   })
 
-  // Phase 1: Pure validation & SQL compilation for EVERY entity (zero DB calls yet!)
-  let ent_plans : Array[FlatEntityExecPlan] = []
+  // Phase 1: Pure validation & SQL compilation per entity (zero DB calls!)
+  let cand_c : Map[String, FlatEntityExecPlan] = Map([])
+  let mode_d_ent : Map[String, Bool] = Map([])
   for ent in ent_list {
+    if fold_ents.contains(ent) {
+      mode_d_ent[ent] = true
+      continue
+    }
     let spec = match self.entity_map.get(ent) {
       Some(s) => s
-      None => return (false, false, [])
+      None => {
+        mode_d_ent[ent] = true
+        continue
+      }
     }
     let ads = by_ent[ent]
     let mut all_born = true
@@ -1089,25 +1182,221 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
       }
     }
     if !all_born && !all_upd {
-      return (false, false, [])
+      mode_d_ent[ent] = true
+      continue
     }
-
-    if all_born {
-      match prepare_flat_birth_plan(self, spec, ads, input, param_types) {
-        Some(p) => ent_plans.push(p)
-        None => return (false, false, [])
-      }
+    let plan_opt = if all_born {
+      prepare_flat_birth_plan(self, spec, ads, input, param_types)
     } else {
-      match
-        prepare_flat_update_plan(
-          self, spec, ads, input, param_types, already_used_dispatch_reached,
-        ) {
-        Some(p) => ent_plans.push(p)
-        None => return (false, false, [])
-      }
+      prepare_flat_update_plan(
+        self, spec, ads, input, param_types, already_used_dispatch_reached,
+      )
+    }
+    match plan_opt {
+      Some(p) => cand_c[ent] = p
+      None => mode_d_ent[ent] = true
     }
   }
 
+  // Fast path: 100% Mode C (no Mode D entities)
+  if mode_d_ent.length() == 0 {
+    let all_c : Array[FlatEntityExecPlan] = []
+    for ent in ent_list {
+      match cand_c.get(ent) {
+        Some(p) => all_c.push(p)
+        None => ()
+      }
+    }
+    return (all_c, [], [])
+  }
+  // Fast path: 100% Mode D (no Mode C candidates)
+  if cand_c.length() == 0 {
+    return ([], active_decls, [])
+  }
+
+  // Compute conservative write & read footprints per entity for fixpoint coupling check
+  let write_fp_by_ent : Map[String, Map[String, Bool]] = Map([])
+  let read_fp_by_ent : Map[String, Map[String, Bool]] = Map([])
+  for ent in ent_list {
+    let ads = by_ent[ent]
+    let wfp : Map[String, Bool] = Map([(ent, true)])
+    let rfp : Map[String, Bool] = Map([(ent, true)])
+    for ne in compute_needed_fold_entities(self, ads) {
+      rfp[ne] = true
+    }
+    for ad in ads {
+      let d = ad.decl
+      for wc, _ in d.w_cols {
+        wfp[wc.entity] = true
+        for dcr in self.plan.derived_graph().closure_of(wc) {
+          wfp[dcr.entity] = true
+        }
+      }
+      for fc, _ in d.fact_init_cols {
+        wfp[fc.entity] = true
+        for dcr in self.plan.derived_graph().closure_of(fc) {
+          wfp[dcr.entity] = true
+        }
+      }
+      if d.pure_born || d.key_or_born {
+        match self.entity_map.get(ent) {
+          Some(sp) =>
+            for dd in sp.derived() {
+              wfp[dd.entity()] = true
+            }
+          None => ()
+        }
+      }
+    }
+    // Include any derived host entity directly driven by `ent` (GroupAggregate/Extremum/Lookup/KP)
+    for d_cr, ddef in self.derived_defs {
+      match ddef {
+        @ontology.DerivedDef::GroupAggregate(source_entity~, ..)
+        | @ontology.DerivedDef::Extremum(source_entity~, ..) =>
+          if source_entity == ent {
+            wfp[d_cr.entity] = true
+          }
+        @ontology.DerivedDef::Lookup(target_entity~, ..) =>
+          if target_entity == ent {
+            wfp[d_cr.entity] = true
+          } else if d_cr.entity == ent {
+            wfp[target_entity] = true
+            rfp[target_entity] = true
+          }
+        @ontology.DerivedDef::KeyedProjection(
+          source_entity~,
+          extra_sources~,
+          ..
+        ) => {
+          if source_entity == ent {
+            wfp[d_cr.entity] = true
+          }
+          for es in extra_sources {
+            if es.source_entity == ent {
+              wfp[d_cr.entity] = true
+            }
+          }
+        }
+        @ontology.DerivedDef::SameRowScalar(..) => ()
+      }
+    }
+    // Include entities read by any layer-end `GateDecl` on `ent`
+    for g in all_gates {
+      if g.entity() == ent {
+        expr_collect_entities(g.predicate(), rfp)
+      }
+    }
+    write_fp_by_ent[ent] = wfp
+    read_fp_by_ent[ent] = rfp
+  }
+
+  // Iterative fixpoint demotion: demote any Mode C candidate that has read/write/IVM/Rule-6
+  // coupling with any Mode D entity so `s0` snapshot & write-set semantics remain 100% identical!
+  let mut changed = true
+  while changed {
+    changed = false
+    let d_read : Map[String, Bool] = Map([])
+    let d_write : Map[String, Bool] = Map([])
+    let d_reached_tags : Map[String, Bool] = Map([])
+    for dent, _ in mode_d_ent {
+      match read_fp_by_ent.get(dent) {
+        Some(m) =>
+          for k, _ in m {
+            d_read[k] = true
+          }
+        None => ()
+      }
+      match write_fp_by_ent.get(dent) {
+        Some(m) =>
+          for k, _ in m {
+            d_write[k] = true
+          }
+        None => ()
+      }
+      for ad in by_ent[dent] {
+        match ad.decl.transition_tag {
+          Some(tag) => d_reached_tags[tag] = true
+          None => ()
+        }
+      }
+    }
+    let to_demote : Array[String] = []
+    for cent, _ in cand_c {
+      let cw = write_fp_by_ent[cent]
+      let cr = read_fp_by_ent[cent]
+      let mut coupled = map_sets_intersect(cw, d_read) ||
+        map_sets_intersect(cr, d_write) ||
+        map_sets_intersect(cw, d_write)
+      if !coupled {
+        for ad in by_ent[cent] {
+          match ad.decl.transition_tag {
+            Some(tag) => if d_reached_tags.contains(tag) { coupled = true }
+            None => ()
+          }
+        }
+      }
+      if coupled {
+        to_demote.push(cent)
+      }
+    }
+    for ent in to_demote {
+      cand_c.remove(ent)
+      mode_d_ent[ent] = true
+      changed = true
+    }
+  }
+
+  if cand_c.length() == 0 {
+    return ([], active_decls, [])
+  }
+
+  // Split Mode C entities into `pre_c_plans` (before first Mode D entity in `G_tbl` order)
+  // and `post_c_plans` (after first Mode D entity in `G_tbl` order) so every entity locks
+  // strictly in its exact compiled `(war_ord, G_tbl entity_lock_order)`!
+  let mut first_d_pos : Int32 = ent_list.length()
+  for i = 0; i < ent_list.length(); i = i + 1 {
+    if mode_d_ent.contains(ent_list[i]) {
+      first_d_pos = i
+      break
+    }
+  }
+  let pre_c : Array[FlatEntityExecPlan] = []
+  let post_c : Array[FlatEntityExecPlan] = []
+  let mode_d_decls : Array[ActiveLayerDecl] = []
+  for i = 0; i < ent_list.length(); i = i + 1 {
+    let ent = ent_list[i]
+    match cand_c.get(ent) {
+      Some(p) => if i < first_d_pos { pre_c.push(p) } else { post_c.push(p) }
+      None =>
+        for ad in by_ent[ent] {
+          mode_d_decls.push(ad)
+        }
+    }
+  }
+  (pre_c, mode_d_decls, post_c)
+}
+
+///|
+/// Executes a pre-validated list of zero-row-pull Mode C `FlatEntityExecPlan`s on PG 18,
+/// returning `(newly_used_dispatch_reached, emitted_triggers, entered_states)` (`DEF-C45-02`).
+async fn Engine::execute_flat_entity_plans_in_tx(
+  self : Engine,
+  tx : &@driver.TransactionConn,
+  layer : Int32,
+  ent_plans : Array[FlatEntityExecPlan],
+  reached : Map[ReachedKey, Array[ReachedCauseRecord]],
+  created_ids_by_ent : Map[String, Array[String]],
+  touched_ids_by_ent : Map[String, Map[String, Bool]],
+  updated_max_version_by_ent : Map[String, Int64],
+  all_reached_causes : Array[ReachedCauseRecord],
+  tx_initial_state : Map[(String, String), String?],
+  tx_entered_states : Map[(String, String, String), Bool],
+  tx_visited_states_by_row : Map[(String, String), Array[String?]],
+  tx_initial_col_vals : Map[(String, String, String), @driver.SqlValue],
+) -> (Bool, Array[EmittedTrigger], Array[(String, String, String)]) raise EngineError {
+  if ent_plans.length() == 0 {
+    return (false, [], [])
+  }
   // Phase 2: Execute compiled parameterized set SQL on PostgreSQL 18!
   let mut used_reached = false
   let emitted_triggers : Array[EmittedTrigger] = []
@@ -1830,41 +2119,7 @@ async fn Engine::try_execute_flat_set_layer_in_tx(
     }
   }
 
-  // Layer-end Fail-Closed `IS NOT TRUE` `GateDecl` checks
-  for g in all_gates {
-    let entered_ids : Array[String] = []
-    for est in entered_states {
-      if est.0 == g.entity() && est.1 == g.entered_state() {
-        entered_ids.push(est.2)
-      }
-    }
-    if entered_ids.length() > 0 {
-      let subst_map = @sql_compiler.build_same_row_scalar_subst_map(
-        self.plan,
-        g.entity(),
-        table_alias="t",
-      )
-      let gate_op = @sql_compiler.compile_layer_end_gate_op(
-        g,
-        self.col_types,
-        subst_map,
-      )
-      let sql = match gate_op {
-        @sql_compiler.SqlPlanOp::LayerEndGateCheck(sql~, ..) => sql
-        _ => ""
-      }
-      let failed_rows = tx.query(sql, [
-        @driver.SqlValue::Text(encode_pg_text_array(entered_ids)),
-      ]) catch {
-        err => raise map_tx_error(err, tx, during_commit=false)
-      }
-      if failed_rows.length() > 0 {
-        raise EngineError::Refused(code=g.refusal_code())
-      }
-    }
-  }
-
-  (true, used_reached, emitted_triggers)
+  (used_reached, emitted_triggers, entered_states)
 }
 
 ///|
@@ -2998,7 +3253,7 @@ fn compute_needed_fold_entities(
   for ad in active_decls {
     let d = ad.decl
     needed[d.target_ent] = true
-    if d.cause_ent.length() > 0 {
+    if decl_reads_cause_entity(d) {
       needed[d.cause_ent] = true
     }
     for rc, _ in d.r_cols {

@@ -232,6 +232,7 @@ pub(all) struct SubjectErasurePlan {
   subject_entity : String
   targets : ReadOnlyArray[SubjectErasureTarget]
   guarded_child_refs : ReadOnlyArray[(String, String, String)]
+  guarded_descendant_paths : ReadOnlyArray[ReadOnlyArray[SubjectPathHop]]
 }
 
 #derive(Eq, @debug.Debug)

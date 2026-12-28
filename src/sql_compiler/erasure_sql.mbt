@@ -65,7 +65,8 @@ fn anonymized_value_sql(col : @ontology.ColumnDecl) -> String {
 
 ///|
 /// Builds an indexed predicate matching rows of `alias` belonging to subject `$1::text`
-/// via `path_hops` (`O(1)` SQL, 1 parameter `$1`, `0 Seq Scan` across all hop counts).
+/// via `path_hops` (`O(1)` SQL, 1 parameter `$1`, `0 Seq Scan` across all hop counts,
+/// supporting both `parent_ref_col == "id"` and non-PK unique `parent_ref_col != "id"`).
 fn build_subject_match_where_sql(
   alias_name : String,
   path_hops : ReadOnlyArray[@plan.SubjectPathHop],
@@ -73,17 +74,26 @@ fn build_subject_match_where_sql(
   if path_hops.length() == 0 {
     return "\{alias_name}.\"id\" = $1::text"
   }
+  fn last_hop_match(cur_alias : String, h : @plan.SubjectPathHop) -> String {
+    let fk = quote_pg_ident(h.fk_col)
+    if h.parent_ref_col == "id" {
+      "\{cur_alias}.\{fk} = $1::text"
+    } else {
+      let stbl = quote_pg_ident(h.to_entity)
+      let pref = quote_pg_ident(h.parent_ref_col)
+      "\{cur_alias}.\{fk} = (SELECT _hs.\{pref} FROM \{stbl} AS _hs WHERE _hs.\"id\" = $1::text)"
+    }
+  }
   if path_hops.length() == 1 {
-    let h0 = path_hops[0]
-    return "\{alias_name}.\{quote_pg_ident(h0.fk_col)} = $1::text"
+    return last_hop_match(alias_name, path_hops[0])
   }
   // Multi-hop indexed chain: `alias."fk0" IN (SELECT _h1."pref0" FROM "to0" AS _h1 WHERE ...)`
   fn build_chain(idx : Int32, cur_alias : String) -> String {
     let h = path_hops[idx]
-    let fk = quote_pg_ident(h.fk_col)
     if idx == path_hops.length() - 1 {
-      "\{cur_alias}.\{fk} = $1::text"
+      last_hop_match(cur_alias, h)
     } else {
+      let fk = quote_pg_ident(h.fk_col)
       let next_alias = "_eh\{idx + 1}"
       let next_tbl = quote_pg_ident(h.to_entity)
       let pref = quote_pg_ident(h.parent_ref_col)
@@ -124,8 +134,9 @@ pub fn compile_subject_erase_business_table_op(
 }
 
 ///|
-/// Collects ALL unique child entity ownership predicates (`(entity, where_sql_on_alias_e)`)
-/// reachable from `erasure_plan.targets` AND `erasure_plan.guarded_child_refs` (`DEF-C40-01`).
+/// Collects ALL unique child/descendant entity ownership predicates (`(entity, where_sql_on_alias_e)`)
+/// reachable from `erasure_plan.targets`, `erasure_plan.guarded_child_refs`, AND multi-hop
+/// `erasure_plan.guarded_descendant_paths` (`DEF-C40-01`, `DEF-C45-01`).
 /// Deduplicates by `(entity, where_sql)` (NOT by `entity` alone) so entities declaring multiple
 /// distinct `subject_path`s (e.g., `buyer_id` and `seller_id`) keep every path intact.
 fn collect_all_child_match_preds(
@@ -143,10 +154,29 @@ fn collect_all_child_match_preds(
       }
     }
   }
+  for hops in erasure_plan.guarded_descendant_paths {
+    if hops.length() > 0 {
+      let cent = hops[0].from_entity
+      if cent != erasure_plan.subject_entity {
+        let pred = build_subject_match_where_sql("e", hops)
+        let key = (cent, pred)
+        if !seen.contains(key) {
+          seen[key] = true
+          out.push(key)
+        }
+      }
+    }
+  }
   for gref in erasure_plan.guarded_child_refs {
-    let (child_ent, fk_col, _) = gref
+    let (child_ent, fk_col, parent_ref_col) = gref
     if child_ent != erasure_plan.subject_entity {
-      let pred = "e.\{quote_pg_ident(fk_col)} = $1::text"
+      let pred = if parent_ref_col == "id" {
+        "e.\{quote_pg_ident(fk_col)} = $1::text"
+      } else {
+        let stbl = quote_pg_ident(erasure_plan.subject_entity)
+        let qpref = quote_pg_ident(parent_ref_col)
+        "e.\{quote_pg_ident(fk_col)} = (SELECT _hs.\{qpref} FROM \{stbl} AS _hs WHERE _hs.\"id\" = $1::text)"
+      }
       let key = (child_ent, pred)
       if !seen.contains(key) {
         seen[key] = true

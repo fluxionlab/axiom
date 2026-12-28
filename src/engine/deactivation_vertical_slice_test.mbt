@@ -2830,6 +2830,33 @@ async test "deact_s42_08_09: M in {1, 20, 1000} O(1) SQL/params/templates for bi
         deact_sql = dsnap.sql_count
         deact_params = dsnap.total_bound_params
         deact_tmpls = dsnap.normalized_sql_templates
+        // DEF-C45-02: Directly assert full 3-unit `deactivate_user` runs Mode C zero-row-pull
+        // on `deact_deal` & `deact_storefront` (0 `FoldReadLocked` pulls, merged ascending lock +
+        // `SetUpdateWithChange`)!
+        let mut saw_deal_mode_c_upd = false
+        let mut saw_deal_merged_lk = false
+        for tmpl in dsnap.normalized_sql_templates {
+          assert_false(
+            tmpl.has_prefix("SELECT \"id\", \"_version\"") &&
+            tmpl.contains("FROM \"deact_deal\""),
+          )
+          assert_false(
+            tmpl.has_prefix("SELECT \"id\", \"_version\"") &&
+            tmpl.contains("FROM \"deact_storefront\""),
+          )
+          if tmpl.contains("FROM \"deact_deal\"") &&
+            tmpl.contains("\"buyer_id\" = ANY") &&
+            tmpl.contains("\"seller_id\" = ANY") &&
+            tmpl.contains("ORDER BY \"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE") {
+            saw_deal_merged_lk = true
+          }
+          if tmpl.contains("UPDATE \"deact_deal\" AS t SET") &&
+            tmpl.contains("CASE WHEN") {
+            saw_deal_mode_c_upd = true
+          }
+        }
+        assert_true(saw_deal_merged_lk)
+        assert_true(saw_deal_mode_c_upd)
       } else {
         assert_eq(dsnap.sql_count, deact_sql)
         assert_eq(dsnap.total_bound_params, deact_params)

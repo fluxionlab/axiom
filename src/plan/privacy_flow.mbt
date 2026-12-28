@@ -1332,8 +1332,75 @@ fn build_subject_erasure_plans(
       })
     }
 
-    // Collect all direct child `(child_entity, child_fk_col, parent_ref_col)` referencing `subj`
-    // so late writes referencing an erased subject are deterministically rejected under `FOR SHARE`.
+    // Collect all direct (1-hop) and transitive multi-hop (k >= 1) FK/ImmutableRef/mutable_ref/Personal
+    // descendant paths referencing `subj` so late writes to ANY descendant entity (2-hop, 3-hop,
+    // non-Personal descendants, and `parent_ref_col != "id"`) are deterministically rejected under
+    // `FOR SHARE` (`D-09.3`, `DEF-C45-01`).
+    let edges_by_ent : Map[String, Array[(String, String, String)]] = Map([])
+    let edge_seen : Map[(String, String, String, String), Bool] = Map([])
+    fn add_fk_edge(
+      from_e : String,
+      fk_col : String,
+      to_e : String,
+      pref : String,
+    ) -> Unit {
+      let ek = (from_e, fk_col, to_e, pref)
+      if !edge_seen.contains(ek) {
+        edge_seen[ek] = true
+        match edges_by_ent.get(from_e) {
+          Some(arr) => arr.push((fk_col, to_e, pref))
+          None => edges_by_ent[from_e] = [(fk_col, to_e, pref)]
+        }
+      }
+    }
+    for ent_name in ctx.entity_names {
+      let spec = ctx.entities[ent_name]
+      for fk in spec.foreign_keys() {
+        add_fk_edge(
+          ent_name,
+          fk.child_fk_col,
+          fk.target_entity,
+          fk.parent_ref_col,
+        )
+      }
+      for c in spec.columns() {
+        match c.role {
+          @ontology.ColumnRoleKind::ImmutableRef(
+            target_entity~,
+            parent_ref_col~,
+          ) => add_fk_edge(ent_name, c.name, target_entity, parent_ref_col)
+          @ontology.ColumnRoleKind::Fact
+          | @ontology.ColumnRoleKind::Derived
+          | @ontology.ColumnRoleKind::Registered
+          | @ontology.ColumnRoleKind::State(..) => ()
+        }
+        match c.mutable_ref_target {
+          Some((te, pr)) => add_fk_edge(ent_name, c.name, te, pr)
+          None => ()
+        }
+      }
+    }
+    for tgt in targets {
+      for h in tgt.path_hops {
+        add_fk_edge(h.from_entity, h.fk_col, h.to_entity, h.parent_ref_col)
+      }
+    }
+    for _, arr in edges_by_ent {
+      arr.sort_by(fn(a, b) {
+        let c1 = a.0.lexical_compare(b.0)
+        if c1 != 0 {
+          c1
+        } else {
+          let c2 = a.1.lexical_compare(b.1)
+          if c2 != 0 {
+            c2
+          } else {
+            a.2.lexical_compare(b.2)
+          }
+        }
+      })
+    }
+
     let guarded : Array[(String, String, String)] = []
     let g_seen : Map[(String, String, String), Bool] = Map([])
     fn add_guard(child : String, fk_col : String, pref : String) -> Unit {
@@ -1344,36 +1411,14 @@ fn build_subject_erasure_plans(
       }
     }
     for ent_name in ctx.entity_names {
-      let spec = ctx.entities[ent_name]
-      for fk in spec.foreign_keys() {
-        if fk.target_entity == subj {
-          add_guard(ent_name, fk.child_fk_col, fk.parent_ref_col)
-        }
-      }
-      for c in spec.columns() {
-        match c.role {
-          @ontology.ColumnRoleKind::ImmutableRef(
-            target_entity~,
-            parent_ref_col~,
-          ) =>
-            if target_entity == subj {
-              add_guard(ent_name, c.name, parent_ref_col)
+      match edges_by_ent.get(ent_name) {
+        Some(edges) =>
+          for e in edges {
+            if e.1 == subj {
+              add_guard(ent_name, e.0, e.2)
             }
-          @ontology.ColumnRoleKind::Fact
-          | @ontology.ColumnRoleKind::Derived
-          | @ontology.ColumnRoleKind::Registered
-          | @ontology.ColumnRoleKind::State(..) => ()
-        }
-        match c.mutable_ref_target {
-          Some((te, pr)) => if te == subj { add_guard(ent_name, c.name, pr) }
-          None => ()
-        }
-      }
-    }
-    for tgt in targets {
-      if tgt.path_hops.length() == 1 && tgt.path_hops[0].to_entity == subj {
-        let h = tgt.path_hops[0]
-        add_guard(h.from_entity, h.fk_col, h.parent_ref_col)
+          }
+        None => ()
       }
     }
     guarded.sort_by(fn(a, b) {
@@ -1385,10 +1430,95 @@ fn build_subject_erasure_plans(
       }
     })
 
+    // Simple cycle-free DFS enumerating all 1-hop & multi-hop descendant paths to `subj`
+    let desc_paths_raw : Array[(String, String, ReadOnlyArray[SubjectPathHop])] = []
+    let desc_seen : Map[String, Bool] = Map([])
+    fn record_desc_path(hops : Array[SubjectPathHop]) -> Unit {
+      if hops.length() == 0 {
+        return
+      }
+      let start_e = hops[0].from_entity
+      if start_e == subj {
+        return
+      }
+      let pkey = "\{start_e}|\{encode_subject_path_key(hops)}"
+      if !desc_seen.contains(pkey) {
+        desc_seen[pkey] = true
+        desc_paths_raw.push((start_e, pkey, ReadOnlyArray::from_array(hops)))
+      }
+    }
+    // Always include all declared `targets` paths (covering any custom last-hop Personal path)
+    for tgt in targets {
+      if tgt.entity != subj && tgt.path_hops.length() > 0 {
+        let copy : Array[SubjectPathHop] = []
+        for h in tgt.path_hops {
+          copy.push(h)
+        }
+        record_desc_path(copy)
+      }
+    }
+    let max_desc_depth : Int32 = 8
+    fn dfs_desc_paths(
+      cur_ent : String,
+      visited : Map[String, Bool],
+      cur_path : Array[SubjectPathHop],
+    ) -> Unit {
+      if cur_path.length() >= max_desc_depth {
+        return
+      }
+      match edges_by_ent.get(cur_ent) {
+        None => ()
+        Some(edges) =>
+          for e in edges {
+            let (fk_col, to_ent, pref) = e
+            let hop : SubjectPathHop = {
+              from_entity: cur_ent,
+              fk_col,
+              to_entity: to_ent,
+              parent_ref_col: pref,
+            }
+            cur_path.push(hop)
+            if to_ent == subj {
+              let snap : Array[SubjectPathHop] = []
+              for h in cur_path {
+                snap.push(h)
+              }
+              record_desc_path(snap)
+            } else if !visited.contains(to_ent) {
+              visited[to_ent] = true
+              dfs_desc_paths(to_ent, visited, cur_path)
+              visited.remove(to_ent)
+            }
+            let _ = cur_path.pop()
+          }
+      }
+    }
+    for ent_name in ctx.entity_names {
+      if ent_name == subj {
+        continue
+      }
+      let visited : Map[String, Bool] = Map([(ent_name, true)])
+      let cur_path : Array[SubjectPathHop] = []
+      dfs_desc_paths(ent_name, visited, cur_path)
+    }
+    desc_paths_raw.sort_by(fn(a, b) {
+      let c1 = a.0.lexical_compare(b.0)
+      if c1 != 0 {
+        c1
+      } else {
+        a.1.lexical_compare(b.1)
+      }
+    })
+    let desc_paths : Array[ReadOnlyArray[SubjectPathHop]] = []
+    for item in desc_paths_raw {
+      desc_paths.push(item.2)
+    }
+
     out.push({
       subject_entity: subj,
       targets: ReadOnlyArray::from_array(targets),
       guarded_child_refs: ReadOnlyArray::from_array(guarded),
+      guarded_descendant_paths: ReadOnlyArray::from_array(desc_paths),
     })
   }
 

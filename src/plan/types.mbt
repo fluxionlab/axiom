@@ -236,9 +236,13 @@ pub(all) struct SubjectErasureTarget {
 pub(all) struct SubjectErasurePlan {
   subject_entity : String
   targets : ReadOnlyArray[SubjectErasureTarget]
-  /// Direct child entities referencing `subject_entity` via FK/ImmutableRef/Personal path
+  /// Direct (1-hop) child entities referencing `subject_entity` via FK/ImmutableRef/Personal path
   /// that must reject late writes once `subject_entity._erased = TRUE`.
   guarded_child_refs : ReadOnlyArray[(String, String, String)]
+  /// All single-hop and multi-hop (k >= 1) simple FK / ImmutableRef / mutable_ref / Personal
+  /// descendant paths from any entity to `subject_entity` (covering descendants without own
+  /// `Personal` columns and `parent_ref_col != "id"`, `DEF-C45-01`).
+  guarded_descendant_paths : ReadOnlyArray[ReadOnlyArray[SubjectPathHop]]
 }
 
 ///|

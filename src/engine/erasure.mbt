@@ -206,13 +206,13 @@ async fn Engine::collect_touched_subject_refs_in_tx(
       None => ()
     }
 
-    // 2. Single-hop & multi-hop child rows in `ep.targets`
+    // 2. Single-hop & multi-hop child/descendant rows across ALL `ep.targets`,
+    //    `ep.guarded_descendant_paths`, and `ep.guarded_child_refs` (`DEF-C41-03`, `DEF-C45-01`)
     let seen_queries : Map[String, Bool] = Map([])
-    for tgt in ep.targets {
-      if tgt.entity == subj || tgt.path_hops.length() == 0 {
-        continue
-      }
-      match touched_ids_by_ent.get(tgt.entity) {
+    let active_paths = collect_active_descendant_paths(ep, touched_ids_by_ent)
+    for hops in active_paths {
+      let start_ent = hops[0].from_entity
+      match touched_ids_by_ent.get(start_ent) {
         Some(rm) => {
           let cids : Array[String] = []
           for rid, _ in rm {
@@ -220,100 +220,7 @@ async fn Engine::collect_touched_subject_refs_in_tx(
           }
           if cids.length() > 0 {
             cids.sort_by(String::lexical_compare)
-            let n_hops = tgt.path_hops.length()
-            let last_h = tgt.path_hops[n_hops - 1]
-            let qbuf = StringBuilder()
-            if n_hops == 1 {
-              let ctbl = @sql_compiler.quote_pg_ident(tgt.entity)
-              let qfk = @sql_compiler.quote_pg_ident(last_h.fk_col)
-              if last_h.parent_ref_col == "id" {
-                qbuf.write_string(
-                  "SELECT DISTINCT c.\{qfk}::text FROM \{ctbl} AS c WHERE c.\"id\" = ANY($1::text[]) AND c.\{qfk} IS NOT NULL",
-                )
-              } else {
-                let stbl = @sql_compiler.quote_pg_ident(subj)
-                let qpref = @sql_compiler.quote_pg_ident(last_h.parent_ref_col)
-                qbuf.write_string(
-                  "SELECT DISTINCT s.\"id\"::text FROM \{ctbl} AS c JOIN \{stbl} AS s ON s.\{qpref} = c.\{qfk} WHERE c.\"id\" = ANY($1::text[]) AND c.\{qfk} IS NOT NULL",
-                )
-              }
-            } else {
-              // Multi-hop chain: JOIN h0 -> h1 -> ... -> subject
-              let ctbl = @sql_compiler.quote_pg_ident(tgt.entity)
-              let last_alias = "_h\{n_hops - 1}"
-              let last_fk = @sql_compiler.quote_pg_ident(last_h.fk_col)
-              if last_h.parent_ref_col == "id" {
-                qbuf.write_string(
-                  "SELECT DISTINCT \{last_alias}.\{last_fk}::text FROM \{ctbl} AS _h0",
-                )
-              } else {
-                qbuf.write_string(
-                  "SELECT DISTINCT _hs.\"id\"::text FROM \{ctbl} AS _h0",
-                )
-              }
-              for hi = 0; hi < n_hops - 1; hi = hi + 1 {
-                let h = tgt.path_hops[hi]
-                let cur_a = "_h\{hi}"
-                let next_a = "_h\{hi + 1}"
-                let next_tbl = @sql_compiler.quote_pg_ident(h.to_entity)
-                qbuf.write_string(
-                  " JOIN \{next_tbl} AS \{next_a} ON \{next_a}.\{@sql_compiler.quote_pg_ident(h.parent_ref_col)} = \{cur_a}.\{@sql_compiler.quote_pg_ident(h.fk_col)}",
-                )
-              }
-              if last_h.parent_ref_col != "id" {
-                let stbl = @sql_compiler.quote_pg_ident(subj)
-                qbuf.write_string(
-                  " JOIN \{stbl} AS _hs ON _hs.\{@sql_compiler.quote_pg_ident(last_h.parent_ref_col)} = \{last_alias}.\{last_fk}",
-                )
-              }
-              qbuf.write_string(
-                " WHERE _h0.\"id\" = ANY($1::text[]) AND \{last_alias}.\{last_fk} IS NOT NULL",
-              )
-            }
-            let sql = qbuf.to_string()
-            if !seen_queries.contains(sql) {
-              seen_queries[sql] = true
-              let rows = tx.query(sql, [
-                @driver.SqlValue::Text(encode_pg_text_array(cids)),
-              ]) catch {
-                err => raise map_tx_error(err, tx, during_commit=false)
-              }
-              for r in rows {
-                match r.get_at(0) {
-                  Some(@driver.SqlValue::Text(sid)) => add_ref(subj, sid)
-                  _ => ()
-                }
-              }
-            }
-          }
-        }
-        None => ()
-      }
-    }
-
-    // 3. Guarded direct child FKs (covers child entities without own `Personal` cols)
-    for gref in ep.guarded_child_refs {
-      let (child_ent, fk_col, parent_ref_col) = gref
-      if child_ent == subj {
-        continue
-      }
-      match touched_ids_by_ent.get(child_ent) {
-        Some(rm) => {
-          let cids : Array[String] = []
-          for rid, _ in rm {
-            cids.push(rid)
-          }
-          if cids.length() > 0 {
-            cids.sort_by(String::lexical_compare)
-            let ctbl = @sql_compiler.quote_pg_ident(child_ent)
-            let qfk = @sql_compiler.quote_pg_ident(fk_col)
-            let sql = if parent_ref_col == "id" {
-              "SELECT DISTINCT c.\{qfk}::text FROM \{ctbl} AS c WHERE c.\"id\" = ANY($1::text[]) AND c.\{qfk} IS NOT NULL"
-            } else {
-              let stbl = @sql_compiler.quote_pg_ident(subj)
-              let qpref = @sql_compiler.quote_pg_ident(parent_ref_col)
-              "SELECT DISTINCT s.\"id\"::text FROM \{ctbl} AS c JOIN \{stbl} AS s ON s.\{qpref} = c.\{qfk} WHERE c.\"id\" = ANY($1::text[]) AND c.\{qfk} IS NOT NULL"
-            }
+            let sql = "SELECT DISTINCT _sub.sid FROM (\{build_descendant_path_sid_select_sql(subj, hops, 1)}) AS _sub"
             if !seen_queries.contains(sql) {
               seen_queries[sql] = true
               let rows = tx.query(sql, [
@@ -340,13 +247,130 @@ async fn Engine::collect_touched_subject_refs_in_tx(
 }
 
 ///|
+/// Builds an indexed `SELECT ... AS sid` subquery resolving owning `subject_entity.id` values
+/// for a 1-hop or multi-hop descendant path (`hops.length() >= 1`, covering both
+/// `parent_ref_col == "id"` and non-PK unique `parent_ref_col != "id"`, `DEF-C45-01`).
+/// Starts from `_h0."id" = ANY($<slot>::text[])` (PK index) and walks PK/unique-key JOINs up
+/// to `subj` so PostgreSQL 18 always executes `0 Seq Scan` (default & `force_generic_plan`).
+fn build_descendant_path_sid_select_sql(
+  subj : String,
+  hops : ReadOnlyArray[@plan.SubjectPathHop],
+  slot : Int32,
+) -> String {
+  let n_hops = hops.length()
+  let start_ent = hops[0].from_entity
+  let last_h = hops[n_hops - 1]
+  let stbl = @sql_compiler.quote_pg_ident(subj)
+  let ctbl = @sql_compiler.quote_pg_ident(start_ent)
+  if n_hops == 1 {
+    let qfk = @sql_compiler.quote_pg_ident(last_h.fk_col)
+    if last_h.parent_ref_col == "id" {
+      return "SELECT c.\{qfk}::text AS sid FROM \{ctbl} AS c WHERE c.\"id\" = ANY($\{slot}::text[]) AND c.\{qfk} IS NOT NULL"
+    } else {
+      let qpref = @sql_compiler.quote_pg_ident(last_h.parent_ref_col)
+      return "SELECT p.\"id\"::text AS sid FROM \{ctbl} AS c JOIN \{stbl} AS p ON p.\{qpref} = c.\{qfk} WHERE c.\"id\" = ANY($\{slot}::text[]) AND c.\{qfk} IS NOT NULL"
+    }
+  }
+  let last_alias = "_h\{n_hops - 1}"
+  let last_fk = @sql_compiler.quote_pg_ident(last_h.fk_col)
+  let qbuf = StringBuilder()
+  if last_h.parent_ref_col == "id" {
+    qbuf.write_string(
+      "SELECT \{last_alias}.\{last_fk}::text AS sid FROM \{ctbl} AS _h0",
+    )
+  } else {
+    qbuf.write_string("SELECT _hs.\"id\"::text AS sid FROM \{ctbl} AS _h0")
+  }
+  for hi = 0; hi < n_hops - 1; hi = hi + 1 {
+    let h = hops[hi]
+    let cur_a = "_h\{hi}"
+    let next_a = "_h\{hi + 1}"
+    let next_tbl = @sql_compiler.quote_pg_ident(h.to_entity)
+    qbuf.write_string(
+      " JOIN \{next_tbl} AS \{next_a} ON \{next_a}.\{@sql_compiler.quote_pg_ident(h.parent_ref_col)} = \{cur_a}.\{@sql_compiler.quote_pg_ident(h.fk_col)}",
+    )
+  }
+  if last_h.parent_ref_col != "id" {
+    qbuf.write_string(
+      " JOIN \{stbl} AS _hs ON _hs.\{@sql_compiler.quote_pg_ident(last_h.parent_ref_col)} = \{last_alias}.\{last_fk}",
+    )
+  }
+  qbuf.write_string(
+    " WHERE _h0.\"id\" = ANY($\{slot}::text[]) AND \{last_alias}.\{last_fk} IS NOT NULL",
+  )
+  qbuf.to_string()
+}
+
+///|
+/// Collects all unique 1-hop & multi-hop descendant paths in `ep` whose starting entity is
+/// present in `touched_ids_by_ent` (`DEF-C45-01`).
+fn collect_active_descendant_paths(
+  ep : @plan.SubjectErasurePlan,
+  touched_ids_by_ent : Map[String, Map[String, Bool]],
+) -> Array[ReadOnlyArray[@plan.SubjectPathHop]] {
+  let subj = ep.subject_entity
+  let active : Array[ReadOnlyArray[@plan.SubjectPathHop]] = []
+  let seen_sig : Map[String, Bool] = Map([])
+  fn add_path(hops : ReadOnlyArray[@plan.SubjectPathHop]) -> Unit {
+    if hops.length() == 0 {
+      return
+    }
+    let start_e = hops[0].from_entity
+    if start_e == subj {
+      return
+    }
+    match touched_ids_by_ent.get(start_e) {
+      Some(rm) =>
+        if rm.length() > 0 {
+          let sb = StringBuilder()
+          sb.write_string(start_e)
+          for h in hops {
+            sb.write_char('|')
+            sb.write_string(h.from_entity)
+            sb.write_char('.')
+            sb.write_string(h.fk_col)
+            sb.write_string("->")
+            sb.write_string(h.to_entity)
+            sb.write_char('.')
+            sb.write_string(h.parent_ref_col)
+          }
+          let sig = sb.to_string()
+          if !seen_sig.contains(sig) {
+            seen_sig[sig] = true
+            active.push(hops)
+          }
+        }
+      None => ()
+    }
+  }
+  for hops in ep.guarded_descendant_paths {
+    add_path(hops)
+  }
+  for tgt in ep.targets {
+    add_path(tgt.path_hops)
+  }
+  for gref in ep.guarded_child_refs {
+    let (child_ent, fk_col, parent_ref_col) = gref
+    if child_ent != subj {
+      add_path(
+        ReadOnlyArray::from_array([
+          { from_entity: child_ent, fk_col, to_entity: subj, parent_ref_col, },
+        ]),
+      )
+    }
+  }
+  active
+}
+
+///|
 /// Enforces post-layer in-transaction subject-erasure tombstone checks (`FOR SHARE`)
 /// so concurrent or late writes referencing an erased subject (`_erased = TRUE`) are
 /// deterministically rejected and rolled back before commit without polluting aggregates (`D-09.3`).
-/// Merges direct subject rows AND all touched child foreign keys referencing the same
-/// `subject_entity` (including dual-FK tables like `buyer_id`/`seller_id`) into ONE single
-/// deduplicated `ORDER BY id COLLATE "C" ASC` `CROSS JOIN LATERAL ... FOR SHARE` query to
-/// guarantee lock-order consistency (zero deadlock inversion) and `0 Seq Scan`.
+/// Merges direct subject rows AND all touched 1-hop & multi-hop descendant foreign-key paths
+/// referencing the same `subject_entity` (including dual-FK tables like `buyer_id`/`seller_id`,
+/// 2-hop/3-hop grandchildren, descendants without own `Personal` columns, and `parent_ref_col != "id"`)
+/// into ONE single deduplicated `ORDER BY id COLLATE "C" ASC` `CROSS JOIN LATERAL ... FOR SHARE`
+/// query to guarantee lock-order consistency (zero deadlock inversion) and `0 Seq Scan` (`DEF-C45-01`).
 async fn Engine::enforce_subject_not_erased_in_tx(
   self : Engine,
   tx : &@driver.TransactionConn,
@@ -368,25 +392,15 @@ async fn Engine::enforce_subject_not_erased_in_tx(
     }
     direct_ids.sort_by(String::lexical_compare)
 
-    // Collect all touched child FK references pointing to `subj`
-    let active_grefs : Array[(String, String, String)] = []
-    for gref in ep.guarded_child_refs {
-      let (child_ent, _, _) = gref
-      if child_ent == subj {
-        continue
-      }
-      match touched_ids_by_ent.get(child_ent) {
-        Some(rm) => if rm.length() > 0 { active_grefs.push(gref) }
-        None => ()
-      }
-    }
+    // Collect ALL touched 1-hop & multi-hop descendant paths pointing to `subj`
+    let active_paths = collect_active_descendant_paths(ep, touched_ids_by_ent)
 
-    if direct_ids.length() == 0 && active_grefs.length() == 0 {
+    if direct_ids.length() == 0 && active_paths.length() == 0 {
       continue
     }
 
     // Fast path: only direct touched `subj` rows (reuses `SubjectErasedGuardCheck` op directly)
-    if active_grefs.length() == 0 {
+    if active_paths.length() == 0 {
       let guard_op = @sql_compiler.compile_subject_erased_guard_check_op(subj)
       let sql = match guard_op {
         @sql_compiler.SqlPlanOp::SubjectErasedGuardCheck(sql~, ..) => sql
@@ -406,7 +420,7 @@ async fn Engine::enforce_subject_not_erased_in_tx(
     }
 
     // Merged path: single deduplicated ascending `LATERAL ... FOR SHARE` across direct `subj` rows
-    // and ALL touched child FKs (`buyer_id`, `seller_id`, etc.) — `O(1)` SQL, strict ASC lock order!
+    // and ALL touched 1-hop & multi-hop descendant paths — `O(1)` SQL, strict ASC lock order!
     let stbl = @sql_compiler.quote_pg_ident(subj)
     let params : Array[@driver.SqlValue] = []
     let union_branches : Array[String] = []
@@ -419,13 +433,13 @@ async fn Engine::enforce_subject_not_erased_in_tx(
     }
 
     let child_slot_by_ent : Map[String, Int32] = Map([])
-    for gref in active_grefs {
-      let (child_ent, child_fk_col, parent_ref_col) = gref
-      let slot = match child_slot_by_ent.get(child_ent) {
+    for hops in active_paths {
+      let start_ent = hops[0].from_entity
+      let slot = match child_slot_by_ent.get(start_ent) {
         Some(s) => s
         None => {
           let cids : Array[String] = []
-          match touched_ids_by_ent.get(child_ent) {
+          match touched_ids_by_ent.get(start_ent) {
             Some(rm) =>
               for rid, _ in rm {
                 cids.push(rid)
@@ -435,22 +449,13 @@ async fn Engine::enforce_subject_not_erased_in_tx(
           cids.sort_by(String::lexical_compare)
           params.push(@driver.SqlValue::Text(encode_pg_text_array(cids)))
           let s = params.length()
-          child_slot_by_ent[child_ent] = s
+          child_slot_by_ent[start_ent] = s
           s
         }
       }
-      let ctbl = @sql_compiler.quote_pg_ident(child_ent)
-      let qfk = @sql_compiler.quote_pg_ident(child_fk_col)
-      if parent_ref_col == "id" {
-        union_branches.push(
-          "SELECT c.\{qfk}::text AS sid FROM \{ctbl} AS c WHERE c.\"id\" = ANY($\{slot}::text[]) AND c.\{qfk} IS NOT NULL",
-        )
-      } else {
-        let qpref = @sql_compiler.quote_pg_ident(parent_ref_col)
-        union_branches.push(
-          "SELECT p.\"id\"::text AS sid FROM \{ctbl} AS c JOIN \{stbl} AS p ON p.\{qpref} = c.\{qfk} WHERE c.\"id\" = ANY($\{slot}::text[]) AND c.\{qfk} IS NOT NULL",
-        )
-      }
+      union_branches.push(
+        build_descendant_path_sid_select_sql(subj, hops, slot),
+      )
     }
 
     let ubuf = StringBuilder()
@@ -505,6 +510,7 @@ pub async fn Engine::erase_subject(
         subject_entity,
         targets: ReadOnlyArray::from_array([]),
         guarded_child_refs: ReadOnlyArray::from_array([]),
+        guarded_descendant_paths: ReadOnlyArray::from_array([]),
       }
   }
 
@@ -713,6 +719,7 @@ pub fn Engine::compile_erase_subject_sql(
         subject_entity,
         targets: ReadOnlyArray::from_array([]),
         guarded_child_refs: ReadOnlyArray::from_array([]),
+        guarded_descendant_paths: ReadOnlyArray::from_array([]),
       }
   }
   let ops : Array[@sql_compiler.SqlPlanOp] = []
