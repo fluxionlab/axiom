@@ -1486,7 +1486,73 @@ async fn Engine::refresh_layer_ivm_in_tx(
   let lookup_direct_col_done : Map[@ontology.ColRef, Bool] = Map([])
   let lookup_reverse_col_done : Map[@ontology.ColRef, Bool] = Map([])
 
-  let topo_order = self.plan.derived_graph().topo_order
+  // Build `G_tbl`-ordered topological schedule over `affected_derived` (`DEF-C47-02`):
+  // preserves 100% of derived DAG dependencies while breaking ties by `G_tbl.entity_lock_order`
+  // so independent delta-scoped IVM hosts lock in strictly ascending `G_tbl` order!
+  let ivm_lock_ord : Map[String, Int32] = Map([])
+  for pair in self.plan.table_write_graph().entity_lock_order {
+    ivm_lock_ord[pair.0] = pair.1
+  }
+  let raw_topo = self.plan.derived_graph().topo_order
+  let aff_nodes : Array[@ontology.ColRef] = []
+  let aff_pos : Map[@ontology.ColRef, Int32] = Map([])
+  for cr in raw_topo {
+    if affected_derived.contains(cr) {
+      aff_pos[cr] = aff_nodes.length()
+      aff_nodes.push(cr)
+    }
+  }
+  let na = aff_nodes.length()
+  let dep_adj : Array[Array[Int32]] = Array::makei(na, fn(_) { [] })
+  let dep_indeg : Array[Int32] = Array::make(na, 0)
+  for u = 0; u < na; u = u + 1 {
+    for down in self.plan.derived_graph().closure_of(aff_nodes[u]) {
+      match aff_pos.get(down) {
+        Some(v) if v != u => {
+          dep_adj[u].push(v)
+          dep_indeg[v] = dep_indeg[v] + 1
+        }
+        _ => ()
+      }
+    }
+  }
+  let ready_aff : Array[Int32] = []
+  for u = 0; u < na; u = u + 1 {
+    if dep_indeg[u] == 0 {
+      ready_aff.push(u)
+    }
+  }
+  let topo_order : Array[@ontology.ColRef] = []
+  while ready_aff.length() > 0 {
+    let mut best = 0
+    for i = 1; i < ready_aff.length(); i = i + 1 {
+      let ca = aff_nodes[ready_aff[i]]
+      let cb = aff_nodes[ready_aff[best]]
+      let oa = ivm_lock_ord.get(ca.entity).unwrap_or(999999)
+      let ob = ivm_lock_ord.get(cb.entity).unwrap_or(999999)
+      let better = if oa != ob {
+        oa < ob
+      } else {
+        let ec = ca.entity.lexical_compare(cb.entity)
+        if ec != 0 {
+          ec < 0
+        } else {
+          ready_aff[i] < ready_aff[best]
+        }
+      }
+      if better {
+        best = i
+      }
+    }
+    let u = ready_aff.remove(best)
+    topo_order.push(aff_nodes[u])
+    for v in dep_adj[u] {
+      dep_indeg[v] = dep_indeg[v] - 1
+      if dep_indeg[v] == 0 {
+        ready_aff.push(v)
+      }
+    }
+  }
   for topo_idx = 0; topo_idx < topo_order.length(); topo_idx = topo_idx + 1 {
     let d_cr = topo_order[topo_idx]
     if !affected_derived.contains(d_cr) {
@@ -4354,7 +4420,26 @@ async fn Engine::execute_dispatch_body_in_tx(
             }
 
             // Flush net births and net updates to PostgreSQL 18 with full `_Change_` audit projection
+            // strictly in `G_tbl.entity_lock_order` (`DEF-C47-02`).
+            let flush_lock_ord : Map[String, Int32] = Map([])
+            for pair in self.plan.table_write_graph().entity_lock_order {
+              flush_lock_ord[pair.0] = pair.1
+            }
+            let sorted_touched : Array[String] = []
             for ent in fold_res.touched_entities {
+              sorted_touched.push(ent)
+            }
+            sorted_touched.sort_by(fn(a, b) {
+              let oa = flush_lock_ord.get(a).unwrap_or(999999)
+              let ob = flush_lock_ord.get(b).unwrap_or(999999)
+              let c = oa.compare(ob)
+              if c != 0 {
+                c
+              } else {
+                a.lexical_compare(b)
+              }
+            })
+            for ent in sorted_touched {
               let births = fold_res.net_births.get(ent).unwrap_or([])
               let upds = fold_res.net_updates.get(ent).unwrap_or([])
               let st_col_opt = self.entity_state_col.get(ent)

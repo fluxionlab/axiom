@@ -163,11 +163,12 @@ async fn op55_assert_explain_zero_seq_scan(
     for entry in captured {
       let sql = entry.0
       let params = entry.1
-      // Skip PostgreSQL utility commands (`SET ...`, `SHOW ...`, `CREATE ...`) and empty per-tx scratch tables
+      // Skip ONLY PostgreSQL utility commands (`SET ...`, `SHOW ...`, `CREATE ...`) which
+      // PG `EXPLAIN` does not accept; EVERY table (including `"_FoldStage_*"` and
+      // `"_DispatchReached_"`) is seeded with >= 5,000 rows and strictly checked for 0 Seq Scan!
       if sql.has_prefix("SET ") ||
         sql.has_prefix("SHOW ") ||
-        sql.has_prefix("CREATE ") ||
-        sql.contains("\"_DispatchReached_\"") {
+        sql.has_prefix("CREATE ") {
         continue
       }
       let ex_rows = etx.query("EXPLAIN (COSTS OFF) " + sql, params)
@@ -2040,6 +2041,14 @@ async test "m05_s51_sql_plan_op_55_of_55_o1_scale_and_5k_explain_zero_seq_scan" 
     )
     let _ = pg.execute(
       "INSERT INTO \"_CausalRoot_\" (\"causal_root_key\", \"_version\") SELECT 'op55_subj:bg_su_' || lpad(g::text, 5, '0'), 1 FROM generate_series(1, 5000) AS g",
+      [],
+    )
+    let _ = pg.execute(
+      "INSERT INTO \"_FoldStage_op55_mix\" (\"tx_id\", \"row_id\", \"is_born\") SELECT -1, 'bg_fs_' || lpad(g::text, 5, '0'), false FROM generate_series(1, 5000) AS g",
+      [],
+    )
+    let _ = pg.execute(
+      "INSERT INTO \"_DispatchReached_\" (\"tx_id\", \"transition_name\", \"entity\", \"row_id\", \"target_state\") SELECT -1, 'bg_tr', 'bg_ent', 'bg_dr_' || lpad(g::text, 5, '0'), 'closed' FROM generate_series(1, 5000) AS g",
       [],
     )
     let _ = pg.execute("ANALYZE", [])

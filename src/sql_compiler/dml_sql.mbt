@@ -415,6 +415,7 @@ pub fn compile_set_update_with_change_op(
   ext_key_tags~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
   kp_ctes~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
   kp_host_entities~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
+  host_lock_order~ : Map[String, Int32] = Map([]),
   return_state_col_idx~ : Int32? = None,
   return_cause_pk_sql~ : String? = None,
   return_old_watch_cols~ : ReadOnlyArray[(String, Int32)] = ReadOnlyArray::from_array([],
@@ -490,17 +491,54 @@ pub fn compile_set_update_with_change_op(
       ", reach_chg_\{r_i} AS (INSERT INTO \"_Change_\" (\"tx_id\", \"layer\", \"entity\", \"row_id\", \"col_name\", \"old_val\", \"new_val\", \"cause_name\", \"cause_ent\", \"cause_pk\", \"payload_index\") SELECT $1::bigint, $2::integer, \{ent_lit}, u._row_id, '_reached_cause', NULL::text, \{st_lit}, \{cname_lit}, \{cent_lit}, \{rs.cause_pk_sql}, \{rs.payload_index}::integer FROM upd AS u WHERE \{old_st} IS DISTINCT FROM \{new_st} AND \{new_st} = \{st_lit})",
     )
   }
-  for ivm_cte in ivm_ctes {
-    buf.write_string(", ")
-    buf.write_string(ivm_cte)
+  // Interleave inline `ivm_ctes` and `kp_ctes` strictly in `G_tbl` `host_lock_order` (`DEF-C47-02`)
+  let merged_inline : Array[(String, Bool, Int32)] = []
+  for i = 0; i < ivm_ctes.length(); i = i + 1 {
+    let hent = if i < ivm_host_entities.length() {
+      ivm_host_entities[i]
+    } else {
+      ""
+    }
+    merged_inline.push((hent, false, i))
   }
+  for k = 0; k < kp_ctes.length(); k = k + 1 {
+    let kent = if k < kp_host_entities.length() {
+      kp_host_entities[k]
+    } else {
+      ""
+    }
+    merged_inline.push((kent, true, k))
+  }
+  merged_inline.sort_by(fn(a, b) {
+    let oa = host_lock_order.get(a.0).unwrap_or(999999)
+    let ob = host_lock_order.get(b.0).unwrap_or(999999)
+    let c = oa.compare(ob)
+    if c != 0 {
+      c
+    } else {
+      let c2 = a.0.lexical_compare(b.0)
+      if c2 != 0 {
+        c2
+      } else if a.1 == b.1 {
+        a.2.compare(b.2)
+      } else if a.1 {
+        1
+      } else {
+        -1
+      }
+    }
+  })
   for ek_cte in ext_key_ctes {
     buf.write_string(", ")
     buf.write_string(ek_cte)
   }
-  for kp_cte in kp_ctes {
+  for item in merged_inline {
     buf.write_string(", ")
-    buf.write_string(kp_cte)
+    if item.1 {
+      buf.write_string(kp_ctes[item.2])
+    } else {
+      buf.write_string(ivm_ctes[item.2])
+    }
   }
   let has_old_watch = return_old_watch_cols.length() > 0 ||
     ivm_has_old_watch_json
@@ -532,27 +570,6 @@ pub fn compile_set_update_with_change_op(
       buf.write_string(", \{upd_old_watch_expr} AS _old_watch_json")
     }
     buf.write_string(" FROM upd AS u")
-    for h_idx = 0; h_idx < ivm_host_entities.length(); h_idx = h_idx + 1 {
-      let host_lit = quote_pg_literal(ivm_host_entities[h_idx])
-      buf.write_string(" UNION ALL SELECT _h._row_id, _h._new_ver")
-      match return_state_col_idx {
-        Some(_) => buf.write_string(", NULL::text, NULL::text")
-        None => ()
-      }
-      match return_cause_pk_sql {
-        Some(_) => buf.write_string(", NULL::text")
-        None => ()
-      }
-      buf.write_string(", \{host_lit}::text AS _ivm_host_ent")
-      if has_old_watch {
-        if ivm_has_old_watch_json {
-          buf.write_string(", _h._old_watch_json AS _old_watch_json")
-        } else {
-          buf.write_string(", NULL::text AS _old_watch_json")
-        }
-      }
-      buf.write_string(" FROM ivm_u_\{h_idx} AS _h")
-    }
     for e_idx = 0; e_idx < ext_key_tags.length(); e_idx = e_idx + 1 {
       let tag_lit = quote_pg_literal(ext_key_tags[e_idx])
       buf.write_string(" UNION ALL SELECT _ek._row_id, 0::bigint")
@@ -570,29 +587,53 @@ pub fn compile_set_update_with_change_op(
       }
       buf.write_string(" FROM ext_k_\{e_idx} AS _ek")
     }
-    for k_idx = 0; k_idx < kp_host_entities.length(); k_idx = k_idx + 1 {
-      let live_lit = quote_pg_literal("_kp:\{kp_host_entities[k_idx]}")
-      let dead_lit = quote_pg_literal("_kp_dead:\{kp_host_entities[k_idx]}")
-      buf.write_string(" UNION ALL SELECT _kp._row_id, _kp._new_ver")
-      match return_state_col_idx {
-        Some(_) => buf.write_string(", NULL::text, NULL::text")
-        None => ()
-      }
-      match return_cause_pk_sql {
-        Some(_) => buf.write_string(", NULL::text")
-        None => ()
-      }
-      buf.write_string(
-        ", (CASE WHEN _kp._kp_mult <= 0 THEN \{dead_lit}::text ELSE \{live_lit}::text END) AS _ivm_host_ent",
-      )
-      if has_old_watch {
-        if ivm_has_old_watch_json {
-          buf.write_string(", _kp._old_watch_json AS _old_watch_json")
-        } else {
-          buf.write_string(", NULL::text AS _old_watch_json")
+    for item in merged_inline {
+      if !item.1 {
+        let h_idx = item.2
+        let host_lit = quote_pg_literal(ivm_host_entities[h_idx])
+        buf.write_string(" UNION ALL SELECT _h._row_id, _h._new_ver")
+        match return_state_col_idx {
+          Some(_) => buf.write_string(", NULL::text, NULL::text")
+          None => ()
         }
+        match return_cause_pk_sql {
+          Some(_) => buf.write_string(", NULL::text")
+          None => ()
+        }
+        buf.write_string(", \{host_lit}::text AS _ivm_host_ent")
+        if has_old_watch {
+          if ivm_has_old_watch_json {
+            buf.write_string(", _h._old_watch_json AS _old_watch_json")
+          } else {
+            buf.write_string(", NULL::text AS _old_watch_json")
+          }
+        }
+        buf.write_string(" FROM ivm_u_\{h_idx} AS _h")
+      } else {
+        let k_idx = item.2
+        let live_lit = quote_pg_literal("_kp:\{kp_host_entities[k_idx]}")
+        let dead_lit = quote_pg_literal("_kp_dead:\{kp_host_entities[k_idx]}")
+        buf.write_string(" UNION ALL SELECT _kp._row_id, _kp._new_ver")
+        match return_state_col_idx {
+          Some(_) => buf.write_string(", NULL::text, NULL::text")
+          None => ()
+        }
+        match return_cause_pk_sql {
+          Some(_) => buf.write_string(", NULL::text")
+          None => ()
+        }
+        buf.write_string(
+          ", (CASE WHEN _kp._kp_mult <= 0 THEN \{dead_lit}::text ELSE \{live_lit}::text END) AS _ivm_host_ent",
+        )
+        if has_old_watch {
+          if ivm_has_old_watch_json {
+            buf.write_string(", _kp._old_watch_json AS _old_watch_json")
+          } else {
+            buf.write_string(", NULL::text AS _old_watch_json")
+          }
+        }
+        buf.write_string(" FROM kp_u_\{k_idx} AS _kp")
       }
-      buf.write_string(" FROM kp_u_\{k_idx} AS _kp")
     }
     buf.write_string(" ORDER BY _ivm_host_ent NULLS FIRST, _row_id ASC")
   }
@@ -609,6 +650,7 @@ pub fn compile_set_birth_with_change_op(
   ivm_host_entities~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
   kp_ctes~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
   kp_host_entities~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
+  host_lock_order~ : Map[String, Int32] = Map([]),
   return_state_col_idx~ : Int32? = None,
   ivm_has_old_watch_json~ : Bool = false,
 ) -> SqlPlanOp {
@@ -651,13 +693,49 @@ pub fn compile_set_birth_with_change_op(
       ", _noop_chg AS (SELECT $1::bigint AS _tx, $2::integer AS _ly WHERE FALSE)",
     )
   }
-  for ivm_cte in ivm_ctes {
-    buf.write_string(", ")
-    buf.write_string(ivm_cte)
+  let merged_inline : Array[(String, Bool, Int32)] = []
+  for i = 0; i < ivm_ctes.length(); i = i + 1 {
+    let hent = if i < ivm_host_entities.length() {
+      ivm_host_entities[i]
+    } else {
+      ""
+    }
+    merged_inline.push((hent, false, i))
   }
-  for kp_cte in kp_ctes {
+  for k = 0; k < kp_ctes.length(); k = k + 1 {
+    let kent = if k < kp_host_entities.length() {
+      kp_host_entities[k]
+    } else {
+      ""
+    }
+    merged_inline.push((kent, true, k))
+  }
+  merged_inline.sort_by(fn(a, b) {
+    let oa = host_lock_order.get(a.0).unwrap_or(999999)
+    let ob = host_lock_order.get(b.0).unwrap_or(999999)
+    let c = oa.compare(ob)
+    if c != 0 {
+      c
+    } else {
+      let c2 = a.0.lexical_compare(b.0)
+      if c2 != 0 {
+        c2
+      } else if a.1 == b.1 {
+        a.2.compare(b.2)
+      } else if a.1 {
+        1
+      } else {
+        -1
+      }
+    }
+  })
+  for item in merged_inline {
     buf.write_string(", ")
-    buf.write_string(kp_cte)
+    if item.1 {
+      buf.write_string(kp_ctes[item.2])
+    } else {
+      buf.write_string(ivm_ctes[item.2])
+    }
   }
   buf.write_string(" SELECT u._row_id, u._new_ver")
   match return_state_col_idx {
@@ -672,34 +750,37 @@ pub fn compile_set_birth_with_change_op(
       buf.write_string(", NULL::text AS _old_watch_json")
     }
     buf.write_string(" FROM ins AS u")
-    for h_idx = 0; h_idx < ivm_host_entities.length(); h_idx = h_idx + 1 {
-      let host_lit = quote_pg_literal(ivm_host_entities[h_idx])
-      buf.write_string(" UNION ALL SELECT _h._row_id, _h._new_ver")
-      match return_state_col_idx {
-        Some(_) => buf.write_string(", NULL::text")
-        None => ()
+    for item in merged_inline {
+      if !item.1 {
+        let h_idx = item.2
+        let host_lit = quote_pg_literal(ivm_host_entities[h_idx])
+        buf.write_string(" UNION ALL SELECT _h._row_id, _h._new_ver")
+        match return_state_col_idx {
+          Some(_) => buf.write_string(", NULL::text")
+          None => ()
+        }
+        buf.write_string(", \{host_lit}::text AS _ivm_host_ent")
+        if ivm_has_old_watch_json {
+          buf.write_string(", _h._old_watch_json AS _old_watch_json")
+        }
+        buf.write_string(" FROM ivm_u_\{h_idx} AS _h")
+      } else {
+        let k_idx = item.2
+        let live_lit = quote_pg_literal("_kp:\{kp_host_entities[k_idx]}")
+        let dead_lit = quote_pg_literal("_kp_dead:\{kp_host_entities[k_idx]}")
+        buf.write_string(" UNION ALL SELECT _kp._row_id, _kp._new_ver")
+        match return_state_col_idx {
+          Some(_) => buf.write_string(", NULL::text")
+          None => ()
+        }
+        buf.write_string(
+          ", (CASE WHEN _kp._kp_mult <= 0 THEN \{dead_lit}::text ELSE \{live_lit}::text END) AS _ivm_host_ent",
+        )
+        if ivm_has_old_watch_json {
+          buf.write_string(", _kp._old_watch_json AS _old_watch_json")
+        }
+        buf.write_string(" FROM kp_u_\{k_idx} AS _kp")
       }
-      buf.write_string(", \{host_lit}::text AS _ivm_host_ent")
-      if ivm_has_old_watch_json {
-        buf.write_string(", _h._old_watch_json AS _old_watch_json")
-      }
-      buf.write_string(" FROM ivm_u_\{h_idx} AS _h")
-    }
-    for k_idx = 0; k_idx < kp_host_entities.length(); k_idx = k_idx + 1 {
-      let live_lit = quote_pg_literal("_kp:\{kp_host_entities[k_idx]}")
-      let dead_lit = quote_pg_literal("_kp_dead:\{kp_host_entities[k_idx]}")
-      buf.write_string(" UNION ALL SELECT _kp._row_id, _kp._new_ver")
-      match return_state_col_idx {
-        Some(_) => buf.write_string(", NULL::text")
-        None => ()
-      }
-      buf.write_string(
-        ", (CASE WHEN _kp._kp_mult <= 0 THEN \{dead_lit}::text ELSE \{live_lit}::text END) AS _ivm_host_ent",
-      )
-      if ivm_has_old_watch_json {
-        buf.write_string(", _kp._old_watch_json AS _old_watch_json")
-      }
-      buf.write_string(" FROM kp_u_\{k_idx} AS _kp")
     }
     buf.write_string(" ORDER BY _ivm_host_ent NULLS FIRST, _row_id ASC")
   }

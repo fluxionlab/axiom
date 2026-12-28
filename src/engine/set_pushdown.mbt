@@ -784,8 +784,52 @@ fn try_build_set_ivm_ctes_for_entity(
     }
   }
 
-  host_order.sort_by(String::lexical_compare)
-  kp_host_entities.sort_by(String::lexical_compare)
+  let ivm_lock_ord : Map[String, Int32] = Map([])
+  for pair in engine.plan.table_write_graph().entity_lock_order {
+    ivm_lock_ord[pair.0] = pair.1
+  }
+  fn cmp_ivm_lock_ord(a : String, b : String) -> Int32 {
+    let oa = ivm_lock_ord.get(a).unwrap_or(999999)
+    let ob = ivm_lock_ord.get(b).unwrap_or(999999)
+    let c = oa.compare(ob)
+    if c != 0 {
+      c
+    } else {
+      a.lexical_compare(b)
+    }
+  }
+
+  host_order.sort_by(cmp_ivm_lock_ord)
+  kp_host_entities.sort_by(cmp_ivm_lock_ord)
+  extremum_refreshes.sort_by(fn(a, b) {
+    let c = cmp_ivm_lock_ord(a.0.entity, b.0.entity)
+    if c != 0 {
+      c
+    } else {
+      a.0.col.lexical_compare(b.0.col)
+    }
+  })
+  lookup_host_anchors.sort_by(fn(a, b) {
+    let c = cmp_ivm_lock_ord(a.1, b.1)
+    if c != 0 {
+      c
+    } else {
+      let c2 = a.0.lexical_compare(b.0)
+      if c2 != 0 {
+        c2
+      } else {
+        a.2.lexical_compare(b.2)
+      }
+    }
+  })
+  lookup_reverse_refreshes.sort_by(fn(a, b) {
+    let c = cmp_ivm_lock_ord(a.0.entity, b.0.entity)
+    if c != 0 {
+      c
+    } else {
+      a.0.col.lexical_compare(b.0.col)
+    }
+  })
   let mut ivm_has_old_watch_json = false
   for host_ent in host_order {
     if timer_watch_cols_for_entity(engine, host_ent).length() > 0 {
@@ -866,7 +910,7 @@ fn try_build_set_ivm_ctes_for_entity(
       None => return None
     }
   }
-  host_post_scalar_order.sort_by(String::lexical_compare)
+  host_post_scalar_order.sort_by(cmp_ivm_lock_ord)
   let topo_rank : Map[@ontology.ColRef, Int32] = Map([])
   let g1_topo = engine.plan.derived_graph().topo_order
   for ti = 0; ti < g1_topo.length(); ti = ti + 1 {
@@ -1094,11 +1138,153 @@ priv enum LayerExecSegment {
 }
 
 ///|
+/// Extracts the ordered lock phases of a Mode C `FlatEntityExecPlan`, matching the exact
+/// execution sequence inside `execute_flat_entity_plans_in_tx` and `run_flat_post_dml_refreshes_in_tx`.
+fn flat_plan_lock_phases(
+  ep : FlatEntityExecPlan,
+  lock_ord : Map[String, Int32],
+) -> (String, Array[Array[String]]) {
+  let (entity, ivm_hosts, kp_hosts, ext_refs, lkp_anchors, lkp_revs, kp_del_risk
+  ) = match ep {
+    FlatEntityExecPlan::Birth(
+      entity~,
+      ivm_host_entities~,
+      kp_host_entities~,
+      extremum_refreshes~,
+      lookup_host_anchors~,
+      lookup_reverse_refreshes~,
+      kp_has_delete_risk~,
+      ..
+    ) =>
+      (
+        entity, ivm_host_entities, kp_host_entities, extremum_refreshes, lookup_host_anchors,
+        lookup_reverse_refreshes, kp_has_delete_risk,
+      )
+    FlatEntityExecPlan::Update(
+      entity~,
+      ivm_host_entities~,
+      kp_host_entities~,
+      extremum_refreshes~,
+      lookup_host_anchors~,
+      lookup_reverse_refreshes~,
+      kp_has_delete_risk~,
+      ..
+    ) =>
+      (
+        entity, ivm_host_entities, kp_host_entities, extremum_refreshes, lookup_host_anchors,
+        lookup_reverse_refreshes, kp_has_delete_risk,
+      )
+  }
+  let inline_hosts : Array[String] = []
+  for h in ivm_hosts {
+    inline_hosts.push(h)
+  }
+  for h in kp_hosts {
+    inline_hosts.push(h)
+  }
+  inline_hosts.sort_by(fn(a, b) {
+    let oa = lock_ord.get(a).unwrap_or(999999)
+    let ob = lock_ord.get(b).unwrap_or(999999)
+    let c = oa.compare(ob)
+    if c != 0 {
+      c
+    } else {
+      a.lexical_compare(b)
+    }
+  })
+  let ext_hosts : Array[String] = []
+  for er in ext_refs {
+    ext_hosts.push(er.0.entity)
+  }
+  let anc_tgts : Array[String] = []
+  for la in lkp_anchors {
+    anc_tgts.push(la.1)
+  }
+  let rev_hosts : Array[String] = []
+  for lr in lkp_revs {
+    rev_hosts.push(lr.0.entity)
+  }
+  (
+    entity,
+    [[entity], inline_hosts, ext_hosts, anc_tgts, rev_hosts, kp_del_risk],
+  )
+}
+
+///|
+fn flat_plan_lock_footprint(
+  ep : FlatEntityExecPlan,
+  lock_ord : Map[String, Int32],
+) -> Map[String, Bool] {
+  let fp : Map[String, Bool] = Map([])
+  let (_, phases) = flat_plan_lock_phases(ep, lock_ord)
+  for ph in phases {
+    for e in ph {
+      fp[e] = true
+    }
+  }
+  fp
+}
+
+///|
+fn flat_plan_has_kp_delete_risk(ep : FlatEntityExecPlan) -> Bool {
+  match ep {
+    FlatEntityExecPlan::Birth(kp_has_delete_risk~, ..)
+    | FlatEntityExecPlan::Update(kp_has_delete_risk~, ..) =>
+      kp_has_delete_risk.length() > 0
+  }
+}
+
+///|
+/// Returns `true` iff a single Mode C `FlatEntityExecPlan`'s internal lock acquisition phases
+/// never acquire a first row lock on a lower-rank entity from a different `G_tbl` SCC after
+/// already locking a higher-rank entity (`DEF-C47-02`). Entities in the same gated `G_tbl`
+/// SCC as `ep.entity` are already exclusively serialized from transaction start by
+/// `pg_advisory_xact_lock` and cannot participate in a lock-wait cycle.
+fn flat_plan_is_internally_monotonic(
+  ep : FlatEntityExecPlan,
+  lock_ord : Map[String, Int32],
+  scc_id_of : Map[String, Int32],
+  gated_scc_of : Map[String, Bool],
+) -> Bool {
+  let (root_ent, phases) = flat_plan_lock_phases(ep, lock_ord)
+  let root_scc = scc_id_of.get(root_ent).unwrap_or(-1)
+  let root_gated = gated_scc_of.get(root_ent).unwrap_or(false)
+  let locked_ents : Array[String] = []
+  let seen : Map[String, Bool] = Map([])
+  for ph in phases {
+    for y in ph {
+      if seen.contains(y) {
+        continue
+      }
+      let sy = scc_id_of.get(y).unwrap_or(-1)
+      if root_gated && sy == root_scc {
+        seen[y] = true
+        locked_ents.push(y)
+        continue
+      }
+      let oy = lock_ord.get(y).unwrap_or(999999)
+      for x in locked_ents {
+        let sx = scc_id_of.get(x).unwrap_or(-2)
+        if sx != sy {
+          let ox = lock_ord.get(x).unwrap_or(999999)
+          if ox > oy || (ox == oy && x.lexical_compare(y) > 0) {
+            return false
+          }
+        }
+      }
+      seen[y] = true
+      locked_ents.push(y)
+    }
+  }
+  true
+}
+
+///|
 /// Partitions a non-WAR-cycle layer into strictly ordered contiguous Mode C (zero-row-pull)
-/// and Mode D (`FoldOp`) segments along `(war_ord, G_tbl entity_lock_order)`, preserving
-/// exact `G_tbl` lock acquisition order across arbitrary alternating `[D1, C1, D2, ...]`
-/// layers, keeping coupled Mode D components in a single `s0` snapshot, and proving 100%
-/// read/write/IVM/gate disjointness between segments (`DEF-C45-02`, `DEF-C46-01`).
+/// and Mode D (`FoldOp`) segments along `G_tbl.entity_lock_order`, enforcing the unified
+/// layer-wide `G_tbl` lock-order invariant across 100% Mode C, 100% Mode D, and arbitrary
+/// hybrid layers (including all read/write/IVM/Lookup footprints, zero fast-path bypass,
+/// zero upper/lower bound omissions) (`DEF-C45-02`, `DEF-C46-01`, `DEF-C47-02`).
 fn Engine::partition_layer_mode_c_and_mode_d(
   self : Engine,
   lp_opt : @plan.CompiledLayerPlan?,
@@ -1107,7 +1293,7 @@ fn Engine::partition_layer_mode_c_and_mode_d(
   param_types : Map[String, @ontology.ColumnValueType],
   all_gates : Array[@ontology.GateDecl],
   already_used_dispatch_reached : Bool,
-  tx_locked_entities : Map[String, Bool],
+  _tx_locked_entities : Map[String, Bool],
 ) -> Array[LayerExecSegment] raise EngineError {
   if active_decls.length() == 0 {
     return []
@@ -1139,31 +1325,35 @@ fn Engine::partition_layer_mode_c_and_mode_d(
     }
   }
 
-  // Order entities by compiled WAR entity order (if available) then `G_tbl` lock order
-  let war_ord : Map[String, Int32] = Map([])
-  for i = 0; i < lp.war_entity_order.length(); i = i + 1 {
-    war_ord[lp.war_entity_order[i]] = i
-  }
+  // Build strict total order over all entities from `G_tbl.entity_lock_order` (`DEF-C47-02`).
+  // Never sort by lexicographic `lp.war_entity_order`, which can invert `G_tbl`; any genuine
+  // cross-entity WAR dependency (`u` reads `v` written in the same layer) is handled via
+  // `entities_coupled` merging `{u, v}` into a single `s0`-snapshot Mode D segment!
   let lock_ord : Map[String, Int32] = Map([])
   for pair in self.plan.table_write_graph().entity_lock_order {
     lock_ord[pair.0] = pair.1
   }
-  ent_list.sort_by(fn(a, b) {
-    let wa = war_ord.get(a).unwrap_or(999999)
-    let wb = war_ord.get(b).unwrap_or(999999)
-    let c1 = wa.compare(wb)
-    if c1 != 0 {
-      return c1
+  let scc_id_of : Map[String, Int32] = Map([])
+  let gated_scc_of : Map[String, Bool] = Map([])
+  for scc in self.plan.table_write_graph().sccs {
+    let is_gated = scc.advisory_gate_id is Some(_)
+    for e in scc.entities {
+      scc_id_of[e] = scc.scc_id
+      gated_scc_of[e] = is_gated
     }
+  }
+  fn lock_rank_cmp(a : String, b : String) -> Int32 {
     let oa = lock_ord.get(a).unwrap_or(999999)
     let ob = lock_ord.get(b).unwrap_or(999999)
-    let c2 = oa.compare(ob)
-    if c2 != 0 {
-      c2
+    let c = oa.compare(ob)
+    if c != 0 {
+      c
     } else {
       a.lexical_compare(b)
     }
-  })
+  }
+
+  ent_list.sort_by(lock_rank_cmp)
 
   // Phase 1: Pure validation & SQL compilation per entity (zero DB calls!)
   let cand_c : Map[String, FlatEntityExecPlan] = Map([])
@@ -1202,35 +1392,44 @@ fn Engine::partition_layer_mode_c_and_mode_d(
       )
     }
     match plan_opt {
-      Some(p) => cand_c[ent] = p
+      Some(p) =>
+        if flat_plan_is_internally_monotonic(
+            p, lock_ord, scc_id_of, gated_scc_of,
+          ) {
+          cand_c[ent] = p
+        } else {
+          mode_d_ent[ent] = true
+        }
       None => mode_d_ent[ent] = true
     }
   }
 
-  // Fast path: 100% Mode C (no Mode D entities)
-  if mode_d_ent.length() == 0 {
-    let all_c : Array[FlatEntityExecPlan] = []
-    for ent in ent_list {
-      match cand_c.get(ent) {
-        Some(p) => all_c.push(p)
-        None => ()
-      }
-    }
-    return [LayerExecSegment::ModeC(all_c)]
-  }
   // Fast path: 100% Mode D (no Mode C candidates)
   if cand_c.length() == 0 {
     return [LayerExecSegment::ModeD(active_decls)]
   }
+  // Fast path: single-entity Mode C (already verified internally monotonic!)
+  if ent_list.length() == 1 {
+    match cand_c.get(ent_list[0]) {
+      Some(p) => return [LayerExecSegment::ModeC([p])]
+      None => return [LayerExecSegment::ModeD(active_decls)]
+    }
+  }
 
-  // Compute conservative write & read footprints per entity for fixpoint coupling check
+  // Compute exact lock footprints (`mode_c_lock_fp` and `mode_d_lock_fp`) & coupling footprints
+  // for EVERY entity in the layer (including 100% Mode C layers — NO bypass!).
   let write_fp_by_ent : Map[String, Map[String, Bool]] = Map([])
   let read_fp_by_ent : Map[String, Map[String, Bool]] = Map([])
+  let mode_c_fp_by_ent : Map[String, Map[String, Bool]] = Map([])
+  let mode_d_fp_by_ent : Map[String, Map[String, Bool]] = Map([])
+  let tags_by_ent : Map[String, Map[String, Bool]] = Map([])
+
   for ent in ent_list {
     let ads = by_ent[ent]
     let wfp : Map[String, Bool] = Map([(ent, true)])
     let rfp : Map[String, Bool] = Map([(ent, true)])
-    for ne in compute_needed_fold_entities(self, ads) {
+    let d_needed = compute_needed_fold_entities(self, ads)
+    for ne in d_needed {
       rfp[ne] = true
     }
     for ad in ads {
@@ -1257,7 +1456,7 @@ fn Engine::partition_layer_mode_c_and_mode_d(
         }
       }
     }
-    // Include any derived host entity directly driven by `ent` (GroupAggregate/Extremum/Lookup/KP)
+    // Include any derived host/target entity directly driven by `ent`
     for d_cr, ddef in self.derived_defs {
       match ddef {
         @ontology.DerivedDef::GroupAggregate(source_entity~, ..)
@@ -1289,7 +1488,6 @@ fn Engine::partition_layer_mode_c_and_mode_d(
         @ontology.DerivedDef::SameRowScalar(..) => ()
       }
     }
-    // Include entities read by any layer-end `GateDecl` on `ent`
     for g in all_gates {
       if g.entity() == ent {
         expr_collect_entities(g.predicate(), rfp)
@@ -1297,32 +1495,29 @@ fn Engine::partition_layer_mode_c_and_mode_d(
     }
     write_fp_by_ent[ent] = wfp
     read_fp_by_ent[ent] = rfp
-  }
 
-  // Index positions and per-entity Rule-6 tags for coupling & interval segmentation (`DEF-C46-01`)
-  let pos_of_ent : Map[String, Int32] = Map([])
-  let tags_by_ent : Map[String, Map[String, Bool]] = Map([])
-  for i = 0; i < ent_list.length(); i = i + 1 {
-    let ent = ent_list[i]
-    pos_of_ent[ent] = i
+    let dfp : Map[String, Bool] = Map([])
+    for ne in d_needed {
+      dfp[ne] = true
+    }
+    for we, _ in wfp {
+      dfp[we] = true
+    }
+    mode_d_fp_by_ent[ent] = dfp
+
+    match cand_c.get(ent) {
+      Some(ep) => mode_c_fp_by_ent[ent] = flat_plan_lock_footprint(ep, lock_ord)
+      None => ()
+    }
+
     let tm : Map[String, Bool] = Map([])
-    for ad in by_ent[ent] {
+    for ad in ads {
       match ad.decl.transition_tag {
         Some(tag) => tm[tag] = true
         None => ()
       }
     }
     tags_by_ent[ent] = tm
-  }
-
-  fn lock_rank_gt(a : String, b : String) -> Bool {
-    let oa = lock_ord.get(a).unwrap_or(999999)
-    let ob = lock_ord.get(b).unwrap_or(999999)
-    if oa != ob {
-      oa > ob
-    } else {
-      a.lexical_compare(b) > 0
-    }
   }
 
   fn entities_coupled(u : String, v : String) -> Bool {
@@ -1341,149 +1536,246 @@ fn Engine::partition_layer_mode_c_and_mode_d(
     map_sets_intersect(tags_by_ent[u], tags_by_ent[v])
   }
 
-  fn compute_merged_mode_d_intervals() -> Array[(Int32, Int32)] {
-    let d_ents : Array[String] = []
-    for ent in ent_list {
-      if mode_d_ent.contains(ent) {
-        d_ents.push(ent)
-      }
+  // Assign every entity name appearing anywhere in any footprint a unique integer rank
+  // matching `lock_rank_cmp` so span intersection is an exact O(1) integer interval test!
+  let all_fp_ents : Array[String] = []
+  let all_fp_seen : Map[String, Bool] = Map([])
+  fn reg_fp_ent(name : String) -> Unit {
+    if !all_fp_seen.contains(name) {
+      all_fp_seen[name] = true
+      all_fp_ents.push(name)
     }
-    let visited : Map[String, Bool] = Map([])
-    let raw_intervals : Array[(Int32, Int32)] = []
-    for start in d_ents {
-      if visited.contains(start) {
-        continue
-      }
-      visited[start] = true
-      let queue : Array[String] = [start]
-      let mut q_idx = 0
-      let mut lo = pos_of_ent[start]
-      let mut hi = lo
-      while q_idx < queue.length() {
-        let cur = queue[q_idx]
-        q_idx = q_idx + 1
-        let cp = pos_of_ent[cur]
-        if cp < lo {
-          lo = cp
-        }
-        if cp > hi {
-          hi = cp
-        }
-        // Extend upper bound if `cur` locks an un-locked external entity whose `G_tbl`
-        // rank exceeds a later entity in `ent_list`, preventing out-of-order lock acquisition.
-        for x, _ in read_fp_by_ent[cur] {
-          if !tx_locked_entities.contains(x) {
-            for j = cp + 1; j < ent_list.length(); j = j + 1 {
-              if lock_rank_gt(x, ent_list[j]) && j > hi {
-                hi = j
-              }
-            }
-          }
-        }
-        for x, _ in write_fp_by_ent[cur] {
-          if !tx_locked_entities.contains(x) {
-            for j = cp + 1; j < ent_list.length(); j = j + 1 {
-              if lock_rank_gt(x, ent_list[j]) && j > hi {
-                hi = j
-              }
-            }
-          }
-        }
-        for nxt_d in d_ents {
-          if !visited.contains(nxt_d) && entities_coupled(cur, nxt_d) {
-            visited[nxt_d] = true
-            queue.push(nxt_d)
-          }
-        }
-      }
-      raw_intervals.push((lo, hi))
+  }
+  for ent in ent_list {
+    reg_fp_ent(ent)
+    for x, _ in mode_d_fp_by_ent[ent] {
+      reg_fp_ent(x)
     }
-    raw_intervals.sort_by(fn(a, b) {
-      let c = a.0.compare(b.0)
-      if c != 0 {
-        c
-      } else {
-        a.1.compare(b.1)
-      }
-    })
-    let merged : Array[(Int32, Int32)] = []
-    for iv in raw_intervals {
-      if merged.length() == 0 {
-        merged.push(iv)
-      } else {
-        let last_idx = merged.length() - 1
-        let prev = merged[last_idx]
-        if iv.0 <= prev.1 {
-          let new_hi = if iv.1 > prev.1 { iv.1 } else { prev.1 }
-          merged[last_idx] = (prev.0, new_hi)
-        } else {
-          merged.push(iv)
+    match mode_c_fp_by_ent.get(ent) {
+      Some(m) =>
+        for x, _ in m {
+          reg_fp_ent(x)
         }
-      }
+      None => ()
     }
-    merged
+  }
+  all_fp_ents.sort_by(lock_rank_cmp)
+  let dense_rank : Map[String, Int32] = Map([])
+  for ri = 0; ri < all_fp_ents.length(); ri = ri + 1 {
+    dense_rank[all_fp_ents[ri]] = ri
   }
 
-  // Iterative fixpoint demotion:
-  // 1. Demote any Mode C candidate coupled (read/write/IVM/Rule-6) with any Mode D entity;
-  // 2. Demote any Mode C candidate whose `pos` falls inside any coupled Mode D component's
-  //    merged `[lo, hi]` interval on `ent_list`;
-  // 3. Demote any Mode C candidate that locks an un-locked IVM target entity with `G_tbl`
-  //    rank strictly greater than a later Mode D entity in `ent_list`.
+  let k = ent_list.length()
+
+  // Unified Layer-Wide Interval & Coupling Fixpoint (`DEF-C47-02`):
+  // Every entity `i` in `ent_list` has an active lock footprint `fp(i)` (Mode C exact
+  // footprint if in `cand_c`, else Mode D full read+write+IVM footprint) and a dense
+  // `G_tbl` rank span `[min_r(i), max_r(i)]`.
+  // Any two entities that are coupled OR whose `G_tbl` rank spans intersect (or fall inside
+  // the transitive span / position interval of a merged component) MUST execute together
+  // in ONE single `G_tbl`-ordered Mode D segment!
+  // On convergence, all emitted components (singleton Mode C entities or contiguous Mode D
+  // slices) have pairwise strictly disjoint `G_tbl` rank spans:
+  //   max_r(C_0) < min_r(C_1) <= max_r(C_1) < ... < min_r(C_{m-1}),
+  // proving 100% strict `G_tbl` monotonicity across the entire layer!
+  let mut comp_intervals : Array[(Int32, Int32, Bool)] = []
   let mut changed = true
-  let mut merged_d_intervals : Array[(Int32, Int32)] = []
   while changed {
     changed = false
-    let to_demote : Array[String] = []
-    let demote_seen : Map[String, Bool] = Map([])
-    fn mark_demote(ent : String) -> Unit {
-      if !demote_seen.contains(ent) {
-        demote_seen[ent] = true
-        to_demote.push(ent)
+    let min_r : Array[Int32] = Array::make(k, 0)
+    let max_r : Array[Int32] = Array::make(k, 0)
+    for i = 0; i < k; i = i + 1 {
+      let ent = ent_list[i]
+      let fp = if cand_c.contains(ent) {
+        mode_c_fp_by_ent[ent]
+      } else {
+        mode_d_fp_by_ent[ent]
+      }
+      let mut lo_r = dense_rank[ent]
+      let mut hi_r = lo_r
+      for x, _ in fp {
+        let rx = dense_rank[x]
+        if rx < lo_r {
+          lo_r = rx
+        }
+        if rx > hi_r {
+          hi_r = rx
+        }
+      }
+      min_r[i] = lo_r
+      max_r[i] = hi_r
+    }
+
+    // Union-Find over `0..k-1`
+    let parent : Array[Int32] = Array::makei(k, fn(idx) { idx })
+    fn uf_find(x : Int32) -> Int32 {
+      let mut cur = x
+      while parent[cur] != cur {
+        parent[cur] = parent[parent[cur]]
+        cur = parent[cur]
+      }
+      cur
+    }
+    fn uf_union(a : Int32, b : Int32) -> Bool {
+      let ra = uf_find(a)
+      let rb = uf_find(b)
+      if ra != rb {
+        if ra < rb {
+          parent[rb] = ra
+        } else {
+          parent[ra] = rb
+        }
+        true
+      } else {
+        false
       }
     }
 
-    for cent, _ in cand_c {
-      for dent, _ in mode_d_ent {
-        if entities_coupled(cent, dent) {
-          mark_demote(cent)
-          break
+    // Pure Mode C `Birth` child -> pure Mode C `Birth` IVM host at exact non-inverting
+    // boundary `max_r[i] == min_r[j] == dense_rank[ent_list[j]]` (`def_ctp_1` deferred-FK
+    // child-then-parent backfill): `e_i` executes before `e_j` in strict `G_tbl` order
+    // (`R(e_i) < R(e_j)`), and `e_j`'s post-birth `born_host_recomputes` reads `e_i` cleanly.
+    fn is_pure_birth_ivm_handoff(i : Int32, j : Int32) -> Bool {
+      if i >= j {
+        return false
+      }
+      let ei = ent_list[i]
+      let ej = ent_list[j]
+      match (cand_c.get(ei), cand_c.get(ej)) {
+        (
+          Some(FlatEntityExecPlan::Birth(..)),
+          Some(FlatEntityExecPlan::Birth(..)),
+        ) =>
+          max_r[i] == min_r[j] &&
+          min_r[j] == dense_rank[ej] &&
+          !map_sets_intersect(tags_by_ent[ei], tags_by_ent[ej])
+        _ => false
+      }
+    }
+
+    // 1. Union all coupled pairs and directly rank-overlapping pairs
+    for i = 0; i < k; i = i + 1 {
+      for j = i + 1; j < k; j = j + 1 {
+        if is_pure_birth_ivm_handoff(i, j) {
+          continue
+        }
+        if entities_coupled(ent_list[i], ent_list[j]) ||
+          (min_r[i] <= max_r[j] && min_r[j] <= max_r[i]) {
+          let _ = uf_union(i, j)
         }
       }
     }
-    merged_d_intervals = compute_merged_mode_d_intervals()
-    for cent, _ in cand_c {
-      if demote_seen.contains(cent) {
-        continue
-      }
-      let cp = pos_of_ent[cent]
-      for iv in merged_d_intervals {
-        if cp >= iv.0 && cp <= iv.1 {
-          mark_demote(cent)
-          break
+
+    // 2. Transitive closure over component position intervals `[lo_pos, hi_pos]`
+    //    AND component rank spans `[comp_min_r, comp_max_r]` until stable
+    let mut uf_changed = true
+    while uf_changed {
+      uf_changed = false
+      let c_lo_pos : Map[Int32, Int32] = Map([])
+      let c_hi_pos : Map[Int32, Int32] = Map([])
+      let c_min_r : Map[Int32, Int32] = Map([])
+      let c_max_r : Map[Int32, Int32] = Map([])
+      let roots : Array[Int32] = []
+      for i = 0; i < k; i = i + 1 {
+        let r = uf_find(i)
+        if !c_lo_pos.contains(r) {
+          roots.push(r)
+          c_lo_pos[r] = i
+          c_hi_pos[r] = i
+          c_min_r[r] = min_r[i]
+          c_max_r[r] = max_r[i]
+        } else {
+          if i < c_lo_pos[r] {
+            c_lo_pos[r] = i
+          }
+          if i > c_hi_pos[r] {
+            c_hi_pos[r] = i
+          }
+          if min_r[i] < c_min_r[r] {
+            c_min_r[r] = min_r[i]
+          }
+          if max_r[i] > c_max_r[r] {
+            c_max_r[r] = max_r[i]
+          }
         }
       }
-      if !demote_seen.contains(cent) {
-        for x, _ in write_fp_by_ent[cent] {
-          if !tx_locked_entities.contains(x) {
-            for j = cp + 1; j < ent_list.length(); j = j + 1 {
-              if mode_d_ent.contains(ent_list[j]) &&
-                lock_rank_gt(x, ent_list[j]) {
-                mark_demote(cent)
-                break
-              }
+      // Absorb any entity sitting inside a component's position span `[lo_pos, hi_pos]`
+      for r in roots {
+        let lp_i = c_lo_pos[r]
+        let hp_i = c_hi_pos[r]
+        for idx = lp_i; idx <= hp_i; idx = idx + 1 {
+          if uf_union(r, idx) {
+            uf_changed = true
+          }
+        }
+      }
+      // Merge any two components whose position spans OR rank spans intersect
+      for a = 0; a < roots.length(); a = a + 1 {
+        let ra = roots[a]
+        for b = a + 1; b < roots.length(); b = b + 1 {
+          let rb = roots[b]
+          let pos_overlap = c_lo_pos[ra] <= c_hi_pos[rb] &&
+            c_lo_pos[rb] <= c_hi_pos[ra]
+          let rank_overlap = c_min_r[ra] <= c_max_r[rb] &&
+            c_min_r[rb] <= c_max_r[ra]
+          let birth_handoff_only = !pos_overlap &&
+            c_lo_pos[ra] == c_hi_pos[ra] &&
+            c_lo_pos[rb] == c_hi_pos[rb] &&
+            (
+              is_pure_birth_ivm_handoff(c_lo_pos[ra], c_lo_pos[rb]) ||
+              is_pure_birth_ivm_handoff(c_lo_pos[rb], c_lo_pos[ra])
+            )
+          if pos_overlap || (rank_overlap && !birth_handoff_only) {
+            if uf_union(ra, rb) {
+              uf_changed = true
             }
           }
-          if demote_seen.contains(cent) {
-            break
-          }
         }
       }
     }
-    for ent in to_demote {
-      cand_c.remove(ent)
-      mode_d_ent[ent] = true
-      changed = true
+
+    // Collect final contiguous components `(lo_pos, hi_pos, is_mode_d)`
+    let comp_lo : Map[Int32, Int32] = Map([])
+    let comp_hi : Map[Int32, Int32] = Map([])
+    let comp_has_d : Map[Int32, Bool] = Map([])
+    let final_roots : Array[Int32] = []
+    for i = 0; i < k; i = i + 1 {
+      let r = uf_find(i)
+      let is_d = mode_d_ent.contains(ent_list[i])
+      if !comp_lo.contains(r) {
+        final_roots.push(r)
+        comp_lo[r] = i
+        comp_hi[r] = i
+        comp_has_d[r] = is_d
+      } else {
+        if i < comp_lo[r] {
+          comp_lo[r] = i
+        }
+        if i > comp_hi[r] {
+          comp_hi[r] = i
+        }
+        if is_d {
+          comp_has_d[r] = true
+        }
+      }
+    }
+
+    comp_intervals = []
+    for r in final_roots {
+      let lo_p = comp_lo[r]
+      let hi_p = comp_hi[r]
+      let is_mode_d = hi_p > lo_p || comp_has_d[r]
+      comp_intervals.push((lo_p, hi_p, is_mode_d))
+      if is_mode_d {
+        for idx = lo_p; idx <= hi_p; idx = idx + 1 {
+          let ent = ent_list[idx]
+          if cand_c.contains(ent) {
+            cand_c.remove(ent)
+            mode_d_ent[ent] = true
+            changed = true
+          }
+        }
+      }
     }
   }
 
@@ -1491,35 +1783,40 @@ fn Engine::partition_layer_mode_c_and_mode_d(
     return [LayerExecSegment::ModeD(active_decls)]
   }
 
-  // Emit strictly ordered contiguous Mode C / Mode D segments along `ent_list`!
+  // Sort disjoint contiguous components strictly by `lo_pos` (== strictly ascending `G_tbl` rank!)
+  comp_intervals.sort_by(fn(a, b) { a.0.compare(b.0) })
+
   let segments : Array[LayerExecSegment] = []
-  let mut iv_idx = 0
   let mut cur_c : Array[FlatEntityExecPlan] = []
-  let mut i = 0
-  while i < ent_list.length() {
-    if iv_idx < merged_d_intervals.length() && i == merged_d_intervals[iv_idx].0 {
+  for iv in comp_intervals {
+    let lo_p = iv.0
+    let hi_p = iv.1
+    let is_mode_d = iv.2
+    if is_mode_d {
       if cur_c.length() > 0 {
         segments.push(LayerExecSegment::ModeC(cur_c))
         cur_c = []
       }
-      let hi = merged_d_intervals[iv_idx].1
       let d_decls : Array[ActiveLayerDecl] = []
-      let mut j = i
-      while j <= hi {
-        for ad in by_ent[ent_list[j]] {
+      for idx = lo_p; idx <= hi_p; idx = idx + 1 {
+        for ad in by_ent[ent_list[idx]] {
           d_decls.push(ad)
         }
-        j = j + 1
       }
       segments.push(LayerExecSegment::ModeD(d_decls))
-      iv_idx = iv_idx + 1
-      i = hi + 1
     } else {
-      let ent = ent_list[i]
+      let ent = ent_list[lo_p]
       match cand_c.get(ent) {
-        Some(p) => cur_c.push(p)
+        Some(ep) => {
+          cur_c.push(ep)
+          // Flush immediately if this Mode C entity has KP zero-multiplicity cleanup so
+          // `IvmKeyedProjectionDeleteZero` executes strictly before any higher-rank entity!
+          if flat_plan_has_kp_delete_risk(ep) {
+            segments.push(LayerExecSegment::ModeC(cur_c))
+            cur_c = []
+          }
+        }
         None => {
-          // Defensive fallback: single Mode D entity outside interval
           if cur_c.length() > 0 {
             segments.push(LayerExecSegment::ModeC(cur_c))
             cur_c = []
@@ -1527,7 +1824,6 @@ fn Engine::partition_layer_mode_c_and_mode_d(
           segments.push(LayerExecSegment::ModeD(by_ent[ent]))
         }
       }
-      i = i + 1
     }
   }
   if cur_c.length() > 0 {
@@ -1596,6 +1892,7 @@ async fn Engine::execute_flat_entity_plans_in_tx(
         extremum_refreshes~,
         extremum_key_tuples~,
         kp_has_delete_risk~,
+        ..
       ) => {
         if born_ids.length() == 0 {
           continue
@@ -1914,6 +2211,7 @@ async fn Engine::execute_flat_entity_plans_in_tx(
         extremum_refreshes~,
         ext_key_tags~,
         kp_has_delete_risk~,
+        ..
       ) => {
         for kh in kp_has_delete_risk {
           kp_delete_check_hosts[kh] = true
@@ -2283,7 +2581,20 @@ async fn Engine::execute_flat_entity_plans_in_tx(
       kp_del_hosts.push(kh)
     }
   }
-  kp_del_hosts.sort_by(String::lexical_compare)
+  let kp_lock_ord : Map[String, Int32] = Map([])
+  for pair in self.plan.table_write_graph().entity_lock_order {
+    kp_lock_ord[pair.0] = pair.1
+  }
+  kp_del_hosts.sort_by(fn(a, b) {
+    let oa = kp_lock_ord.get(a).unwrap_or(999999)
+    let ob = kp_lock_ord.get(b).unwrap_or(999999)
+    let c = oa.compare(ob)
+    if c != 0 {
+      c
+    } else {
+      a.lexical_compare(b)
+    }
+  })
   for kh in kp_del_hosts {
     let dead_ids = kp_dead_candidates.get(kh).unwrap_or([])
     dead_ids.sort_by(String::lexical_compare)
@@ -2315,6 +2626,8 @@ priv enum FlatEntityExecPlan {
     state_col_idx~ : Int32?,
     ivm_host_col_idx~ : Int32?,
     old_watch_col_idx~ : Int32?,
+    ivm_host_entities~ : Array[String],
+    kp_host_entities~ : Array[String],
     same_row_scalar_cols~ : Array[String],
     host_post_scalar_cols~ : Array[(String, Array[String])],
     lookup_host_anchors~ : Array[(String, String, String)],
@@ -2334,6 +2647,8 @@ priv enum FlatEntityExecPlan {
     state_col_idx~ : Int32?,
     ivm_host_col_idx~ : Int32?,
     old_watch_col_idx~ : Int32?,
+    ivm_host_entities~ : Array[String],
+    kp_host_entities~ : Array[String],
     reached_spec_opt~ : @sql_compiler.SetReachedSpec?,
     same_row_scalar_cols~ : Array[String],
     host_post_scalar_cols~ : Array[(String, Array[String])],
@@ -2881,12 +3196,17 @@ fn prepare_flat_birth_plan(
   } else {
     None
   }
+  let birth_host_lock_ord : Map[String, Int32] = Map([])
+  for pair in engine.plan.table_write_graph().entity_lock_order {
+    birth_host_lock_ord[pair.0] = pair.1
+  }
   let op = @sql_compiler.compile_set_birth_with_change_op(
     spec,
     ivm_ctes=ReadOnlyArray::from_array(ivm_res.ivm_ctes),
     ivm_host_entities=ReadOnlyArray::from_array(ivm_res.ivm_host_entities),
     kp_ctes=ReadOnlyArray::from_array(ivm_res.kp_ctes),
     kp_host_entities=ReadOnlyArray::from_array(ivm_res.kp_host_entities),
+    host_lock_order=birth_host_lock_ord,
     return_state_col_idx=state_col_idx,
     ivm_has_old_watch_json=ivm_res.ivm_has_old_watch_json,
   )
@@ -2905,6 +3225,8 @@ fn prepare_flat_birth_plan(
       state_col_idx~,
       ivm_host_col_idx~,
       old_watch_col_idx~,
+      ivm_host_entities=ivm_res.ivm_host_entities,
+      kp_host_entities=ivm_res.kp_host_entities,
       same_row_scalar_cols=ivm_res.same_row_scalar_cols,
       host_post_scalar_cols=ivm_res.host_post_scalar_cols,
       lookup_host_anchors=ivm_res.lookup_host_anchors,
@@ -3389,6 +3711,10 @@ fn prepare_flat_update_plan(
     Some(rs) => [rs]
     None => []
   }
+  let upd_host_lock_ord : Map[String, Int32] = Map([])
+  for pair in engine.plan.table_write_graph().entity_lock_order {
+    upd_host_lock_ord[pair.0] = pair.1
+  }
   let op = @sql_compiler.compile_set_update_with_change_op(
     spec,
     ReadOnlyArray::from_array(branches),
@@ -3399,6 +3725,7 @@ fn prepare_flat_update_plan(
     ext_key_tags=ReadOnlyArray::from_array(ext_key_tags),
     kp_ctes=ReadOnlyArray::from_array(ivm_res.kp_ctes),
     kp_host_entities=ReadOnlyArray::from_array(ivm_res.kp_host_entities),
+    host_lock_order=upd_host_lock_ord,
     return_state_col_idx=state_col_idx,
     return_cause_pk_sql~,
     return_old_watch_cols=ReadOnlyArray::from_array(return_old_watch_cols),
@@ -3418,6 +3745,8 @@ fn prepare_flat_update_plan(
       state_col_idx~,
       ivm_host_col_idx~,
       old_watch_col_idx~,
+      ivm_host_entities=ivm_res.ivm_host_entities,
+      kp_host_entities=ivm_res.kp_host_entities,
       reached_spec_opt~,
       same_row_scalar_cols=ivm_res.same_row_scalar_cols,
       host_post_scalar_cols=ivm_res.host_post_scalar_cols,
@@ -3670,20 +3999,30 @@ fn compute_fold_entity_scopes(
     host_ent : String,
     source_entity : String,
     value_expr : @ontology.Expr,
+    reducer : @ontology.ProjectionReducer?,
     filter : @ontology.Expr?,
     extra_sources : ReadOnlyArray[@ontology.KeyedProjectionSource],
   ) -> Bool {
-    if extra_sources.length() > 0 ||
-      host_ent == source_entity ||
+    if host_ent == source_entity ||
       born_ents.contains(host_ent) ||
       decl_reads_ent.contains(host_ent) {
       return false
     }
-    // Disallow if any entity derives from `host_ent` (e.g. Lookup targeting KP host)
+    for es in extra_sources {
+      if es.source_entity == host_ent {
+        return false
+      }
+    }
+    // Disallow if any entity derives from `host_ent` (e.g. Lookup targeting KP host);
+    // own-host `SameRowScalar` columns without cross-row reads are refreshed post-KP in SQL!
     for dcr, ddef in engine.derived_defs {
       if dcr.entity == host_ent {
         match ddef {
           @ontology.DerivedDef::KeyedProjection(..) => ()
+          @ontology.DerivedDef::SameRowScalar(expr~) =>
+            if @ontology.expr_has_cross_row_or_entity_read(expr, host_ent) {
+              return false
+            }
           _ => return false
         }
       } else {
@@ -3715,15 +4054,44 @@ fn compute_fold_entity_scopes(
         }
       }
     }
-    if @ontology.expr_has_cross_row_or_entity_read(value_expr, source_entity) {
+    fn kp_stream_self_contained(
+      se : String,
+      ve : @ontology.Expr,
+      red : @ontology.ProjectionReducer?,
+      flt : @ontology.Expr?,
+    ) -> Bool {
+      if @ontology.expr_has_cross_row_or_entity_read(ve, se) {
+        return false
+      }
+      match red {
+        Some(@ontology.ProjectionReducer::Sum(sum_e)) =>
+          if @ontology.expr_has_cross_row_or_entity_read(sum_e, se) {
+            return false
+          }
+        _ => ()
+      }
+      match flt {
+        Some(f) =>
+          if @ontology.expr_has_cross_row_or_entity_read(f, se) {
+            return false
+          }
+        None => ()
+      }
+      true
+    }
+
+    if !kp_stream_self_contained(source_entity, value_expr, reducer, filter) {
       return false
     }
-    match filter {
-      Some(f) =>
-        if @ontology.expr_has_cross_row_or_entity_read(f, source_entity) {
-          return false
-        }
-      None => ()
+    for es in extra_sources {
+      if !kp_stream_self_contained(
+          es.source_entity,
+          es.value_expr,
+          es.reducer,
+          es.filter,
+        ) {
+        return false
+      }
     }
     true
   }
@@ -3761,12 +4129,13 @@ fn compute_fold_entity_scopes(
             @ontology.DerivedDef::KeyedProjection(
               source_entity~,
               value_expr~,
+              reducer~,
               filter~,
               extra_sources~,
               ..
             ) =>
               if !can_delta_scope_kp(
-                  ent, source_entity, value_expr, filter, extra_sources,
+                  ent, source_entity, value_expr, reducer, filter, extra_sources,
                 ) {
                 full_load_ents[source_entity] = true
                 for es in extra_sources {
@@ -3813,6 +4182,7 @@ fn compute_fold_entity_scopes(
       @ontology.DerivedDef::KeyedProjection(
         source_entity~,
         value_expr~,
+        reducer~,
         filter~,
         extra_sources~,
         ..
@@ -3831,6 +4201,7 @@ fn compute_fold_entity_scopes(
             cr.entity,
             source_entity,
             value_expr,
+            reducer,
             filter,
             extra_sources,
           ) {
@@ -4114,6 +4485,173 @@ fn compute_fold_entity_scopes(
         }
       }
     }
+  }
+
+  // `DEF-C47-02` Mode D delta-scoping `G_tbl` guard:
+  // Any delta-scoped IVM host `h` (empty `pks` & empty `extra_where` so its rows would not
+  // be locked until `refresh_layer_ivm_in_tx`) MUST NOT have a strictly lower `G_tbl` rank
+  // than any entity `e` that acquires row locks during `load_s0_snapshot_in_tx`.
+  // Otherwise, pre-lock `h`'s exact affected rows in `load_s0_snapshot_in_tx` AT `h`'s `G_tbl`
+  // rank (via indexed FK subquery when sound, or full-load fallback) so actual PG row-level
+  // locks strictly follow `G_tbl.entity_lock_order`!
+  let scope_lock_ord : Map[String, Int32] = Map([])
+  for pair in engine.plan.table_write_graph().entity_lock_order {
+    scope_lock_ord[pair.0] = pair.1
+  }
+  fn scope_rank_gt(a : String, b : String) -> Bool {
+    let oa = scope_lock_ord.get(a).unwrap_or(999999)
+    let ob = scope_lock_ord.get(b).unwrap_or(999999)
+    if oa != ob {
+      oa > ob
+    } else {
+      a.lexical_compare(b) > 0
+    }
+  }
+
+  let mut max_pre_ent : String? = None
+  for ent in needed_ents {
+    let is_delta_host = !full_load_ents.contains(ent) &&
+      pks_by_ent.get(ent).unwrap_or([]).length() == 0 &&
+      extra_where_by_ent.get(ent).unwrap_or([]).length() == 0
+    if !is_delta_host {
+      match max_pre_ent {
+        None => max_pre_ent = Some(ent)
+        Some(cur) => if scope_rank_gt(ent, cur) { max_pre_ent = Some(ent) }
+      }
+    }
+  }
+  match max_pre_ent {
+    Some(hi_pre) =>
+      for ent in needed_ents {
+        let is_delta_host = !full_load_ents.contains(ent) &&
+          pks_by_ent.get(ent).unwrap_or([]).length() == 0 &&
+          extra_where_by_ent.get(ent).unwrap_or([]).length() == 0
+        if !is_delta_host {
+          continue
+        }
+        if !scope_rank_gt(hi_pre, ent) {
+          continue
+        }
+        // `ent` has strictly lower `G_tbl` rank than `hi_pre`: pre-lock its affected rows in `s0`!
+        let mut can_idx_prelock = true
+        let mut added_any = false
+        for cr, ddef in engine.derived_defs {
+          if cr.entity != ent {
+            continue
+          }
+          match ddef {
+            @ontology.DerivedDef::GroupAggregate(
+              source_entity~,
+              group_by_fks~,
+              ..
+            ) =>
+              if needed_ents.contains(source_entity) {
+                if group_by_fks.length() == 1 &&
+                  group_by_fks[0].parent_ref_col == "id" &&
+                  !full_load_ents.contains(source_entity) &&
+                  !born_ents.contains(source_entity) {
+                  let src_pks = pks_by_ent.get(source_entity).unwrap_or([])
+                  let src_extras = extra_where_by_ent
+                    .get(source_entity)
+                    .unwrap_or([])
+                  let stbl = @sql_compiler.quote_pg_ident(source_entity)
+                  let cfk_q = @sql_compiler.quote_pg_ident(
+                    group_by_fks[0].child_fk_col,
+                  )
+                  let hb = get_binder(ent)
+                  if src_pks.length() > 0 {
+                    let s_slot = hb.bind_text_array(
+                      "__dh_pks_\{source_entity}_\{group_by_fks[0].child_fk_col}",
+                      src_pks,
+                    )
+                    add_where(
+                      ent,
+                      "\"id\" = ANY(ARRAY(SELECT _s.\{cfk_q} FROM \{stbl} AS _s WHERE _s.\"id\" = ANY(\{s_slot}) AND _s.\{cfk_q} IS NOT NULL))",
+                    )
+                    added_any = true
+                  }
+                  if src_extras.length() > 0 {
+                    // Rebind source extra-where parameters into `ent`'s binder with shifted slots
+                    let src_params = match binder_by_ent.get(source_entity) {
+                      Some(sb) => sb.params
+                      None => []
+                    }
+                    let slot_offset = hb.start_slot + hb.params.length() - 2
+                    for sp in src_params {
+                      hb.params.push(sp)
+                    }
+                    for ew in src_extras {
+                      let shifted = if slot_offset == 0 {
+                        ew
+                      } else {
+                        // Rewrite `$k` (k >= 2) to `$(k + slot_offset)`
+                        let rbuf = StringBuilder()
+                        let mut idx = 0
+                        while idx < ew.length() {
+                          if ew.code_unit_at(idx) == '$' {
+                            let mut j = idx + 1
+                            let mut num = 0
+                            while j < ew.length() &&
+                                  ew.code_unit_at(j) >= '0' &&
+                                  ew.code_unit_at(j) <= '9' {
+                              num = num * 10 +
+                                (ew.code_unit_at(j).to_int() - '0'.to_int())
+                              j = j + 1
+                            }
+                            if j > idx + 1 && num >= 2 {
+                              rbuf.write_string("$\{num + slot_offset}")
+                              idx = j
+                            } else {
+                              rbuf.write_char('$')
+                              idx = idx + 1
+                            }
+                          } else {
+                            rbuf.write_char(
+                              Int32::unsafe_to_char(
+                                ew.code_unit_at(idx).to_int(),
+                              ),
+                            )
+                            idx = idx + 1
+                          }
+                        }
+                        rbuf.to_string()
+                      }
+                      add_where(
+                        ent,
+                        "\"id\" = ANY(ARRAY(SELECT _s.\{cfk_q} FROM \{stbl} AS _s WHERE (\{shifted}) AND _s.\{cfk_q} IS NOT NULL))",
+                      )
+                      added_any = true
+                    }
+                  }
+                } else {
+                  can_idx_prelock = false
+                  break
+                }
+              }
+            @ontology.DerivedDef::KeyedProjection(
+              source_entity~,
+              extra_sources~,
+              ..
+            ) => {
+              let mut hit = needed_ents.contains(source_entity)
+              for es in extra_sources {
+                if needed_ents.contains(es.source_entity) {
+                  hit = true
+                }
+              }
+              if hit {
+                can_idx_prelock = false
+                break
+              }
+            }
+            _ => ()
+          }
+        }
+        if !can_idx_prelock || !added_any {
+          full_load_ents[ent] = true
+        }
+      }
+    None => ()
   }
 
   let scopes : Map[String, (String, Array[@driver.SqlValue])] = Map([])

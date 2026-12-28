@@ -1146,3 +1146,1127 @@ async test "def_c46_01: mixed Mode C/D [D1,C1,D2], [C0,D1,C1,D2,C2], coupled s0,
     )
   })
 }
+
+///|
+priv enum C47Root1 {
+  Witness
+}
+
+///|
+priv enum C47A {
+  Witness
+}
+
+///|
+priv enum C47B {
+  Witness
+}
+
+///|
+priv enum C47C {
+  Witness
+}
+
+///|
+priv enum C47Root2 {
+  Witness
+}
+
+///|
+priv enum C47M1 {
+  Witness
+}
+
+///|
+priv enum C47M2 {
+  Witness
+}
+
+///|
+priv enum C47ZHost {
+  Witness
+}
+
+///|
+priv enum C47Root3 {
+  Witness
+}
+
+///|
+priv enum C47D1 {
+  Witness
+}
+
+///|
+priv enum C47DMidHost {
+  Witness
+}
+
+///|
+priv enum C47D3 {
+  Witness
+}
+
+///|
+fn c47_find_substr(hay : String, needle : String) -> Int32? {
+  let hlen = hay.length()
+  let nlen = needle.length()
+  if nlen == 0 || nlen > hlen {
+    return None
+  }
+  for i = 0; i <= hlen - nlen; i = i + 1 {
+    let mut ok = true
+    for j = 0; j < nlen; j = j + 1 {
+      if hay.code_unit_at(i + j) != needle.code_unit_at(j) {
+        ok = false
+        break
+      }
+    }
+    if ok {
+      return Some(i)
+    }
+  }
+  None
+}
+
+///|
+/// Extracts the exact first row-level lock acquisition order across all SQL statements
+/// (including inline IVM CTEs inside `SetUpdateWithChange`/`SetBirthWithChange`, post-DML
+/// refreshes, `OrderedLateralLock`, and `FoldReadLocked`). When `skip_empty_fold_scope`
+/// is `true`, skips `FoldReadLocked` statements whose sole predicate is `"id" = ANY($1::text[])`
+/// with `$1 = "{}"` (which lock 0 rows in PostgreSQL) so actual PG row-level lock order is checked.
+fn c47_extract_lock_seq(
+  captured : Array[(String, Array[@driver.SqlValue])],
+  targets : Array[String],
+  skip_empty_fold_scope~ : Bool = false,
+) -> Array[String] {
+  let seq : Array[String] = []
+  let seen : Map[String, Bool] = Map([])
+  for entry in captured {
+    let sql = entry.0
+    let params = entry.1
+    if skip_empty_fold_scope &&
+      sql.has_prefix("SELECT \"id\", \"_version\"") &&
+      sql.contains("WHERE \"id\" = ANY($1::text[]) ORDER BY") &&
+      params.length() == 1 {
+      match params[0] {
+        @driver.SqlValue::Text("{}") => continue
+        _ => ()
+      }
+    }
+    let hits : Array[(Int32, String)] = []
+    for ent in targets {
+      if seen.contains(ent) {
+        continue
+      }
+      let q_ent = "\"\{ent}\""
+      let mut best : Int32? = None
+      fn upd_best(cur : Int32?, cand : Int32?) -> Int32? {
+        match (cur, cand) {
+          (None, Some(v)) => Some(v)
+          (Some(a), Some(b)) => if b < a { Some(b) } else { Some(a) }
+          (x, None) => x
+        }
+      }
+
+      if sql.contains("FOR NO KEY UPDATE") || sql.contains("FOR UPDATE") {
+        best = upd_best(best, c47_find_substr(sql, "FROM \{q_ent}"))
+      }
+      best = upd_best(best, c47_find_substr(sql, "UPDATE \{q_ent} "))
+      best = upd_best(best, c47_find_substr(sql, "INSERT INTO \{q_ent} "))
+      best = upd_best(best, c47_find_substr(sql, "DELETE FROM \{q_ent} "))
+      match best {
+        Some(pos) => hits.push((pos, ent))
+        None => ()
+      }
+    }
+    hits.sort_by(fn(a, b) {
+      let c = a.0.compare(b.0)
+      if c != 0 {
+        c
+      } else {
+        a.1.lexical_compare(b.1)
+      }
+    })
+    for h in hits {
+      seen[h.1] = true
+      seq.push(h.1)
+    }
+  }
+  seq
+}
+
+///|
+async test "def_c47_02_a: Mode C before Mode D reading lower-rank external table strictly locks in G_tbl order (0 deadlocks)" {
+  @driver.with_isolated_pg_db("def_c47_02a", max_connections=6, async fn(
+    pg_raw,
+  ) {
+    let pg : &@driver.DatabaseDriver = pg_raw
+
+    // =========================================================================
+    // (a) c47_probe_1: Mode C (`p47_b`, ord=2) BEFORE Mode D (`p47_c`, ord=3)
+    //     reading lower-rank unlocked external table `p47_a` (ord=1) via EntityCol.
+    //     Must lock strictly in G_tbl order `["p47_a", "p47_b", "p47_c"]` and stay
+    //     0-deadlock under concurrent `p47_a -> p47_b -> p47_c` updates.
+    // =========================================================================
+    let (auth_r1, ent_r1, r1_st) = @ontology.define_entity(
+      C47Root1::Witness,
+      "p47_0root",
+      fn(m) {
+        m.state_col("state", states=["open", "closed"], initial_states=["open"])
+      },
+    )
+    let (auth_a1, _ent_a1, a1_val) = @ontology.define_entity(
+      C47A::Witness,
+      "p47_a",
+      fn(m) { m.registered_int("val") },
+    )
+    let (auth_b1, _ent_b1, (b1_r, b1_st, b1_note)) = @ontology.define_entity(
+      C47B::Witness,
+      "p47_b",
+      fn(m) {
+        (
+          m.fact_ref(ent_r1, "root_id"),
+          m.state_col("state", states=["open", "closed"], initial_states=[
+            "open",
+          ]),
+          m.registered_string("note"),
+        )
+      },
+    )
+    let (auth_c1, _ent_c1, (c1_r, c1_st, c1_seen, c1_note)) = @ontology.define_entity(
+      C47C::Witness,
+      "p47_c",
+      fn(m) {
+        (
+          m.fact_ref(ent_r1, "root_id"),
+          m.state_col("state", states=["open", "closed"], initial_states=[
+            "open",
+          ]),
+          m.registered_int("seen_a"),
+          m.registered_string("note"),
+        )
+      },
+    )
+
+    let b_r1 = auth_r1.export_birth(
+      "b_r1",
+      body=@ontology.patch_stmt([@ontology.birth_state(auth_r1, r1_st, "open")]),
+    )
+    let t_r1_close = auth_r1.export_transition(
+      "t_r1_close",
+      from_states=Some(["open"]),
+      body=@ontology.patch_stmt([
+        @ontology.patch_state(auth_r1, r1_st, "closed"),
+      ]),
+    )
+    let b_a1 = auth_a1.export_birth(
+      "b_a1",
+      body=@ontology.patch_stmt([
+        @ontology.birth_set(auth_a1, a1_val, @ontology.Expr::LitInt(42L)),
+      ]),
+    )
+    let t_a1_touch = auth_a1.export_transition(
+      "t_a1_touch",
+      body=@ontology.patch_stmt([
+        @ontology.patch_set(auth_a1, a1_val, @ontology.Expr::Param("val")),
+      ]),
+    )
+    let b_b1 = auth_b1.export_birth(
+      "b_b1",
+      body=@ontology.patch_stmt([
+        @ontology.birth_set(auth_b1, b1_r, @ontology.Expr::Param("root_id")),
+        @ontology.birth_state(auth_b1, b1_st, "open"),
+        @ontology.birth_set(auth_b1, b1_note, @ontology.Expr::LitString("init")),
+      ]),
+    )
+    let t_b1_close = auth_b1.export_transition(
+      "t_b1_close",
+      from_states=Some(["open"]),
+      body=@ontology.patch_stmt([
+        @ontology.patch_state(auth_b1, b1_st, "closed"),
+        @ontology.patch_set(
+          auth_b1,
+          b1_note,
+          @ontology.Expr::LitString("closed"),
+        ),
+      ]),
+    )
+    let t_b1_touch = auth_b1.export_transition(
+      "t_b1_touch",
+      body=@ontology.patch_stmt([
+        @ontology.patch_set(auth_b1, b1_note, @ontology.Expr::Param("note")),
+      ]),
+    )
+    let b_c1 = auth_c1.export_birth(
+      "b_c1",
+      body=@ontology.patch_stmt([
+        @ontology.birth_set(auth_c1, c1_r, @ontology.Expr::Param("root_id")),
+        @ontology.birth_state(auth_c1, c1_st, "open"),
+        @ontology.birth_set(auth_c1, c1_seen, @ontology.Expr::LitInt(0L)),
+        @ontology.birth_set(auth_c1, c1_note, @ontology.Expr::LitString("init")),
+      ]),
+    )
+    let t_c1_close = auth_c1.export_transition(
+      "t_c1_close",
+      from_states=Some(["open"]),
+      body=@ontology.TransitionStmt::Branch(
+        cond=@ontology.Expr::Binary(
+          @ontology.BinaryOp::Lt,
+          @ontology.Expr::EntityCol(
+            entity="p47_a",
+            row_id_expr=@ontology.Expr::Param("a_id"),
+            col="val",
+          ),
+          @ontology.Expr::LitInt(0L),
+        ),
+        then_branch=@ontology.TransitionStmt::Refuse(
+          code="NEG_A",
+          branch_ordinal=0,
+        ),
+        else_branch=@ontology.patch_stmt([
+          @ontology.patch_state(auth_c1, c1_st, "closed"),
+          @ontology.patch_set(
+            auth_c1,
+            c1_seen,
+            @ontology.Expr::EntityCol(
+              entity="p47_a",
+              row_id_expr=@ontology.Expr::Param("a_id"),
+              col="val",
+            ),
+          ),
+        ]),
+      ),
+    )
+    let t_c1_touch = auth_c1.export_transition(
+      "t_c1_touch",
+      body=@ontology.patch_stmt([
+        @ontology.patch_set(auth_c1, c1_note, @ontology.Expr::Param("note")),
+      ]),
+    )
+
+    let plan_p1 = @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "def_c47_probe1",
+        entities=[
+          auth_r1.build_spec(),
+          auth_a1.build_spec(),
+          auth_b1.build_spec(),
+          auth_c1.build_spec(),
+        ],
+        interactions=[
+          @ontology.InteractionDecl::new(
+            "mk_p1",
+            params=[
+              deact_param("root_id", @ontology.ColumnValueType::Text),
+              deact_param("a_id", @ontology.ColumnValueType::Text),
+              deact_param("b_id", @ontology.ColumnValueType::Text),
+              deact_param("c_id", @ontology.ColumnValueType::Text),
+            ],
+            actions=[
+              @ontology.bind_birth_action(
+                "a_r1",
+                b_r1,
+                id_expr=@ontology.Expr::Param("root_id"),
+              ),
+              @ontology.bind_birth_action(
+                "a_a1",
+                b_a1,
+                id_expr=@ontology.Expr::Param("a_id"),
+              ),
+              @ontology.bind_birth_action(
+                "a_b1",
+                b_b1,
+                id_expr=@ontology.Expr::Param("b_id"),
+              ),
+              @ontology.bind_birth_action(
+                "a_c1",
+                b_c1,
+                id_expr=@ontology.Expr::Param("c_id"),
+              ),
+            ],
+          ),
+          @ontology.InteractionDecl::new(
+            "close_p1",
+            params=[
+              deact_param("root_id", @ontology.ColumnValueType::Text),
+              deact_param("a_id", @ontology.ColumnValueType::Text),
+            ],
+            actions=[
+              @ontology.bind_action(
+                "a_close_r1",
+                t_r1_close,
+                match_spec=@ontology.MatchSpec::MatchByColEq(
+                  target_col="id",
+                  scalar=@ontology.ScalarRef::ParamScalar("root_id"),
+                  extra_filter=None,
+                ),
+              ),
+            ],
+          ),
+          @ontology.InteractionDecl::new(
+            "touch_abc",
+            params=[
+              deact_param("a_id", @ontology.ColumnValueType::Text),
+              deact_param("b_id", @ontology.ColumnValueType::Text),
+              deact_param("c_id", @ontology.ColumnValueType::Text),
+              deact_param("val", @ontology.ColumnValueType::Int64),
+              deact_param("note", @ontology.ColumnValueType::Text),
+            ],
+            actions=[
+              @ontology.bind_action(
+                "a_ta1",
+                t_a1_touch,
+                match_spec=@ontology.MatchSpec::MatchByColEq(
+                  target_col="id",
+                  scalar=@ontology.ScalarRef::ParamScalar("a_id"),
+                  extra_filter=None,
+                ),
+              ),
+              @ontology.bind_action(
+                "a_tb1",
+                t_b1_touch,
+                match_spec=@ontology.MatchSpec::MatchByColEq(
+                  target_col="id",
+                  scalar=@ontology.ScalarRef::ParamScalar("b_id"),
+                  extra_filter=None,
+                ),
+              ),
+              @ontology.bind_action(
+                "a_tc1",
+                t_c1_touch,
+                match_spec=@ontology.MatchSpec::MatchByColEq(
+                  target_col="id",
+                  scalar=@ontology.ScalarRef::ParamScalar("c_id"),
+                  extra_filter=None,
+                ),
+              ),
+            ],
+          ),
+        ],
+        cascade_rules=[
+          @ontology.bind_transition_on_enter(
+            "r_b1_close",
+            ent_r1,
+            cause_state="closed",
+            t_b1_close,
+            match_spec=@ontology.MatchSpec::MatchByColEq(
+              target_col="root_id",
+              scalar=@ontology.ScalarRef::CausePkScalar,
+              extra_filter=None,
+            ),
+          ),
+          @ontology.bind_transition_on_enter(
+            "r_c1_close",
+            ent_r1,
+            cause_state="closed",
+            t_c1_close,
+            match_spec=@ontology.MatchSpec::MatchByColEq(
+              target_col="root_id",
+              scalar=@ontology.ScalarRef::CausePkScalar,
+              extra_filter=None,
+            ),
+          ),
+        ],
+      ),
+    ])
+
+    let ord_p1 : Map[String, Int32] = Map([])
+    for pair in plan_p1.table_write_graph().entity_lock_order {
+      ord_p1[pair.0] = pair.1
+    }
+    assert_true(ord_p1["p47_a"] < ord_p1["p47_b"])
+    assert_true(ord_p1["p47_b"] < ord_p1["p47_c"])
+
+    let cap_drv : DeactLiveCaptureDriver = {
+      inner: pg,
+      captured: [],
+      tx_map: Map([]),
+    }
+    let cap_as_drv : &@driver.DatabaseDriver = cap_drv
+    let eng_p1 = @engine.Engine::open(cap_as_drv, plan_p1, max_retries=8)
+    let _ = eng_p1.dispatch(
+      "mk_p1",
+      input=@engine.DispatchInput::new(
+        params=Map([
+          ("root_id", @driver.SqlValue::Text("r1")),
+          ("a_id", @driver.SqlValue::Text("a1")),
+          ("b_id", @driver.SqlValue::Text("b1")),
+          ("c_id", @driver.SqlValue::Text("c1")),
+        ]),
+      ),
+    )
+    cap_drv.captured.clear()
+    let _ = eng_p1.dispatch(
+      "close_p1",
+      input=@engine.DispatchInput::new(
+        params=Map([
+          ("root_id", @driver.SqlValue::Text("r1")),
+          ("a_id", @driver.SqlValue::Text("a1")),
+        ]),
+      ),
+    )
+    let p1_seq = c47_extract_lock_seq(cap_drv.captured, [
+      "p47_a", "p47_b", "p47_c",
+    ])
+    assert_eq(p1_seq, ["p47_a", "p47_b", "p47_c"])
+    assert_eq(
+      deact_row_int(deact_find_row(eng_p1.read_table("p47_c"), "c1"), "seen_a"),
+      42L,
+    )
+
+    // Concurrent multi-connection interleaving (`close_p1` vs `touch_abc`): 0 deadlocks!
+    let eng_p1_raw = @engine.Engine::open(pg, plan_p1, max_retries=24)
+    let dl1_before = c46_pg_deadlocks(pg)
+    for round = 0; round < 10; round = round + 1 {
+      let r_id = "r1_conc_\{round}"
+      let a_id = "a1_conc_\{round}"
+      let b_id = "b1_conc_\{round}"
+      let c_id = "c1_conc_\{round}"
+      let _ = eng_p1_raw.dispatch(
+        "mk_p1",
+        input=@engine.DispatchInput::new(
+          params=Map([
+            ("root_id", @driver.SqlValue::Text(r_id)),
+            ("a_id", @driver.SqlValue::Text(a_id)),
+            ("b_id", @driver.SqlValue::Text(b_id)),
+            ("c_id", @driver.SqlValue::Text(c_id)),
+          ]),
+        ),
+      )
+      @async.with_task_group(fn(group) {
+        group.spawn_bg(async fn() {
+          let _ = eng_p1_raw.dispatch(
+            "close_p1",
+            input=@engine.DispatchInput::new(
+              params=Map([
+                ("root_id", @driver.SqlValue::Text(r_id)),
+                ("a_id", @driver.SqlValue::Text(a_id)),
+              ]),
+            ),
+          )
+        })
+        group.spawn_bg(async fn() {
+          let _ = eng_p1_raw.dispatch(
+            "touch_abc",
+            input=@engine.DispatchInput::new(
+              params=Map([
+                ("a_id", @driver.SqlValue::Text(a_id)),
+                ("b_id", @driver.SqlValue::Text(b_id)),
+                ("c_id", @driver.SqlValue::Text(c_id)),
+                ("val", @driver.SqlValue::Int((100 + round).to_int64())),
+                ("note", @driver.SqlValue::Text("conc_\{round}")),
+              ]),
+            ),
+          )
+        })
+      })
+    }
+    assert_eq(c46_pg_deadlocks(pg) - dl1_before, 0L)
+  })
+}
+
+///|
+async test "def_c47_02_b: 100% Mode C layer with high-rank IVM host strictly locks in G_tbl order (0 deadlocks)" {
+  @driver.with_isolated_pg_db("def_c47_02b", max_connections=6, async fn(
+    pg_raw,
+  ) {
+    let pg : &@driver.DatabaseDriver = pg_raw
+    let cap_drv : DeactLiveCaptureDriver = {
+      inner: pg,
+      captured: [],
+      tx_map: Map([]),
+    }
+    let cap_as_drv : &@driver.DatabaseDriver = cap_drv
+
+    // =========================================================================
+    // (b) c47_probe_2: 100% Mode C layer `[p47_m1 (ord=1), p47_m2 (ord=2)]` where
+    //     `p47_m1` drives GroupAggregate host `p47_zhost` (ord=3).
+    //     Must lock strictly in G_tbl order `["p47_m1", "p47_m2", "p47_zhost"]`
+    //     (both SQL order & non-empty row-lock order) and stay 0-deadlock under
+    //     concurrent `p47_m2 -> p47_zhost` updates!
+    // =========================================================================
+    let (auth_r2, ent_r2, r2_st) = @ontology.define_entity(
+      C47Root2::Witness,
+      "p47_1root",
+      fn(m) {
+        m.state_col("state", states=["open", "closed"], initial_states=["open"])
+      },
+    )
+    let (auth_zh, ent_zh, (zh_cnt, zh_note)) = @ontology.define_entity(
+      C47ZHost::Witness,
+      "p47_zhost",
+      fn(m) { (m.derived_int("closed_cnt"), m.registered_string("note")) },
+    )
+    let (auth_m1, _ent_m1, (m1_r, m1_zh, m1_st)) = @ontology.define_entity(
+      C47M1::Witness,
+      "p47_m1",
+      fn(m) {
+        (
+          m.fact_ref(ent_r2, "root_id"),
+          m.fact_ref(ent_zh, "zhost_id"),
+          m.state_col("state", states=["open", "closed"], initial_states=[
+            "open",
+          ]),
+        )
+      },
+    )
+    let (auth_m2, _ent_m2, (m2_r, m2_st, m2_note)) = @ontology.define_entity(
+      C47M2::Witness,
+      "p47_m2",
+      fn(m) {
+        (
+          m.fact_ref(ent_r2, "root_id"),
+          m.state_col("state", states=["open", "closed"], initial_states=[
+            "open",
+          ]),
+          m.registered_string("note"),
+        )
+      },
+    )
+
+    let b_r2 = auth_r2.export_birth(
+      "b_r2",
+      body=@ontology.patch_stmt([@ontology.birth_state(auth_r2, r2_st, "open")]),
+    )
+    let t_r2_close = auth_r2.export_transition(
+      "t_r2_close",
+      from_states=Some(["open"]),
+      body=@ontology.patch_stmt([
+        @ontology.patch_state(auth_r2, r2_st, "closed"),
+      ]),
+    )
+    let b_zh = auth_zh.export_birth(
+      "b_zh",
+      body=@ontology.patch_stmt([
+        @ontology.birth_set(auth_zh, zh_note, @ontology.Expr::LitString("init")),
+      ]),
+    )
+    let t_zh_touch = auth_zh.export_transition(
+      "t_zh_touch",
+      body=@ontology.patch_stmt([
+        @ontology.patch_set(auth_zh, zh_note, @ontology.Expr::Param("note")),
+      ]),
+    )
+    let b_m1 = auth_m1.export_birth(
+      "b_m1",
+      body=@ontology.patch_stmt([
+        @ontology.birth_set(auth_m1, m1_r, @ontology.Expr::Param("root_id")),
+        @ontology.birth_set(auth_m1, m1_zh, @ontology.Expr::Param("zhost_id")),
+        @ontology.birth_state(auth_m1, m1_st, "open"),
+      ]),
+    )
+    let t_m1_close = auth_m1.export_transition(
+      "t_m1_close",
+      from_states=Some(["open"]),
+      body=@ontology.patch_stmt([
+        @ontology.patch_state(auth_m1, m1_st, "closed"),
+      ]),
+    )
+    let b_m2 = auth_m2.export_birth(
+      "b_m2",
+      body=@ontology.patch_stmt([
+        @ontology.birth_set(auth_m2, m2_r, @ontology.Expr::Param("root_id")),
+        @ontology.birth_state(auth_m2, m2_st, "open"),
+        @ontology.birth_set(auth_m2, m2_note, @ontology.Expr::LitString("init")),
+      ]),
+    )
+    let t_m2_close = auth_m2.export_transition(
+      "t_m2_close",
+      from_states=Some(["open"]),
+      body=@ontology.patch_stmt([
+        @ontology.patch_state(auth_m2, m2_st, "closed"),
+        @ontology.patch_set(
+          auth_m2,
+          m2_note,
+          @ontology.Expr::LitString("closed"),
+        ),
+      ]),
+    )
+    let t_m2_touch = auth_m2.export_transition(
+      "t_m2_touch",
+      body=@ontology.patch_stmt([
+        @ontology.patch_set(auth_m2, m2_note, @ontology.Expr::Param("note")),
+      ]),
+    )
+
+    let plan_p2 = @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "def_c47_probe2",
+        entities=[
+          auth_r2.build_spec(),
+          auth_zh.build_spec(derived=[
+            auth_zh.define_derived(
+              zh_cnt,
+              @ontology.DerivedDef::GroupAggregate(
+                source_entity="p47_m1",
+                group_by_fks=ReadOnlyArray::from_array([
+                  @ontology.FkPair::new("zhost_id"),
+                ]),
+                agg=@ontology.AggOp::Count,
+                filter=Some(
+                  @ontology.Expr::Binary(
+                    @ontology.BinaryOp::Eq,
+                    @ontology.field_expr(m1_st),
+                    @ontology.Expr::LitString("closed"),
+                  ),
+                ),
+              ),
+            ),
+          ]),
+          auth_m1.build_spec(),
+          auth_m2.build_spec(),
+        ],
+        interactions=[
+          @ontology.InteractionDecl::new(
+            "mk_p2",
+            params=[
+              deact_param("root_id", @ontology.ColumnValueType::Text),
+              deact_param("zhost_id", @ontology.ColumnValueType::Text),
+              deact_param("m1_id", @ontology.ColumnValueType::Text),
+              deact_param("m2_id", @ontology.ColumnValueType::Text),
+            ],
+            actions=[
+              @ontology.bind_birth_action(
+                "a_r2",
+                b_r2,
+                id_expr=@ontology.Expr::Param("root_id"),
+              ),
+              @ontology.bind_birth_action(
+                "a_zh",
+                b_zh,
+                id_expr=@ontology.Expr::Param("zhost_id"),
+              ),
+              @ontology.bind_birth_action(
+                "a_m1",
+                b_m1,
+                id_expr=@ontology.Expr::Param("m1_id"),
+              ),
+              @ontology.bind_birth_action(
+                "a_m2",
+                b_m2,
+                id_expr=@ontology.Expr::Param("m2_id"),
+              ),
+            ],
+          ),
+          @ontology.InteractionDecl::new(
+            "close_p2",
+            params=[deact_param("root_id", @ontology.ColumnValueType::Text)],
+            actions=[
+              @ontology.bind_action(
+                "a_close_r2",
+                t_r2_close,
+                match_spec=@ontology.MatchSpec::MatchByColEq(
+                  target_col="id",
+                  scalar=@ontology.ScalarRef::ParamScalar("root_id"),
+                  extra_filter=None,
+                ),
+              ),
+            ],
+          ),
+          @ontology.InteractionDecl::new(
+            "touch_m2_zh",
+            params=[
+              deact_param("m2_id", @ontology.ColumnValueType::Text),
+              deact_param("zhost_id", @ontology.ColumnValueType::Text),
+              deact_param("note", @ontology.ColumnValueType::Text),
+            ],
+            actions=[
+              @ontology.bind_action(
+                "a_tm2",
+                t_m2_touch,
+                match_spec=@ontology.MatchSpec::MatchByColEq(
+                  target_col="id",
+                  scalar=@ontology.ScalarRef::ParamScalar("m2_id"),
+                  extra_filter=None,
+                ),
+              ),
+              @ontology.bind_action(
+                "a_tzh",
+                t_zh_touch,
+                match_spec=@ontology.MatchSpec::MatchByColEq(
+                  target_col="id",
+                  scalar=@ontology.ScalarRef::ParamScalar("zhost_id"),
+                  extra_filter=None,
+                ),
+              ),
+            ],
+          ),
+        ],
+        cascade_rules=[
+          @ontology.bind_transition_on_enter(
+            "r_m1_close",
+            ent_r2,
+            cause_state="closed",
+            t_m1_close,
+            match_spec=@ontology.MatchSpec::MatchByColEq(
+              target_col="root_id",
+              scalar=@ontology.ScalarRef::CausePkScalar,
+              extra_filter=None,
+            ),
+          ),
+          @ontology.bind_transition_on_enter(
+            "r_m2_close",
+            ent_r2,
+            cause_state="closed",
+            t_m2_close,
+            match_spec=@ontology.MatchSpec::MatchByColEq(
+              target_col="root_id",
+              scalar=@ontology.ScalarRef::CausePkScalar,
+              extra_filter=None,
+            ),
+          ),
+        ],
+      ),
+    ])
+
+    let ord_p2 : Map[String, Int32] = Map([])
+    for pair in plan_p2.table_write_graph().entity_lock_order {
+      ord_p2[pair.0] = pair.1
+    }
+    assert_true(ord_p2["p47_m1"] < ord_p2["p47_m2"])
+    assert_true(ord_p2["p47_m2"] < ord_p2["p47_zhost"])
+
+    let eng_p2 = @engine.Engine::open(cap_as_drv, plan_p2, max_retries=8)
+    let _ = eng_p2.dispatch(
+      "mk_p2",
+      input=@engine.DispatchInput::new(
+        params=Map([
+          ("root_id", @driver.SqlValue::Text("r2")),
+          ("zhost_id", @driver.SqlValue::Text("zh1")),
+          ("m1_id", @driver.SqlValue::Text("m1_1")),
+          ("m2_id", @driver.SqlValue::Text("m2_1")),
+        ]),
+      ),
+    )
+    cap_drv.captured.clear()
+    let _ = eng_p2.dispatch(
+      "close_p2",
+      input=@engine.DispatchInput::new(
+        params=Map([("root_id", @driver.SqlValue::Text("r2"))]),
+      ),
+    )
+    let p2_seq = c47_extract_lock_seq(cap_drv.captured, [
+      "p47_m1", "p47_m2", "p47_zhost",
+    ])
+    let p2_real_seq = c47_extract_lock_seq(
+      cap_drv.captured,
+      ["p47_m1", "p47_m2", "p47_zhost"],
+      skip_empty_fold_scope=true,
+    )
+    assert_eq(p2_seq, ["p47_m1", "p47_m2", "p47_zhost"])
+    assert_eq(p2_real_seq, ["p47_m1", "p47_m2", "p47_zhost"])
+    assert_eq(
+      deact_row_int(
+        deact_find_row(eng_p2.read_table("p47_zhost"), "zh1"),
+        "closed_cnt",
+      ),
+      1L,
+    )
+
+    // Concurrent multi-connection interleaving (`close_p2` vs `touch_m2_zh`): 0 deadlocks!
+    let eng_p2_raw = @engine.Engine::open(pg, plan_p2, max_retries=24)
+    let dl2_before = c46_pg_deadlocks(pg)
+    for round = 0; round < 10; round = round + 1 {
+      let r_id = "r2_conc_\{round}"
+      let zh_id = "zh_conc_\{round}"
+      let m1_id = "m1_conc_\{round}"
+      let m2_id = "m2_conc_\{round}"
+      let _ = eng_p2_raw.dispatch(
+        "mk_p2",
+        input=@engine.DispatchInput::new(
+          params=Map([
+            ("root_id", @driver.SqlValue::Text(r_id)),
+            ("zhost_id", @driver.SqlValue::Text(zh_id)),
+            ("m1_id", @driver.SqlValue::Text(m1_id)),
+            ("m2_id", @driver.SqlValue::Text(m2_id)),
+          ]),
+        ),
+      )
+      @async.with_task_group(fn(group) {
+        group.spawn_bg(async fn() {
+          let _ = eng_p2_raw.dispatch(
+            "close_p2",
+            input=@engine.DispatchInput::new(
+              params=Map([("root_id", @driver.SqlValue::Text(r_id))]),
+            ),
+          )
+        })
+        group.spawn_bg(async fn() {
+          let _ = eng_p2_raw.dispatch(
+            "touch_m2_zh",
+            input=@engine.DispatchInput::new(
+              params=Map([
+                ("m2_id", @driver.SqlValue::Text(m2_id)),
+                ("zhost_id", @driver.SqlValue::Text(zh_id)),
+                ("note", @driver.SqlValue::Text("conc_\{round}")),
+              ]),
+            ),
+          )
+        })
+      })
+    }
+    assert_eq(c46_pg_deadlocks(pg) - dl2_before, 0L)
+  })
+}
+
+///|
+async test "def_c47_02_c: Mode D coupled layer with mid-rank delta-scoped IVM host strictly locks in G_tbl order" {
+  @driver.with_isolated_pg_db("def_c47_02c", max_connections=4, async fn(
+    pg_raw,
+  ) {
+    let pg : &@driver.DatabaseDriver = pg_raw
+    let cap_drv : DeactLiveCaptureDriver = {
+      inner: pg,
+      captured: [],
+      tx_map: Map([]),
+    }
+    let cap_as_drv : &@driver.DatabaseDriver = cap_drv
+
+    // =========================================================================
+    // (c) Symmetric structural probe: Mode D coupled layer `[p47_d1 (ord=1), p47_d3 (ord=3)]`
+    //     where `p47_d1` drives a delta-scoped GroupAggregate on mid-rank host `p47_d2host`
+    //     (`ord=2`), and `p47_d3` reads `p47_d1` (coupled in same Mode D segment).
+    //     Real PG row-level lock order MUST be `["p47_d1", "p47_d2host", "p47_d3"]`
+    //     (NOT `p47_d1 -> p47_d3 -> p47_d2host` via delayed IVM lock)!
+    // =========================================================================
+    let (auth_r3, ent_r3, r3_st) = @ontology.define_entity(
+      C47Root3::Witness,
+      "p47_2root",
+      fn(m) {
+        m.state_col("state", states=["open", "closed"], initial_states=["open"])
+      },
+    )
+    let (auth_mh, ent_mh, mh_cnt) = @ontology.define_entity(
+      C47DMidHost::Witness,
+      "p47_d2host",
+      fn(m) { m.derived_int("closed_cnt") },
+    )
+    let (auth_d1, _ent_d1, (d1_r, d1_mh, d1_st, d1_val)) = @ontology.define_entity(
+      C47D1::Witness,
+      "p47_d1",
+      fn(m) {
+        (
+          m.fact_ref(ent_r3, "root_id"),
+          m.fact_ref(ent_mh, "mh_id"),
+          m.state_col("state", states=["open", "closed"], initial_states=[
+            "open",
+          ]),
+          m.registered_int("val"),
+        )
+      },
+    )
+    let (auth_d3, _ent_d3, (d3_r, d3_st, d3_seen)) = @ontology.define_entity(
+      C47D3::Witness,
+      "p47_d3",
+      fn(m) {
+        (
+          m.fact_ref(ent_r3, "root_id"),
+          m.state_col("state", states=["open", "closed"], initial_states=[
+            "open",
+          ]),
+          m.registered_int("seen_d1"),
+        )
+      },
+    )
+
+    let b_r3 = auth_r3.export_birth(
+      "b_r3",
+      body=@ontology.patch_stmt([@ontology.birth_state(auth_r3, r3_st, "open")]),
+    )
+    let t_r3_close = auth_r3.export_transition(
+      "t_r3_close",
+      from_states=Some(["open"]),
+      body=@ontology.patch_stmt([
+        @ontology.patch_state(auth_r3, r3_st, "closed"),
+      ]),
+    )
+    let b_mh = auth_mh.export_birth("b_mh", body=@ontology.patch_stmt([]))
+    let b_d1 = auth_d1.export_birth(
+      "b_d1",
+      body=@ontology.patch_stmt([
+        @ontology.birth_set(auth_d1, d1_r, @ontology.Expr::Param("root_id")),
+        @ontology.birth_set(auth_d1, d1_mh, @ontology.Expr::Param("mh_id")),
+        @ontology.birth_state(auth_d1, d1_st, "open"),
+        @ontology.birth_set(auth_d1, d1_val, @ontology.Expr::LitInt(7L)),
+      ]),
+    )
+    let t_d1_close = auth_d1.export_transition(
+      "t_d1_close",
+      from_states=Some(["open"]),
+      body=@ontology.patch_stmt([
+        @ontology.patch_state(auth_d1, d1_st, "closed"),
+        @ontology.patch_set(auth_d1, d1_val, @ontology.Expr::LitInt(77L)),
+      ]),
+    )
+    let b_d3 = auth_d3.export_birth(
+      "b_d3",
+      body=@ontology.patch_stmt([
+        @ontology.birth_set(auth_d3, d3_r, @ontology.Expr::Param("root_id")),
+        @ontology.birth_state(auth_d3, d3_st, "open"),
+        @ontology.birth_set(auth_d3, d3_seen, @ontology.Expr::LitInt(0L)),
+      ]),
+    )
+    let t_d3_close = auth_d3.export_transition(
+      "t_d3_close",
+      from_states=Some(["open"]),
+      body=@ontology.patch_stmt([
+        @ontology.patch_state(auth_d3, d3_st, "closed"),
+        @ontology.patch_set(
+          auth_d3,
+          d3_seen,
+          @ontology.Expr::EntityCol(
+            entity="p47_d1",
+            row_id_expr=@ontology.Expr::LitString("d1_1"),
+            col="val",
+          ),
+        ),
+      ]),
+    )
+
+    let plan_p3 = @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "def_c47_probe3",
+        entities=[
+          auth_r3.build_spec(),
+          auth_mh.build_spec(derived=[
+            auth_mh.define_derived(
+              mh_cnt,
+              @ontology.DerivedDef::GroupAggregate(
+                source_entity="p47_d1",
+                group_by_fks=ReadOnlyArray::from_array([
+                  @ontology.FkPair::new("mh_id"),
+                ]),
+                agg=@ontology.AggOp::Count,
+                filter=Some(
+                  @ontology.Expr::Binary(
+                    @ontology.BinaryOp::Eq,
+                    @ontology.field_expr(d1_st),
+                    @ontology.Expr::LitString("closed"),
+                  ),
+                ),
+              ),
+            ),
+          ]),
+          auth_d1.build_spec(),
+          auth_d3.build_spec(),
+        ],
+        interactions=[
+          @ontology.InteractionDecl::new(
+            "mk_p3",
+            params=[
+              deact_param("root_id", @ontology.ColumnValueType::Text),
+              deact_param("mh_id", @ontology.ColumnValueType::Text),
+            ],
+            actions=[
+              @ontology.bind_birth_action(
+                "a_r3",
+                b_r3,
+                id_expr=@ontology.Expr::Param("root_id"),
+              ),
+              @ontology.bind_birth_action(
+                "a_mh",
+                b_mh,
+                id_expr=@ontology.Expr::Param("mh_id"),
+              ),
+              @ontology.bind_birth_action(
+                "a_d1",
+                b_d1,
+                id_expr=@ontology.Expr::LitString("d1_1"),
+              ),
+              @ontology.bind_birth_action(
+                "a_d3",
+                b_d3,
+                id_expr=@ontology.Expr::LitString("d3_1"),
+              ),
+            ],
+          ),
+          @ontology.InteractionDecl::new(
+            "close_p3",
+            params=[deact_param("root_id", @ontology.ColumnValueType::Text)],
+            actions=[
+              @ontology.bind_action(
+                "a_close_r3",
+                t_r3_close,
+                match_spec=@ontology.MatchSpec::MatchByColEq(
+                  target_col="id",
+                  scalar=@ontology.ScalarRef::ParamScalar("root_id"),
+                  extra_filter=None,
+                ),
+              ),
+            ],
+          ),
+        ],
+        cascade_rules=[
+          @ontology.bind_transition_on_enter(
+            "r_d1_close",
+            ent_r3,
+            cause_state="closed",
+            t_d1_close,
+            match_spec=@ontology.MatchSpec::MatchByColEq(
+              target_col="root_id",
+              scalar=@ontology.ScalarRef::CausePkScalar,
+              extra_filter=None,
+            ),
+          ),
+          @ontology.bind_transition_on_enter(
+            "r_d3_close",
+            ent_r3,
+            cause_state="closed",
+            t_d3_close,
+            match_spec=@ontology.MatchSpec::MatchByColEq(
+              target_col="root_id",
+              scalar=@ontology.ScalarRef::CausePkScalar,
+              extra_filter=None,
+            ),
+          ),
+        ],
+      ),
+    ])
+
+    let ord_p3 : Map[String, Int32] = Map([])
+    for pair in plan_p3.table_write_graph().entity_lock_order {
+      ord_p3[pair.0] = pair.1
+    }
+    assert_true(ord_p3["p47_d1"] < ord_p3["p47_d2host"])
+    assert_true(ord_p3["p47_d2host"] < ord_p3["p47_d3"])
+
+    let eng_p3 = @engine.Engine::open(cap_as_drv, plan_p3, max_retries=8)
+    let _ = eng_p3.dispatch(
+      "mk_p3",
+      input=@engine.DispatchInput::new(
+        params=Map([
+          ("root_id", @driver.SqlValue::Text("r3")),
+          ("mh_id", @driver.SqlValue::Text("mh1")),
+        ]),
+      ),
+    )
+    cap_drv.captured.clear()
+    let _ = eng_p3.dispatch(
+      "close_p3",
+      input=@engine.DispatchInput::new(
+        params=Map([("root_id", @driver.SqlValue::Text("r3"))]),
+      ),
+    )
+    let p3_real_seq = c47_extract_lock_seq(
+      cap_drv.captured,
+      ["p47_d1", "p47_d2host", "p47_d3"],
+      skip_empty_fold_scope=true,
+    )
+    assert_eq(p3_real_seq, ["p47_d1", "p47_d2host", "p47_d3"])
+    assert_eq(
+      deact_row_int(
+        deact_find_row(eng_p3.read_table("p47_d3"), "d3_1"),
+        "seen_d1",
+      ),
+      7L,
+    )
+    assert_eq(
+      deact_row_int(
+        deact_find_row(eng_p3.read_table("p47_d2host"), "mh1"),
+        "closed_cnt",
+      ),
+      1L,
+    )
+  })
+}
