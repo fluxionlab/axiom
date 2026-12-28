@@ -1166,8 +1166,9 @@ fn format_order_col_expr(
 
 ///|
 /// Builds per-column policy authorization predicates for `Expr::VisibleOr(col_expr, fallback)`
-/// so unauthorized disjunctive branches ALWAYS evaluate to `fallback` even when the underlying
-/// column is non-NULL (`D-09.2` Q2).
+/// (`D-09.2` Q2, `DEF-C41-01`). Explicitly populates EVERY non-Secret column of `entity`
+/// (including `"id"`, `"_version"`, and unrestricted entities without `shows_cols` policies) so
+/// `compile_expr_sql` can enforce strict Fail-Closed semantics for any missing map key.
 fn build_visible_or_conds(
   entity : String,
   policies : ReadOnlyArray[@ontology.PolicySpec],
@@ -1182,18 +1183,22 @@ fn build_visible_or_conds(
 ) -> Map[@ontology.ColRef, String] {
   let out : Map[@ontology.ColRef, String] = Map([])
   let mut any_shows_restriction = false
+  let mut has_allow_or_onlyby = false
+  let mut has_count_only = false
   for pol in policies {
     match pol.mode {
-      @ontology.PolicyMode::Allow | @ontology.PolicyMode::OnlyBy(..) =>
+      @ontology.PolicyMode::Allow | @ontology.PolicyMode::OnlyBy(..) => {
+        has_allow_or_onlyby = true
         if pol.shows_cols.length() > 0 {
           any_shows_restriction = true
         }
-      @ontology.PolicyMode::CountOnly => any_shows_restriction = true
+      }
+      @ontology.PolicyMode::CountOnly => {
+        has_count_only = true
+        any_shows_restriction = true
+      }
       @ontology.PolicyMode::OnlyToExclude => ()
     }
-  }
-  if !any_shows_restriction {
-    return out
   }
   let empty_chains : Map[String, Array[String]] = Map([])
   let empty_jents : Map[String, String] = Map([])
@@ -1218,22 +1223,56 @@ fn build_visible_or_conds(
       _ => ()
     }
   }
-  let cols_to_check : Array[String] = []
+  let secret_cols : Map[String, Bool] = Map([])
+  let cols_to_check : Array[String] = ["id", "_version"]
   match entity_spec {
     Some(spec) =>
       for c in spec.columns() {
         cols_to_check.push(c.name)
+        match c.sensitivity {
+          @ontology.FieldSensitivity::Secret => secret_cols[c.name] = true
+          @ontology.FieldSensitivity::Public
+          | @ontology.FieldSensitivity::Personal(..) => ()
+        }
       }
     None => ()
   }
-  cols_to_check.push("_version")
+  if !any_shows_restriction {
+    // No `shows_cols` or `CountOnly` restriction: every non-Secret column is authorized
+    // whenever `OnlyToExclude` exclusions do not exclude the row.
+    let base_ok = if excl_parts.length() == 0 {
+      "TRUE"
+    } else if excl_parts.length() == 1 {
+      excl_parts[0]
+    } else {
+      let abuf = StringBuilder()
+      for i = 0; i < excl_parts.length(); i = i + 1 {
+        if i > 0 {
+          abuf.write_string(" AND ")
+        }
+        abuf.write_string(excl_parts[i])
+      }
+      abuf.to_string()
+    }
+    for col_name in cols_to_check {
+      let cr = @ontology.ColRef::new(entity, col_name)
+      out[cr] = if secret_cols.contains(col_name) { "FALSE" } else { base_ok }
+    }
+    return out
+  }
+  let _ = (has_allow_or_onlyby, has_count_only)
   for col_name in cols_to_check {
+    let cr = @ontology.ColRef::new(entity, col_name)
+    if secret_cols.contains(col_name) {
+      out[cr] = "FALSE"
+      continue
+    }
     let branch_conds : Array[String] = []
     let mut unconditional = false
     for pol in policies {
       let grants_col = match pol.mode {
         @ontology.PolicyMode::Allow | @ontology.PolicyMode::OnlyBy(..) =>
-          if pol.shows_cols.length() == 0 {
+          if col_name == "id" || pol.shows_cols.length() == 0 {
             true
           } else {
             let mut found = false
@@ -1447,6 +1486,8 @@ fn compile_rel_filter_sql(
   param_slots : Map[String, String],
   fk_targets : Map[@ontology.ColRef, String],
   subject_entities : ReadOnlyArray[String],
+  root_visible_or_conds : Map[@ontology.ColRef, String],
+  join_visible_or_conds : Map[(String, String), String],
 ) -> String {
   let (t_ent, t_fk, r_ref, pred_opt) = match rf {
     @ontology.QueryRelFilter::RelExists(
@@ -1469,23 +1510,37 @@ fn compile_rel_filter_sql(
       rel_pols.push(p)
     }
   }
+  let rel_pols_ro = ReadOnlyArray::from_array(rel_pols)
   let rel_where : Array[String] = [
     "_rel.\{quote_pg_ident(t_fk)} = t.\{quote_pg_ident(r_ref)}",
   ]
   match
     compile_entity_policies_sql(
-      ReadOnlyArray::from_array(rel_pols),
+      rel_pols_ro,
       table_alias="_rel",
       col_types~,
       param_slots~,
       fk_targets~,
       subject_entities~,
+      strict_onlyby_map=true,
     ) {
     Some(psql) => rel_where.push(psql)
     None => ()
   }
   match pred_opt {
-    Some(pred) =>
+    Some(pred) => {
+      // `DEF-C41-01`: Build real policy-aware `VisibleOr` conditions for `t_ent` on alias `"_rel"`
+      let rel_vo_conds = build_visible_or_conds(
+        t_ent,
+        rel_pols_ro,
+        plan.entity(t_ent),
+        "_rel",
+        col_types,
+        param_slots,
+        fk_targets,
+        subject_entities,
+        strict_onlyby_map=true,
+      )
       rel_where.push(
         compile_query_predicate_sql(
           pred,
@@ -1495,8 +1550,10 @@ fn compile_rel_filter_sql(
           Map([]),
           Map([]),
           true,
+          visible_or_conds=rel_vo_conds,
         ),
       )
+    }
     None => ()
   }
   let wbuf = StringBuilder()
@@ -1516,6 +1573,8 @@ fn compile_rel_filter_sql(
         table_alias="t",
         col_types~,
         param_slots~,
+        visible_or_conds=root_visible_or_conds,
+        join_visible_or_conds~,
       )
       let cmp_op = match op {
         @ontology.BinaryOp::Eq => "="
@@ -1607,13 +1666,7 @@ pub fn compile_read_query(
     }
     for p in plan.policies() {
       if p.entity == t_ent {
-        alloc_policy_slots(alloc, p.predicate)
-        match p.mode {
-          @ontology.PolicyMode::OnlyBy(col~) => {
-            let _ = alloc.alloc_user_param(col)
-          }
-          _ => ()
-        }
+        alloc_policy_slots(alloc, p.predicate, strict_onlyby_map=true)
       }
     }
     match pred_opt {
@@ -1667,21 +1720,21 @@ pub fn compile_read_query(
         tgt_pols.push(p)
       }
     }
-    if tgt_pols.length() > 0 {
-      let j_conds = build_visible_or_conds(
-        hop.target_entity,
-        ReadOnlyArray::from_array(tgt_pols),
-        plan.entity(hop.target_entity),
-        quote_pg_ident(hop.join_alias),
-        col_types,
-        alloc.slots,
-        fk_targets,
-        subject_entities,
-        strict_onlyby_map=true,
-      )
-      for cr, csql in j_conds {
-        join_visible_or_conds[(hop.join_alias, cr.col)] = csql
-      }
+    // `DEF-C41-01`: Always populate `join_visible_or_conds` even for policy-free public joined
+    // entities so Fail-Closed `VisibleOr` explicitly recognizes authorized columns as `"TRUE"`.
+    let j_conds = build_visible_or_conds(
+      hop.target_entity,
+      ReadOnlyArray::from_array(tgt_pols),
+      plan.entity(hop.target_entity),
+      quote_pg_ident(hop.join_alias),
+      col_types,
+      alloc.slots,
+      fk_targets,
+      subject_entities,
+      strict_onlyby_map=true,
+    )
+    for cr, csql in j_conds {
+      join_visible_or_conds[(hop.join_alias, cr.col)] = csql
     }
   }
 
@@ -1727,6 +1780,8 @@ pub fn compile_read_query(
         alloc.slots,
         fk_targets,
         subject_entities,
+        visible_or_conds,
+        join_visible_or_conds,
       ),
     )
   }

@@ -168,6 +168,178 @@ fn decode_dispatch_outcome_json(
 }
 
 ///|
+/// Resolves ALL canonical `"<subject_entity>:<subject_id>"` tags touched by a write dispatch
+/// inside the active transaction (`DEF-C41-03`, zero dependency on optional `"_Change_"` table):
+/// - Direct touched rows of every `subject_entity`;
+/// - All owning subjects of touched single-hop and multi-hop child rows across every
+///   `SubjectErasureTarget` and `guarded_child_refs` via constant-count indexed SQL (`ANY($1::text[])`).
+async fn Engine::collect_touched_subject_refs_in_tx(
+  self : Engine,
+  tx : &@driver.TransactionConn,
+  touched_ids_by_ent : Map[String, Map[String, Bool]],
+) -> Array[String] raise EngineError {
+  let eplans = self.plan.erasure_plans()
+  if eplans.length() == 0 {
+    return []
+  }
+  let refs : Array[String] = []
+  let seen_refs : Map[String, Bool] = Map([])
+  fn add_ref(subj_ent : String, sid : String) -> Unit {
+    if sid.length() == 0 {
+      return
+    }
+    let tag = "\{subj_ent}:\{sid}"
+    if !seen_refs.contains(tag) {
+      seen_refs[tag] = true
+      refs.push(tag)
+    }
+  }
+
+  for ep in eplans {
+    let subj = ep.subject_entity
+    // 1. Direct touched subject rows
+    match touched_ids_by_ent.get(subj) {
+      Some(rm) =>
+        for rid, _ in rm {
+          add_ref(subj, rid)
+        }
+      None => ()
+    }
+
+    // 2. Single-hop & multi-hop child rows in `ep.targets`
+    let seen_queries : Map[String, Bool] = Map([])
+    for tgt in ep.targets {
+      if tgt.entity == subj || tgt.path_hops.length() == 0 {
+        continue
+      }
+      match touched_ids_by_ent.get(tgt.entity) {
+        Some(rm) => {
+          let cids : Array[String] = []
+          for rid, _ in rm {
+            cids.push(rid)
+          }
+          if cids.length() > 0 {
+            cids.sort_by(String::lexical_compare)
+            let n_hops = tgt.path_hops.length()
+            let last_h = tgt.path_hops[n_hops - 1]
+            let qbuf = StringBuilder()
+            if n_hops == 1 {
+              let ctbl = @sql_compiler.quote_pg_ident(tgt.entity)
+              let qfk = @sql_compiler.quote_pg_ident(last_h.fk_col)
+              if last_h.parent_ref_col == "id" {
+                qbuf.write_string(
+                  "SELECT DISTINCT c.\{qfk}::text FROM \{ctbl} AS c WHERE c.\"id\" = ANY($1::text[]) AND c.\{qfk} IS NOT NULL",
+                )
+              } else {
+                let stbl = @sql_compiler.quote_pg_ident(subj)
+                let qpref = @sql_compiler.quote_pg_ident(last_h.parent_ref_col)
+                qbuf.write_string(
+                  "SELECT DISTINCT s.\"id\"::text FROM \{ctbl} AS c JOIN \{stbl} AS s ON s.\{qpref} = c.\{qfk} WHERE c.\"id\" = ANY($1::text[]) AND c.\{qfk} IS NOT NULL",
+                )
+              }
+            } else {
+              // Multi-hop chain: JOIN h0 -> h1 -> ... -> subject
+              let ctbl = @sql_compiler.quote_pg_ident(tgt.entity)
+              let last_alias = "_h\{n_hops - 1}"
+              let last_fk = @sql_compiler.quote_pg_ident(last_h.fk_col)
+              if last_h.parent_ref_col == "id" {
+                qbuf.write_string(
+                  "SELECT DISTINCT \{last_alias}.\{last_fk}::text FROM \{ctbl} AS _h0",
+                )
+              } else {
+                qbuf.write_string(
+                  "SELECT DISTINCT _hs.\"id\"::text FROM \{ctbl} AS _h0",
+                )
+              }
+              for hi = 0; hi < n_hops - 1; hi = hi + 1 {
+                let h = tgt.path_hops[hi]
+                let cur_a = "_h\{hi}"
+                let next_a = "_h\{hi + 1}"
+                let next_tbl = @sql_compiler.quote_pg_ident(h.to_entity)
+                qbuf.write_string(
+                  " JOIN \{next_tbl} AS \{next_a} ON \{next_a}.\{@sql_compiler.quote_pg_ident(h.parent_ref_col)} = \{cur_a}.\{@sql_compiler.quote_pg_ident(h.fk_col)}",
+                )
+              }
+              if last_h.parent_ref_col != "id" {
+                let stbl = @sql_compiler.quote_pg_ident(subj)
+                qbuf.write_string(
+                  " JOIN \{stbl} AS _hs ON _hs.\{@sql_compiler.quote_pg_ident(last_h.parent_ref_col)} = \{last_alias}.\{last_fk}",
+                )
+              }
+              qbuf.write_string(
+                " WHERE _h0.\"id\" = ANY($1::text[]) AND \{last_alias}.\{last_fk} IS NOT NULL",
+              )
+            }
+            let sql = qbuf.to_string()
+            if !seen_queries.contains(sql) {
+              seen_queries[sql] = true
+              let rows = tx.query(sql, [
+                @driver.SqlValue::Text(encode_pg_text_array(cids)),
+              ]) catch {
+                err => raise map_tx_error(err, tx, during_commit=false)
+              }
+              for r in rows {
+                match r.get_at(0) {
+                  Some(@driver.SqlValue::Text(sid)) => add_ref(subj, sid)
+                  _ => ()
+                }
+              }
+            }
+          }
+        }
+        None => ()
+      }
+    }
+
+    // 3. Guarded direct child FKs (covers child entities without own `Personal` cols)
+    for gref in ep.guarded_child_refs {
+      let (child_ent, fk_col, parent_ref_col) = gref
+      if child_ent == subj {
+        continue
+      }
+      match touched_ids_by_ent.get(child_ent) {
+        Some(rm) => {
+          let cids : Array[String] = []
+          for rid, _ in rm {
+            cids.push(rid)
+          }
+          if cids.length() > 0 {
+            cids.sort_by(String::lexical_compare)
+            let ctbl = @sql_compiler.quote_pg_ident(child_ent)
+            let qfk = @sql_compiler.quote_pg_ident(fk_col)
+            let sql = if parent_ref_col == "id" {
+              "SELECT DISTINCT c.\{qfk}::text FROM \{ctbl} AS c WHERE c.\"id\" = ANY($1::text[]) AND c.\{qfk} IS NOT NULL"
+            } else {
+              let stbl = @sql_compiler.quote_pg_ident(subj)
+              let qpref = @sql_compiler.quote_pg_ident(parent_ref_col)
+              "SELECT DISTINCT s.\"id\"::text FROM \{ctbl} AS c JOIN \{stbl} AS s ON s.\{qpref} = c.\{qfk} WHERE c.\"id\" = ANY($1::text[]) AND c.\{qfk} IS NOT NULL"
+            }
+            if !seen_queries.contains(sql) {
+              seen_queries[sql] = true
+              let rows = tx.query(sql, [
+                @driver.SqlValue::Text(encode_pg_text_array(cids)),
+              ]) catch {
+                err => raise map_tx_error(err, tx, during_commit=false)
+              }
+              for r in rows {
+                match r.get_at(0) {
+                  Some(@driver.SqlValue::Text(sid)) => add_ref(subj, sid)
+                  _ => ()
+                }
+              }
+            }
+          }
+        }
+        None => ()
+      }
+    }
+  }
+
+  refs.sort_by(String::lexical_compare)
+  refs
+}
+
+///|
 /// Enforces post-layer in-transaction subject-erasure tombstone checks (`FOR SHARE`)
 /// so concurrent or late writes referencing an erased subject (`_erased = TRUE`) are
 /// deterministically rejected and rolled back before commit without polluting aggregates (`D-09.3`).

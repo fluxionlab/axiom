@@ -3188,7 +3188,9 @@ async test "m04_s41_08_late_writes_o1_explain_and_canary_fail_closed: late write
         _ => fail("unexpected erase op")
       }
       let exp = s41_explain(pg, sql, [@driver.SqlValue::Text("bg_u_00001")])
-      assert_false(exp.contains("Seq Scan"))
+      if exp.contains("Seq Scan") {
+        fail("Seq Scan in m04_s41_08 EXPLAIN:\nSQL: \{sql}\nPLAN:\n\{exp}")
+      }
     }
 
     // Scenario 24: Dynamic `pg_catalog` canary scanner Fail-Closed proof on unknown PG composite type

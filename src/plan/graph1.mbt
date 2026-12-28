@@ -349,6 +349,7 @@ fn validate_kp_source_stream(
   has_multiple_sources : Bool,
   seen : Map[@ontology.ColRef, Bool],
   deps : Array[@ontology.ColRef],
+  val_deps : Map[@ontology.ColRef, Bool],
 ) -> Unit raise PlanError {
   if !ctx.entities.contains(source_entity) {
     raise PlanError::UnknownEntity(
@@ -431,6 +432,9 @@ fn validate_kp_source_stream(
     )
   }
   add_expr_cols_if_new(seen, deps, value_expr)
+  for vc in @ontology.extract_expr_reads(value_expr) {
+    val_deps[vc] = true
+  }
   match filter {
     Some(f) => {
       if @ontology.expr_has_cross_row_or_entity_read(f, source_entity) ||
@@ -442,6 +446,9 @@ fn validate_kp_source_stream(
         )
       }
       add_expr_cols_if_new(seen, deps, f)
+      for fc in @ontology.extract_expr_reads(f) {
+        val_deps[fc] = true
+      }
     }
     None => ()
   }
@@ -457,6 +464,9 @@ fn validate_kp_source_stream(
         )
       }
       add_expr_cols_if_new(seen, deps, e)
+      for sc in @ontology.extract_expr_reads(e) {
+        val_deps[sc] = true
+      }
     }
     None => {
       // Non-reduced value_expr MUST be functionally determined by immediate immutable `key_cols`
@@ -494,6 +504,8 @@ fn validate_and_build_graph1(
   Map[@ontology.ColRef, Array[@ontology.ColRef]],
 ) raise PlanError {
   let direct_deps_map : Map[@ontology.ColRef, Array[@ontology.ColRef]] = Map([])
+  let value_deps_map : Map[@ontology.ColRef, Map[@ontology.ColRef, Bool]] = Map([],
+  )
   let derived_nodes : Array[@ontology.ColRef] = []
   let host_kp_keys : Map[String, ReadOnlyArray[String]] = Map([])
   let host_kp_cols : Map[String, Array[@ontology.ColRef]] = Map([])
@@ -543,6 +555,7 @@ fn validate_and_build_graph1(
 
       let seen : Map[@ontology.ColRef, Bool] = Map([])
       let deps : Array[@ontology.ColRef] = []
+      let val_deps : Map[@ontology.ColRef, Bool] = Map([])
       match d.def() {
         @ontology.DerivedDef::SameRowScalar(expr~) => {
           if @ontology.expr_has_cross_row_or_entity_read(expr, d.entity()) {
@@ -554,6 +567,7 @@ fn validate_and_build_graph1(
           }
           add_expr_cols_if_new(seen, deps, expr)
           for dep in deps {
+            val_deps[dep] = true
             if dep.entity != d.entity() {
               raise PlanError::SameRowScalarViolation(
                 entity=d.entity(),
@@ -611,14 +625,30 @@ fn validate_and_build_graph1(
             @ontology.AggOp::Sum(e)
             | @ontology.AggOp::Average(expr=e, ..)
             | @ontology.AggOp::Any(e)
-            | @ontology.AggOp::Every(e) => add_expr_cols_if_new(seen, deps, e)
+            | @ontology.AggOp::Every(e) => {
+              add_expr_cols_if_new(seen, deps, e)
+              for vc in @ontology.extract_expr_reads(e) {
+                val_deps[vc] = true
+              }
+            }
             @ontology.AggOp::WeightedSum(value~, weight~) => {
               add_expr_cols_if_new(seen, deps, value)
               add_expr_cols_if_new(seen, deps, weight)
+              for vc in @ontology.extract_expr_reads(value) {
+                val_deps[vc] = true
+              }
+              for wc in @ontology.extract_expr_reads(weight) {
+                val_deps[wc] = true
+              }
             }
           }
           match filter {
-            Some(f) => add_expr_cols_if_new(seen, deps, f)
+            Some(f) => {
+              add_expr_cols_if_new(seen, deps, f)
+              for fc in @ontology.extract_expr_reads(f) {
+                val_deps[fc] = true
+              }
+            }
             None => ()
           }
         }
@@ -666,18 +696,19 @@ fn validate_and_build_graph1(
               )
             }
           }
-          add_col_if_new(
-            seen,
-            deps,
-            @ontology.ColRef::new(source_entity, order_col),
-          )
-          add_col_if_new(
-            seen,
-            deps,
-            @ontology.ColRef::new(source_entity, value_col),
-          )
+          let ord_cr = @ontology.ColRef::new(source_entity, order_col)
+          let val_cr = @ontology.ColRef::new(source_entity, value_col)
+          add_col_if_new(seen, deps, ord_cr)
+          add_col_if_new(seen, deps, val_cr)
+          val_deps[ord_cr] = true
+          val_deps[val_cr] = true
           match filter {
-            Some(f) => add_expr_cols_if_new(seen, deps, f)
+            Some(f) => {
+              add_expr_cols_if_new(seen, deps, f)
+              for fc in @ontology.extract_expr_reads(f) {
+                val_deps[fc] = true
+              }
+            }
             None => ()
           }
         }
@@ -710,12 +741,10 @@ fn validate_and_build_graph1(
               context="Lookup(\{d.entity()}.\{d.col()})",
             )
           }
+          let tgt_val_cr = @ontology.ColRef::new(target_entity, target_col)
           add_col_if_new(seen, deps, ptr_cr)
-          add_col_if_new(
-            seen,
-            deps,
-            @ontology.ColRef::new(target_entity, target_col),
-          )
+          add_col_if_new(seen, deps, tgt_val_cr)
+          val_deps[tgt_val_cr] = true
           if pointer_fk.parent_ref_col != "id" {
             add_col_if_new(
               seen,
@@ -745,6 +774,7 @@ fn validate_and_build_graph1(
             has_multi,
             seen,
             deps,
+            val_deps,
           )
           // Ensure all `KeyedProjection` columns on the same host entity align to identical `key_cols`
           match host_kp_keys.get(d.entity()) {
@@ -832,6 +862,7 @@ fn validate_and_build_graph1(
               true,
               seen,
               deps,
+              val_deps,
             )
           }
         }
@@ -849,6 +880,7 @@ fn validate_and_build_graph1(
       deps.sort()
       ctx.derived_defs[target_cr] = d.def()
       direct_deps_map[target_cr] = deps
+      value_deps_map[target_cr] = val_deps
       derived_nodes.push(target_cr)
       match d.def() {
         @ontology.DerivedDef::KeyedProjection(..) =>
@@ -1029,10 +1061,7 @@ fn validate_and_build_graph1(
       Some(cdecl) => cdecl.sensitivity
       None => @ontology.FieldSensitivity::Public
     }
-    let is_same_row_scalar = match ctx.derived_defs.get(dn) {
-      Some(@ontology.DerivedDef::SameRowScalar(..)) => true
-      _ => false
-    }
+    let val_deps = value_deps_map.get(dn).unwrap_or(Map([]))
     let tgt_lvl = col_confidentiality_level(
       ctx,
       all_policies,
@@ -1084,10 +1113,11 @@ fn validate_and_build_graph1(
           }
         @ontology.FieldSensitivity::Public => ()
       }
-      // Also enforce policy-visibility confidentiality lattice (`shows_cols` hidden base columns
-      // cannot flow into publicly visible derived columns; pure Public `ImmutableRef` join keys on
-      // cross-table aggregates/lookups remain structural addressing keys).
-      let is_cross_table_public_structural_ref = if is_same_row_scalar {
+      // `DEF-C41-02`: Enforce policy-visibility confidentiality lattice (`shows_cols` hidden base
+      // columns cannot flow into publicly visible derived columns). Exempt ONLY pure structural
+      // addressing keys (`group_by_fks` / `pointer_fk` / `key_cols`) that are `Public` `ImmutableRef`
+      // AND are NEVER referenced as a value, aggregate, order, or filter source (`!val_deps.contains(src)`).
+      let is_pure_structural_addressing_key = if val_deps.contains(src) {
         false
       } else {
         match src_decl_opt {
@@ -1102,7 +1132,7 @@ fn validate_and_build_graph1(
           None => false
         }
       }
-      if !is_cross_table_public_structural_ref {
+      if !is_pure_structural_addressing_key {
         let src_lvl = col_confidentiality_level(
           ctx,
           all_policies,

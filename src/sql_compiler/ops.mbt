@@ -503,7 +503,7 @@ pub fn all_sql_plan_op_variants_sample() -> ReadOnlyArray[SqlPlanOp] {
       sql="SELECT \"payload_sha256\", \"outcome_json\" FROM \"_Idempotency_\" WHERE \"interaction_name\" = $1::text AND \"idempotency_key\" = $2::text AND \"caller_id\" = $3::text FOR UPDATE",
     ),
     SqlPlanOp::IdempotencyRecord(
-      sql="INSERT INTO \"_Idempotency_\" (\"interaction_name\", \"idempotency_key\", \"caller_id\", \"payload_sha256\", \"subject_id\", \"outcome_json\", \"created_at_ms\", \"tx_id\") VALUES ($1::text, $2::text, $3::text, $4::text, $5::text, $6::text, $7::bigint, $8::bigint) ON CONFLICT (\"interaction_name\", \"idempotency_key\", \"caller_id\") DO NOTHING",
+      sql="INSERT INTO \"_Idempotency_\" (\"interaction_name\", \"idempotency_key\", \"caller_id\", \"payload_sha256\", \"subject_id\", \"outcome_json\", \"created_at_ms\", \"subject_refs\") VALUES ($1::text, $2::text, $3::text, $4::text, $5::text, $6::text, $7::bigint, $8::text[]) ON CONFLICT (\"interaction_name\", \"idempotency_key\", \"caller_id\") DO NOTHING",
     ),
     SqlPlanOp::SubjectTombstoneLock(
       entity="user",

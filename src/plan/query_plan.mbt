@@ -604,28 +604,11 @@ fn validate_visible_or_inner_expr(
           }
         }
       }
-    @ontology.Expr::EntityCol(entity~, row_id_expr~, col~) => {
-      validate_query_expr(
-        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
-        row_id_expr,
+    @ontology.Expr::EntityCol(..) =>
+      raise PlanError::InvalidQuerySpec(
+        query=query_name,
+        reason="EntityCol is forbidden in read queries; declare an explicit QueryJoinHop (LEFT JOIN) and use JoinCol so target row policies and VisibleOr guards are enforced (DEF-C41-01)",
       )
-      let (e_co, evis) = compute_entity_visible_cols(all_policies, entity)
-      if e_co {
-        raise PlanError::CountOnlyViolation(
-          query=query_name,
-          entity~,
-          reason="VisibleOr cannot project EntityCol from CountOnly entity '\{entity}'",
-        )
-      }
-      check_col_not_secret_and_visible(
-        ctx,
-        "query_visible_or_entity_col:\{query_name}",
-        query_name,
-        entity,
-        col,
-        evis,
-      )
-    }
     @ontology.Expr::CauseCol(..) =>
       raise PlanError::InvalidQuerySpec(
         query=query_name,
@@ -735,21 +718,11 @@ fn validate_query_expr(
         query=query_name,
         reason="CauseCol is not valid in read query expressions",
       )
-    @ontology.Expr::EntityCol(entity~, row_id_expr~, col~) => {
-      validate_query_expr(
-        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
-        row_id_expr,
+    @ontology.Expr::EntityCol(..) =>
+      raise PlanError::InvalidQuerySpec(
+        query=query_name,
+        reason="EntityCol is forbidden in read queries; declare an explicit QueryJoinHop (LEFT JOIN) and use JoinCol so target row policies and VisibleOr guards are enforced (DEF-C41-01)",
       )
-      let (_, evis) = compute_entity_visible_cols(all_policies, entity)
-      check_col_not_secret_and_visible(
-        ctx,
-        "query_entity_col:\{query_name}",
-        query_name,
-        entity,
-        col,
-        evis,
-      )
-    }
     @ontology.Expr::Unary(_, inner) =>
       validate_query_expr(
         ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
@@ -1583,7 +1556,14 @@ fn validate_and_compile_queries(
         r_ref,
         root_visible_cols,
       )
-      let (_, rel_vis) = compute_entity_visible_cols(all_policies, t_ent)
+      let (rel_co, rel_vis) = compute_entity_visible_cols(all_policies, t_ent)
+      if rel_co {
+        raise PlanError::CountOnlyViolation(
+          query=q.name,
+          entity=t_ent,
+          reason="rel_filter cannot correlate against CountOnly entity '\{t_ent}'",
+        )
+      }
       check_col_not_secret_and_visible(
         ctx,
         "query_rel_filter_fk:\{q.name}",

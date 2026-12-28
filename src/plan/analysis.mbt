@@ -1169,17 +1169,6 @@ fn synthesize_indexes(
     vector_metric: None,
     reason: "internal_idempotency_caller_erasure",
   })
-  add_idx({
-    name: "idx__Idempotency__tx_id",
-    entity: "_Idempotency_",
-    cols: ReadOnlyArray::from_array([
-      ("tx_id", @ontology.SortDir::AscNullsFirst),
-    ]),
-    unique: false,
-    partial_where: Some("\"tx_id\" > 0"),
-    vector_metric: None,
-    reason: "internal_idempotency_tx_erasure",
-  })
 
   // 6. Transactional `"_Outbox_"` partial indexes (pending claim, lease reclaim, dedup, subject erasure)
   if all_outboxes.length() > 0 {

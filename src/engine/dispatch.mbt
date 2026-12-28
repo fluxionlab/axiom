@@ -4626,11 +4626,14 @@ async fn Engine::execute_dispatch_body_in_tx(
     }
   }
 
-  // O3: Persist idempotency replay record atomically in the same transaction (`DEF-C40-01`:
-  // attribute `subject_id` from touched subject rows first and store `tx_id` so admin/system
-  // and multi-subject child-entity dispatches are all cleanly erased via `_Change_.tx_id`).
+  // O3: Persist idempotency replay record atomically in the same transaction (`DEF-C41-03`:
+  // resolve ALL touched `<subject_entity>:<subject_id>` tags directly into `"subject_refs"` so
+  // admin/system/child/multi-subject erasure is 100% decoupled from optional `"_Change_"`).
   match (input.idempotency_key, idemp_payload_sha256) {
     (Some(ikey), Some(sha)) => {
+      let subject_refs = self.collect_touched_subject_refs_in_tx(
+        tx, touched_ids_by_ent,
+      )
       let mut attr_subject : @driver.SqlValue = @driver.SqlValue::Null
       for subj in self.plan.subject_entities() {
         match touched_ids_by_ent.get(subj) {
@@ -4665,7 +4668,7 @@ async fn Engine::execute_dispatch_body_in_tx(
         attr_subject,
         @driver.SqlValue::Text(outcome_json),
         @driver.SqlValue::Int(input.now_ms),
-        @driver.SqlValue::Int(tx.tx_id()),
+        @driver.SqlValue::Text(encode_pg_text_array(subject_refs)),
       ]) catch {
         err => raise map_tx_error(err, tx, during_commit=false)
       }

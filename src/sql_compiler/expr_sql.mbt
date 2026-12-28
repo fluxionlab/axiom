@@ -472,6 +472,9 @@ pub fn compile_expr_sql(
       let ref_cols : Array[@ontology.ColRef] = []
       let ref_joins : Array[(String, String)] = []
       collect_visible_or_refs(col_expr, ref_cols, ref_joins)
+      // `DEF-C41-01` Structural Fail-Closed: any column reference missing from
+      // `visible_or_conds` / `join_visible_or_conds` is treated as UNAUTHORIZED (`forced_false`)
+      // and evaluates to `fallback` (NEVER silently degrades to raw bare column output!).
       if ref_cols.length() == 0 && ref_joins.length() == 0 {
         "(\{c})"
       } else {
@@ -480,9 +483,8 @@ pub fn compile_expr_sql(
         for cr in ref_cols {
           match visible_or_conds.get(cr) {
             Some("TRUE") => ()
-            Some("FALSE") => forced_false = true
+            Some("FALSE") | None => forced_false = true
             Some(cond_sql) => conds.push("(\{cond_sql})")
-            None => ()
           }
         }
         for jr in ref_joins {
@@ -490,9 +492,8 @@ pub fn compile_expr_sql(
           conds.push("(\{quote_pg_ident(jr.0)}.\"id\" IS NOT NULL)")
           match join_visible_or_conds.get(jr) {
             Some("TRUE") => ()
-            Some("FALSE") => forced_false = true
+            Some("FALSE") | None => forced_false = true
             Some(cond_sql) => conds.push("(\{cond_sql})")
-            None => ()
           }
         }
         if forced_false {

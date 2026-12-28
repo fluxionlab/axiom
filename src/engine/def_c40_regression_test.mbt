@@ -527,7 +527,7 @@ async test "def_c40_01: multi-path same-entity erasure, cross-caller/child _Idem
     )
     s41_exec(
       pg,
-      "INSERT INTO \"_Idempotency_\" (\"interaction_name\", \"idempotency_key\", \"caller_id\", \"payload_sha256\", \"subject_id\", \"outcome_json\", \"created_at_ms\", \"tx_id\") SELECT 'create_deal', 'ik_bg_' || lpad(g::text, 5, '0'), 'admin_' || g::text, 'sha', 'bg_u_' || lpad(g::text, 5, '0'), '{}', 0, g FROM generate_series(1, 5000) AS g",
+      "INSERT INTO \"_Idempotency_\" (\"interaction_name\", \"idempotency_key\", \"caller_id\", \"payload_sha256\", \"subject_id\", \"outcome_json\", \"created_at_ms\", \"subject_refs\") SELECT 'create_deal', 'ik_bg_' || lpad(g::text, 5, '0'), 'admin_' || g::text, 'sha', 'bg_u_' || lpad(g::text, 5, '0'), '{}', 0, ARRAY['c40_user:bg_u_' || lpad(g::text, 5, '0')]::text[] FROM generate_series(1, 5000) AS g",
       [],
     )
     s41_exec(
@@ -722,16 +722,10 @@ async test "def_c40_02: VisibleOr JoinCol/EntityCol closure, LEFT JOIN FK visibi
       err => Err(err)
     }
     match r_vo_ent_hid {
-      Err(
-        @plan.PlanError::QueryColumnNotVisible(
-          entity="c40_u2",
-          col="private_note",
-          ..
-        ),
-      ) => ()
+      Err(@plan.PlanError::InvalidQuerySpec(..)) => ()
       _ =>
         fail(
-          "DEF-C40-02(2A-2): expected QueryColumnNotVisible for unguarded cross-table VisibleOr(EntityCol)",
+          "DEF-C40-02(2A-2): expected InvalidQuerySpec rejecting cross-table VisibleOr(EntityCol) in read query",
         )
     }
 
