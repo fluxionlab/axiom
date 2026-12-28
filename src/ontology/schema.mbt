@@ -1029,7 +1029,8 @@ pub(all) enum OutcomeSpec {
 
 ///|
 /// Declarative write interaction: carries payload schema, caller admission,
-/// in-tx caller re-verification flag, bound actions, and structured outcome.
+/// in-tx caller re-verification flag, bound actions, optional declassification
+/// columns, and structured outcome.
 /// Contains zero imperative callbacks, zero cross-table `does` blocks, and zero HTTP status codes.
 #derive(Eq, Debug)
 pub(all) struct InteractionDecl {
@@ -1039,6 +1040,7 @@ pub(all) struct InteractionDecl {
   caller_policy : PolicyExpr?
   actions : ReadOnlyArray[ActionDecl]
   outcome : OutcomeSpec
+  declassified_cols : ReadOnlyArray[ColRef]
 }
 
 ///|
@@ -1049,6 +1051,7 @@ pub fn InteractionDecl::new(
   caller_policy~ : PolicyExpr? = None,
   actions~ : Array[ActionDecl],
   outcome~ : OutcomeSpec = OutcomeSpec::Unit,
+  declassified_cols~ : Array[ColRef] = [],
 ) -> InteractionDecl {
   {
     name,
@@ -1057,6 +1060,7 @@ pub fn InteractionDecl::new(
     caller_policy,
     actions: ReadOnlyArray::from_array(actions),
     outcome,
+    declassified_cols: ReadOnlyArray::from_array(declassified_cols),
   }
 }
 
@@ -1188,6 +1192,29 @@ pub fn NearestSpec::new(
 }
 
 ///|
+/// Policy-respecting related-table existence or count filter for read queries (`D-09.2` Q4).
+/// Unlike policy-only `PolicyExpr::Has` (which bypasses visibility policies and is statically
+/// barred from `Expr` by Q10), `QueryRelFilter` always enforces `target_entity`'s policies and
+/// validates every referenced column against `target_entity`'s visible column set.
+#derive(Eq, Debug)
+pub(all) enum QueryRelFilter {
+  RelExists(
+    target_entity~ : String,
+    target_fk_col~ : String,
+    root_ref_col~ : String,
+    predicate~ : Expr?,
+  )
+  RelCountCmp(
+    target_entity~ : String,
+    target_fk_col~ : String,
+    root_ref_col~ : String,
+    predicate~ : Expr?,
+    op~ : BinaryOp,
+    rhs~ : Expr,
+  )
+}
+
+///|
 /// Declarative read-only query specification compiled to a single `WITH ... SELECT` statement.
 #derive(Eq, Debug)
 pub(all) struct QuerySpec {
@@ -1196,8 +1223,10 @@ pub(all) struct QuerySpec {
   params : ReadOnlyArray[ParamDecl]
   joins : ReadOnlyArray[QueryJoinHop]
   filter : QueryFilter?
+  rel_filters : ReadOnlyArray[QueryRelFilter]
   projections : ReadOnlyArray[ProjectedCol]
   join_projections : ReadOnlyArray[(String, String, String)]
+  computed_projections : ReadOnlyArray[(String, Expr)]
   order_by : ReadOnlyArray[(String, SortDir)]
   group_by : ReadOnlyArray[String]
   aggregates : ReadOnlyArray[QueryAggCol]
@@ -1212,8 +1241,10 @@ pub fn QuerySpec::new(
   params~ : Array[ParamDecl] = [],
   joins~ : Array[QueryJoinHop] = [],
   filter~ : QueryFilter? = None,
+  rel_filters~ : Array[QueryRelFilter] = [],
   projections~ : Array[ProjectedCol] = [],
   join_projections~ : Array[(String, String, String)] = [],
+  computed_projections~ : Array[(String, Expr)] = [],
   order_by~ : Array[(String, SortDir)] = [],
   group_by~ : Array[String] = [],
   aggregates~ : Array[QueryAggCol] = [],
@@ -1226,8 +1257,10 @@ pub fn QuerySpec::new(
     params: ReadOnlyArray::from_array(params),
     joins: ReadOnlyArray::from_array(joins),
     filter,
+    rel_filters: ReadOnlyArray::from_array(rel_filters),
     projections: ReadOnlyArray::from_array(projections),
     join_projections: ReadOnlyArray::from_array(join_projections),
+    computed_projections: ReadOnlyArray::from_array(computed_projections),
     order_by: ReadOnlyArray::from_array(order_by),
     group_by: ReadOnlyArray::from_array(group_by),
     aggregates: ReadOnlyArray::from_array(aggregates),

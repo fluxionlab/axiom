@@ -788,9 +788,9 @@ pub fn compile_modules(
   }
 
   // Validate declarative transactional Outboxes, column-fenced Timers, & fenced ExternalProcesses
-  validate_outboxes(ctx, all_outboxes)
+  validate_outboxes(ctx, all_outboxes, all_policies)
   let timer_targets = validate_timers(ctx, all_timers, shared_tag_registry)
-  validate_external_processes(ctx, all_external_processes)
+  validate_external_processes(ctx, all_external_processes, all_policies)
   for tt in timer_targets {
     match tt.synthetic {
       Some((_, norm_act)) => {
@@ -805,9 +805,12 @@ pub fn compile_modules(
     }
   }
 
-  // Validate declared vector indexes, policies, interaction OutcomeSpecs, and compile QuerySpecs.
+  // Validate declared vector indexes, policies, interaction OutcomeSpecs, privacy flows,
+  // erasure plans, and compile QuerySpecs.
   validate_vector_indexes_policies_and_outcomes(ctx, all_policies)
   let compiled_queries = validate_and_compile_queries(ctx, all_policies)
+  validate_all_interactions_privacy_flow(ctx, all_policies)
+  let erasure_plans = build_subject_erasure_plans(ctx)
 
   // Pass 2: Graph 1 derived column acyclicity & multi-hop transitive closure.
   let (derived_graph, _, closure_map) = validate_and_build_graph1(ctx)
@@ -1042,6 +1045,7 @@ pub fn compile_modules(
     timer_interaction_decls: ReadOnlyArray::from_array(timer_inter_decls),
     timer_interaction_plans: ReadOnlyArray::from_array(timer_inter_plans),
     compiled_queries: ReadOnlyArray::from_array(compiled_queries),
+    erasure_plans: ReadOnlyArray::from_array(erasure_plans),
     listing_items: ReadOnlyArray::from_array(ctx.listing_items),
   }
 }

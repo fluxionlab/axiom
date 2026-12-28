@@ -83,6 +83,12 @@ pub(all) enum PolicyExpr {
   Predicate(Expr)
   Has(entity~ : String, predicate~ : PolicyExpr)
   IsLive(subject_expr~ : Expr, is_caller_param_derived~ : Bool)
+  IsLiveEntity(
+    subject_entity~ : String,
+    subject_expr~ : Expr,
+    live_col~ : String?,
+    live_states~ : ReadOnlyArray[String],
+  )
   OnlyBy(col~ : String)
   OnlyToExclude
   And(PolicyExpr, PolicyExpr)
@@ -94,6 +100,23 @@ pub(all) enum PolicyExpr {
 /// Wraps a policy-only existence predicate `Has(entity, predicate)`.
 pub fn policy_has(entity : String, predicate : PolicyExpr) -> PolicyExpr {
   PolicyExpr::Has(entity~, predicate~)
+}
+
+///|
+/// Wraps a policy-only subject-liveness predicate targeting `subject_entity`
+/// (verified against `_erased = FALSE` and optional `live_col IN live_states`).
+pub fn policy_is_live_entity(
+  subject_entity~ : String,
+  subject_expr~ : Expr,
+  live_col~ : String? = None,
+  live_states~ : Array[String] = [],
+) -> PolicyExpr {
+  PolicyExpr::IsLiveEntity(
+    subject_entity~,
+    subject_expr~,
+    live_col~,
+    live_states=ReadOnlyArray::from_array(live_states),
+  )
 }
 
 ///|

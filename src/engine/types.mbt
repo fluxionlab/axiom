@@ -9,6 +9,8 @@ pub(all) suberror EngineError {
   UnknownEntity(entity~ : String)
   InvalidParam(name~ : String, reason~ : String)
   InvalidCursor(reason~ : String)
+  FilterNotAllowed(col~ : String)
+  IdempotencyPayloadMismatch(key~ : String)
   Refused(code~ : String)
   ConstraintRefused(
     sqlstate~ : String?,
@@ -36,6 +38,9 @@ pub impl Show for EngineError with fn output(self, logger) {
     InvalidParam(name~, reason~) =>
       logger.write_string("InvalidParam(\{name}: \{reason})")
     InvalidCursor(reason~) => logger.write_string("InvalidCursor(\{reason})")
+    FilterNotAllowed(col~) => logger.write_string("FilterNotAllowed(\{col})")
+    IdempotencyPayloadMismatch(key~) =>
+      logger.write_string("IdempotencyPayloadMismatch(\{key})")
     Refused(code~) => logger.write_string("Refused(\{code})")
     ConstraintRefused(sqlstate~, constraint~, message~) => {
       let s = sqlstate.unwrap_or("")
@@ -102,6 +107,7 @@ pub struct DispatchInput {
   caller_id : String?
   now_ms : Int64
   shuffle_seed : Int64?
+  idempotency_key : String?
 }
 
 ///|
@@ -111,18 +117,35 @@ pub fn DispatchInput::new(
   caller_id~ : String? = None,
   now_ms~ : Int64 = 0L,
   shuffle_seed~ : Int64? = None,
+  idempotency_key~ : String? = None,
 ) -> DispatchInput {
-  { params, batch_items, caller_id, now_ms, shuffle_seed, }
+  { params, batch_items, caller_id, now_ms, shuffle_seed, idempotency_key, }
 }
 
 ///|
 /// Decoded keyset pagination cursor carrying the exact sort-column values (with known
-/// null mask) and immutable `"id"` tie-breaker anchor (`D-07.2`).
+/// null mask) and immutable `"id"` tie-breaker anchor (`D-07.2`, `D-09.2` Q13).
+/// Under `anchor_only == true` (erasable `Personal` sort column), `values` carries
+/// `("_erased", Bool)` so `(id, _erased)` is preserved without leaking Personal text.
 #derive(Eq, Debug)
 pub(all) struct KeysetCursor {
   values : ReadOnlyArray[(String, @driver.SqlValue)]
   anchor_id : String
   anchor_only : Bool
+}
+
+///|
+/// Extracts the preserved `_erased` anchor flag on `anchor_only` cursors (`D-09.2` Q13).
+pub fn KeysetCursor::anchor_erased(self : KeysetCursor) -> Bool? {
+  for pair in self.values {
+    if pair.0 == "_erased" {
+      match pair.1 {
+        @driver.SqlValue::Bool(b) => return Some(b)
+        _ => ()
+      }
+    }
+  }
+  None
 }
 
 ///|
@@ -133,6 +156,8 @@ pub struct QueryInput {
   now_ms : Int64
   cursor : KeysetCursor?
   limit_override : Int32?
+  optional_filters : Map[String, @driver.SqlValue]
+  optional_order_by : Array[(String, @ontology.SortDir)]
 }
 
 ///|
@@ -142,8 +167,50 @@ pub fn QueryInput::new(
   now_ms~ : Int64 = 0L,
   cursor~ : KeysetCursor? = None,
   limit_override~ : Int32? = None,
+  optional_filters~ : Map[String, @driver.SqlValue] = Map([]),
+  optional_order_by~ : Array[(String, @ontology.SortDir)] = [],
 ) -> QueryInput {
-  { params, caller_id, now_ms, cursor, limit_override, }
+  {
+    params,
+    caller_id,
+    now_ms,
+    cursor,
+    limit_override,
+    optional_filters,
+    optional_order_by,
+  }
+}
+
+///|
+/// Result of a single-transaction cross-database `Engine::erase_subject` execution (`D-09.3`).
+#derive(Eq, Debug)
+pub(all) struct SubjectErasureResult {
+  subject_entity : String
+  subject_id : String
+  subject_found : Bool
+  business_tables_erased : Int32
+  internal_tables_erased : Int32
+  executed_ops : ReadOnlyArray[@sql_compiler.PlanOpTag]
+}
+
+///|
+/// Single table/column hit reported by the dynamic `pg_catalog` canary scanner.
+#derive(Eq, Debug)
+pub(all) struct CanaryHit {
+  table_name : String
+  col_name : String
+  hit_count : Int32
+}
+
+///|
+/// Full report from `Engine::scan_canary_across_public_schema` (`D-09.3`, zero hardcoded allowlist).
+#derive(Eq, Debug)
+pub(all) struct CanaryScanReport {
+  tables_scanned : Int32
+  columns_scanned : Int32
+  total_hits : Int32
+  hits : ReadOnlyArray[CanaryHit]
+  scanned_tables : ReadOnlyArray[String]
 }
 
 ///|
@@ -421,6 +488,7 @@ pub struct Engine {
     Array[@ontology.ExternalProcessDecl],
   ]
   priv external_process_by_name : Map[String, @ontology.ExternalProcessDecl]
+  priv fk_targets : Map[@ontology.ColRef, String]
 }
 
 ///|
@@ -496,6 +564,7 @@ pub fn Engine::new(
     }
   }
 
+  let fk_targets = @sql_compiler.build_fk_target_map(plan)
   let eff_retries = if max_retries < 1 { 1 } else { max_retries }
   {
     driver,
@@ -512,6 +581,7 @@ pub fn Engine::new(
     timer_by_name,
     external_processes_by_ent,
     external_process_by_name,
+    fk_targets,
   }
 }
 

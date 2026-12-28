@@ -55,6 +55,8 @@ pub fn patch_stmt(Array[FieldPatch]) -> TransitionStmt
 
 pub fn policy_has(String, PolicyExpr) -> PolicyExpr
 
+pub fn policy_is_live_entity(subject_entity~ : String, subject_expr~ : Expr, live_col? : String?, live_states? : Array[String]) -> PolicyExpr
+
 pub fn[E, V, R, Vis : ProjectableVis] project_field(Field[E, V, R, Vis]) -> ProjectedCol
 
 pub fn query_where(Expr) -> QueryFilter
@@ -429,8 +431,9 @@ pub(all) struct InteractionDecl {
   caller_policy : PolicyExpr?
   actions : ReadOnlyArray[ActionDecl]
   outcome : OutcomeSpec
+  declassified_cols : ReadOnlyArray[ColRef]
 }
-pub fn InteractionDecl::new(String, params? : Array[ParamDecl], reverify_caller_in_tx? : Bool, caller_policy? : PolicyExpr?, actions~ : Array[ActionDecl], outcome? : OutcomeSpec) -> Self
+pub fn InteractionDecl::new(String, params? : Array[ParamDecl], reverify_caller_in_tx? : Bool, caller_policy? : PolicyExpr?, actions~ : Array[ActionDecl], outcome? : OutcomeSpec, declassified_cols? : Array[ColRef]) -> Self
 
 pub struct JsonVal {
 }
@@ -531,6 +534,7 @@ pub(all) enum PolicyExpr {
   Predicate(Expr)
   Has(entity~ : String, predicate~ : PolicyExpr)
   IsLive(subject_expr~ : Expr, is_caller_param_derived~ : Bool)
+  IsLiveEntity(subject_entity~ : String, subject_expr~ : Expr, live_col~ : String?, live_states~ : ReadOnlyArray[String])
   OnlyBy(col~ : String)
   OnlyToExclude
   And(PolicyExpr, PolicyExpr)
@@ -608,21 +612,29 @@ pub(all) struct QueryJoinHop {
 pub fn QueryJoinHop::new(join_alias~ : String, from_alias? : String, from_fk_col~ : String, target_entity~ : String, target_ref_col? : String) -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) enum QueryRelFilter {
+  RelExists(target_entity~ : String, target_fk_col~ : String, root_ref_col~ : String, predicate~ : Expr?)
+  RelCountCmp(target_entity~ : String, target_fk_col~ : String, root_ref_col~ : String, predicate~ : Expr?, op~ : BinaryOp, rhs~ : Expr)
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct QuerySpec {
   name : String
   entity : String
   params : ReadOnlyArray[ParamDecl]
   joins : ReadOnlyArray[QueryJoinHop]
   filter : QueryFilter?
+  rel_filters : ReadOnlyArray[QueryRelFilter]
   projections : ReadOnlyArray[ProjectedCol]
   join_projections : ReadOnlyArray[(String, String, String)]
+  computed_projections : ReadOnlyArray[(String, Expr)]
   order_by : ReadOnlyArray[(String, SortDir)]
   group_by : ReadOnlyArray[String]
   aggregates : ReadOnlyArray[QueryAggCol]
   nearest : NearestSpec?
   limit : Int32?
 }
-pub fn QuerySpec::new(name~ : String, entity~ : String, params? : Array[ParamDecl], joins? : Array[QueryJoinHop], filter? : QueryFilter?, projections? : Array[ProjectedCol], join_projections? : Array[(String, String, String)], order_by? : Array[(String, SortDir)], group_by? : Array[String], aggregates? : Array[QueryAggCol], nearest? : NearestSpec?, limit? : Int32?) -> Self
+pub fn QuerySpec::new(name~ : String, entity~ : String, params? : Array[ParamDecl], joins? : Array[QueryJoinHop], filter? : QueryFilter?, rel_filters? : Array[QueryRelFilter], projections? : Array[ProjectedCol], join_projections? : Array[(String, String, String)], computed_projections? : Array[(String, Expr)], order_by? : Array[(String, SortDir)], group_by? : Array[String], aggregates? : Array[QueryAggCol], nearest? : NearestSpec?, limit? : Int32?) -> Self
 
 pub struct RegisteredRole {
 }

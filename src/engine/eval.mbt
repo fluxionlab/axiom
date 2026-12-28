@@ -401,18 +401,20 @@ fn eval_expr_on_single_state(
         )
       }
     }
-    @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
-      let cv = eval_expr_on_single_state(
-        engine,
-        st,
-        col_expr,
-        own_ent,
-        own_pk,
-        same_row_only~,
-        target_div_scale~,
-      )
-      if !cv.is_null() {
-        cv
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) =>
+      // Policy-aware evaluation (`D-09.2` Q2): never degrade to `COALESCE`.
+      // If any column referenced by `col_expr` is `Secret` or restricted by entity policy,
+      // return `fallback` unconditionally even when the column value is non-NULL.
+      if visible_or_expr_is_authorized_in_eval(engine, col_expr) {
+        eval_expr_on_single_state(
+          engine,
+          st,
+          col_expr,
+          own_ent,
+          own_pk,
+          same_row_only~,
+          target_div_scale~,
+        )
       } else {
         eval_expr_on_single_state(
           engine,
@@ -424,7 +426,6 @@ fn eval_expr_on_single_state(
           target_div_scale~,
         )
       }
-    }
     _ => @driver.SqlValue::Null
   }
 }
@@ -1524,15 +1525,69 @@ fn eval_expr_checked(
         eval_expr_checked(view, else_expr, ctx, target_div_scale~)
       }
     }
-    @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
-      let cv = eval_expr_checked(view, col_expr, ctx, target_div_scale~)
-      if !cv.is_null() {
-        cv
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) =>
+      if visible_or_expr_is_authorized_in_eval(view.engine, col_expr) {
+        eval_expr_checked(view, col_expr, ctx, target_div_scale~)
       } else {
         eval_expr_checked(view, fallback, ctx, target_div_scale~)
       }
+  }
+}
+
+///|
+/// Checks whether every column read by `col_expr` inside `Expr::VisibleOr` is non-Secret
+/// and unconditionally visible across all allow policies on its entity (`D-09.2` Q2).
+fn visible_or_expr_is_authorized_in_eval(
+  engine : Engine,
+  col_expr : @ontology.Expr,
+) -> Bool {
+  for cr in @ontology.extract_expr_reads(col_expr) {
+    if cr.col == "id" {
+      continue
+    }
+    match engine.entity_map.get(cr.entity) {
+      Some(spec) =>
+        for c in spec.columns() {
+          if c.name == cr.col {
+            match c.sensitivity {
+              @ontology.FieldSensitivity::Secret => return false
+              @ontology.FieldSensitivity::Public
+              | @ontology.FieldSensitivity::Personal(..) => ()
+            }
+          }
+        }
+      None => ()
+    }
+    let mut has_restrictive_shows = false
+    let mut all_allow_include = true
+    for pol in engine.plan.policies() {
+      if pol.entity != cr.entity {
+        continue
+      }
+      match pol.mode {
+        @ontology.PolicyMode::Allow | @ontology.PolicyMode::OnlyBy(..) =>
+          if pol.shows_cols.length() > 0 {
+            has_restrictive_shows = true
+            let mut found = false
+            for sc in pol.shows_cols {
+              if sc == cr.col {
+                found = true
+                break
+              }
+            }
+            if !found {
+              all_allow_include = false
+            }
+          }
+        @ontology.PolicyMode::CountOnly => return false
+        @ontology.PolicyMode::OnlyToExclude => ()
+      }
+    }
+    if has_restrictive_shows && !all_allow_include {
+      return false
     }
   }
+  true
 }
 
 ///|

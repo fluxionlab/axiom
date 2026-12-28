@@ -74,7 +74,8 @@ pub fn compile_fold_read_locked_op(
 
 ///|
 /// Helper: builds `RETURNING OLD.*, NEW.*` (including `_version` as `_new_ver`)
-/// and full non-derived column `_Change_` projection clauses.
+/// and non-Secret non-derived column `_Change_` projection clauses (`D-09.2` O5:
+/// Secret columns are NEVER written in plaintext to `"_Change_"`).
 fn build_full_returning_and_change_values(
   cols : ReadOnlyArray[@ontology.ColumnDecl],
   alias_prefix : String,
@@ -85,6 +86,7 @@ fn build_full_returning_and_change_values(
   let vals_upd = StringBuilder()
   ret_ins.write_string("\"id\" AS _row_id, \"_version\" AS _new_ver")
   ret_upd.write_string("OLD.\"id\" AS _row_id, NEW.\"_version\" AS _new_ver")
+  let mut chg_count = 0
   for i = 0; i < cols.length(); i = i + 1 {
     let c = cols[i]
     let q = quote_pg_ident(c.name)
@@ -93,14 +95,23 @@ fn build_full_returning_and_change_values(
     let old_col = "_old_\{i}"
     ret_ins.write_string(", \{q} AS \{new_col}")
     ret_upd.write_string(", OLD.\{q} AS \{old_col}, NEW.\{q} AS \{new_col}")
-    if i > 0 {
-      vals_ins.write_string(", ")
-      vals_upd.write_string(", ")
+    // O5: Never persist `FieldSensitivity::Secret` column values into `"_Change_"`
+    let is_secret = match c.sensitivity {
+      @ontology.FieldSensitivity::Secret => true
+      @ontology.FieldSensitivity::Public
+      | @ontology.FieldSensitivity::Personal(..) => false
     }
-    vals_ins.write_string("(\{lit}, \{alias_prefix}.\{new_col}::text)")
-    vals_upd.write_string(
-      "(\{lit}, \{alias_prefix}.\{old_col}::text, \{alias_prefix}.\{new_col}::text)",
-    )
+    if !is_secret {
+      if chg_count > 0 {
+        vals_ins.write_string(", ")
+        vals_upd.write_string(", ")
+      }
+      vals_ins.write_string("(\{lit}, \{alias_prefix}.\{new_col}::text)")
+      vals_upd.write_string(
+        "(\{lit}, \{alias_prefix}.\{old_col}::text, \{alias_prefix}.\{new_col}::text)",
+      )
+      chg_count = chg_count + 1
+    }
   }
   (
     ret_ins.to_string(),
@@ -183,8 +194,8 @@ pub fn compile_fold_writeback_op(spec : @ontology.EntitySpec) -> SqlPlanOp {
     ") WHERE t.\"id\" = v.row_id AND t.\"id\" = ANY($\{upd_ids_slot}::text[]) RETURNING \{ret_upd})",
   )
 
-  // `_Change_` audit CTEs (only emitted when `spec.record_changes()` is true)
-  if spec.record_changes() && k > 0 {
+  // `_Change_` audit CTEs (only emitted when `spec.record_changes()` is true and non-Secret columns exist)
+  if spec.record_changes() && vals_ins.length() > 0 {
     buf.write_string(
       ", chg_born AS (INSERT INTO \"_Change_\" (\"tx_id\", \"layer\", \"entity\", \"row_id\", \"col_name\", \"old_val\", \"new_val\") SELECT $1::bigint, $2::integer, \{ent_lit}, u._row_id, c.col_name, NULL::text, c.new_val FROM born_ins AS u CROSS JOIN LATERAL (VALUES \{vals_ins}) AS c(col_name, new_val) WHERE c.new_val IS NOT NULL)",
     )
@@ -276,7 +287,6 @@ pub fn compile_mixed_fold_set_single_publish_op(
   set_branches : ReadOnlyArray[SetBranchSpec],
 ) -> SqlPlanOp {
   let cols = non_derived_columns(spec)
-  let k = cols.length()
   let tbl = quote_pg_ident(spec.name())
   let stage_tbl = quote_pg_ident(fold_stage_table_name(spec.name()))
   let ent_lit = quote_pg_literal(spec.name())
@@ -326,8 +336,8 @@ pub fn compile_mixed_fold_set_single_publish_op(
   }
   buf.write_string(" RETURNING \{ret_upd})")
 
-  // 3. Complete non-derived column `_Change_` projection (born + OLD IS DISTINCT FROM NEW upd)
-  if spec.record_changes() && k > 0 {
+  // 3. Complete non-Secret non-derived column `_Change_` projection (born + OLD IS DISTINCT FROM NEW upd)
+  if spec.record_changes() && vals_ins.length() > 0 {
     buf.write_string(
       ", chg_born AS (INSERT INTO \"_Change_\" (\"tx_id\", \"layer\", \"entity\", \"row_id\", \"col_name\", \"old_val\", \"new_val\") SELECT $1::bigint, $3::integer, \{ent_lit}, u._row_id, c.col_name, NULL::text, c.new_val FROM born_ins AS u CROSS JOIN LATERAL (VALUES \{vals_ins}) AS c(col_name, new_val) WHERE c.new_val IS NOT NULL)",
     )
@@ -402,7 +412,6 @@ pub fn compile_set_update_with_change_op(
   ivm_has_old_watch_json~ : Bool = false,
 ) -> SqlPlanOp {
   let cols = non_derived_columns(spec)
-  let k = cols.length()
   let tbl = quote_pg_ident(spec.name())
   let ent_lit = quote_pg_literal(spec.name())
   let (_, _, ret_upd, vals_upd) = build_full_returning_and_change_values(
@@ -447,7 +456,7 @@ pub fn compile_set_update_with_change_op(
     }
   }
   buf.write_string(" RETURNING \{ret_upd})")
-  if spec.record_changes() && k > 0 {
+  if spec.record_changes() && vals_upd.length() > 0 {
     buf.write_string(
       ", chg AS (INSERT INTO \"_Change_\" (\"tx_id\", \"layer\", \"entity\", \"row_id\", \"col_name\", \"old_val\", \"new_val\") SELECT $1::bigint, $2::integer, \{ent_lit}, u._row_id, c.col_name, c.old_val, c.new_val FROM upd AS u CROSS JOIN LATERAL (VALUES \{vals_upd}) AS c(col_name, old_val, new_val) WHERE c.old_val IS DISTINCT FROM c.new_val)",
     )
@@ -619,7 +628,7 @@ pub fn compile_set_birth_with_change_op(
     buf.write_string(", c\{i}")
   }
   buf.write_string(") RETURNING \{ret_ins})")
-  if spec.record_changes() && k > 0 {
+  if spec.record_changes() && vals_ins.length() > 0 {
     buf.write_string(
       ", chg AS (INSERT INTO \"_Change_\" (\"tx_id\", \"layer\", \"entity\", \"row_id\", \"col_name\", \"old_val\", \"new_val\") SELECT $1::bigint, $2::integer, \{ent_lit}, u._row_id, c.col_name, NULL::text, c.new_val FROM ins AS u CROSS JOIN LATERAL (VALUES \{vals_ins}) AS c(col_name, new_val) WHERE c.new_val IS NOT NULL)",
     )
@@ -751,7 +760,7 @@ pub fn compile_war_sibling_cte_op(
       }
     }
     buf.write_string(" RETURNING \{ret_upd})")
-    if m.spec.record_changes() && cols.length() > 0 {
+    if m.spec.record_changes() && vals_upd.length() > 0 {
       chg_selects.push(
         "SELECT $1::bigint, $2::integer, \{ent_lit}, u._row_id, c.col_name, c.old_val, c.new_val FROM \{cte_name} AS u CROSS JOIN LATERAL (VALUES \{vals_upd}) AS c(col_name, old_val, new_val) WHERE c.old_val IS DISTINCT FROM c.new_val",
       )

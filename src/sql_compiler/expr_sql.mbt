@@ -217,6 +217,7 @@ pub fn compile_expr_sql(
   subst_map~ : Map[String, String] = Map([]),
   param_slots~ : Map[String, String] = Map([]),
   target_div_scale~ : Int32? = None,
+  visible_or_conds~ : Map[@ontology.ColRef, String] = Map([]),
 ) -> String {
   match expr {
     @ontology.Expr::LitInt(n) => "\{n}::bigint"
@@ -244,6 +245,7 @@ pub fn compile_expr_sql(
         col_types~,
         subst_map~,
         param_slots~,
+        visible_or_conds~,
       )
       let tbl = quote_pg_ident(entity)
       let qcol = quote_pg_ident(col)
@@ -287,6 +289,7 @@ pub fn compile_expr_sql(
         subst_map~,
         param_slots~,
         target_div_scale=inner_div_scale,
+        visible_or_conds~,
       )
       match op {
         @ontology.UnaryOp::Not => "(NOT (\{s}))"
@@ -313,6 +316,7 @@ pub fn compile_expr_sql(
         subst_map~,
         param_slots~,
         target_div_scale=child_div_scale,
+        visible_or_conds~,
       )
       let r = compile_expr_sql(
         rhs,
@@ -321,6 +325,7 @@ pub fn compile_expr_sql(
         subst_map~,
         param_slots~,
         target_div_scale=child_div_scale,
+        visible_or_conds~,
       )
       match op {
         @ontology.BinaryOp::Add =>
@@ -363,6 +368,7 @@ pub fn compile_expr_sql(
         col_types~,
         subst_map~,
         param_slots~,
+        visible_or_conds~,
       )
       let t = compile_expr_sql(
         then_expr,
@@ -371,6 +377,7 @@ pub fn compile_expr_sql(
         subst_map~,
         param_slots~,
         target_div_scale~,
+        visible_or_conds~,
       )
       let e = compile_expr_sql(
         else_expr,
@@ -379,10 +386,13 @@ pub fn compile_expr_sql(
         subst_map~,
         param_slots~,
         target_div_scale~,
+        visible_or_conds~,
       )
       "(CASE WHEN (\{c}) THEN (\{t}) ELSE (\{e}) END)"
     }
     @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
+      // Policy-aware evaluation (`D-09.2` Q2): unauthorized branches ALWAYS evaluate to
+      // `fallback` even when the underlying column is non-NULL (never degrades to `COALESCE`).
       let c = compile_expr_sql(
         col_expr,
         table_alias~,
@@ -390,6 +400,7 @@ pub fn compile_expr_sql(
         subst_map~,
         param_slots~,
         target_div_scale~,
+        visible_or_conds~,
       )
       let f = compile_expr_sql(
         fallback,
@@ -398,8 +409,37 @@ pub fn compile_expr_sql(
         subst_map~,
         param_slots~,
         target_div_scale~,
+        visible_or_conds~,
       )
-      "COALESCE((\{c}), (\{f}))"
+      let reads = @ontology.extract_expr_reads(col_expr)
+      if visible_or_conds.length() == 0 || reads.length() == 0 {
+        "(\{c})"
+      } else {
+        let conds : Array[String] = []
+        let mut forced_false = false
+        for cr in reads {
+          match visible_or_conds.get(cr) {
+            Some("TRUE") => ()
+            Some("FALSE") => forced_false = true
+            Some(cond_sql) => conds.push("(\{cond_sql})")
+            None => ()
+          }
+        }
+        if forced_false {
+          "(\{f})"
+        } else if conds.length() == 0 {
+          "(\{c})"
+        } else {
+          let cbuf = StringBuilder()
+          for i = 0; i < conds.length(); i = i + 1 {
+            if i > 0 {
+              cbuf.write_string(" AND ")
+            }
+            cbuf.write_string(conds[i])
+          }
+          "(CASE WHEN (\{cbuf.to_string()}) IS TRUE THEN (\{c}) ELSE (\{f}) END)"
+        }
+      }
     }
   }
 }

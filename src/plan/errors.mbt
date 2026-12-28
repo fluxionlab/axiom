@@ -87,4 +87,38 @@ pub(all) suberror PlanError {
   InvalidTimerTimezone(timer~ : String, timezone~ : String)
   DuplicateExternalProcessDeclaration(process~ : String)
   InvalidExternalProcessSpec(process~ : String, reason~ : String)
+  CallerNamedSubjectLivenessForbidden(context~ : String, reason~ : String)
+  UnauthorizedLivenessDependency(
+    context~ : String,
+    entity~ : String,
+    col~ : String,
+  )
+  OnlyByPredicateMissing(query~ : String, entity~ : String, col~ : String)
+  OnlyToExcludeCannotGrantAccess(context~ : String, entity~ : String)
+  OnlyToExcludeParamProbeForbidden(
+    policy~ : String,
+    entity~ : String,
+    param~ : String,
+  )
+  CountOnlyViolation(query~ : String, entity~ : String, reason~ : String)
+  ImplicitConfidentialControlFlowLeak(interaction~ : String, reason~ : String)
+  DerivedSensitivityLeak(
+    entity~ : String,
+    col~ : String,
+    source_entity~ : String,
+    source_col~ : String,
+    required_sensitivity~ : String,
+  )
+  OutboxColumnNotVisible(outbox~ : String, entity~ : String, col~ : String)
+  ExternalProcessColumnNotVisible(
+    process~ : String,
+    entity~ : String,
+    col~ : String,
+  )
+  InvalidPersonalSubjectPath(
+    entity~ : String,
+    col~ : String,
+    subject_entity~ : String,
+    reason~ : String,
+  )
 }

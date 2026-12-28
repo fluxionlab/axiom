@@ -191,17 +191,52 @@ pub(all) enum NearestExecutionMode {
 
 ///|
 /// Compiled read-only query plan including resolved policies, cursor anchor fallback,
-/// and dual-mode `Nearest` selection.
+/// count-only flag, and dual-mode `Nearest` selection.
 #derive(Eq, Debug)
 pub(all) struct CompiledQueryPlan {
   name : String
   entity : String
   applicable_policies : ReadOnlyArray[@ontology.PolicySpec]
   has_row_excluding_policy : Bool
+  is_count_only : Bool
   has_erasable_sort_col : Bool
   cursor_fallback_to_immutable_anchor : Bool
   nearest_mode : NearestExecutionMode?
   effective_order_by : ReadOnlyArray[(String, @ontology.SortDir)]
+}
+
+///|
+/// Single foreign-key hop along a `Personal(subject_entity, subject_path)` ownership chain:
+/// `from_entity.fk_col -> to_entity.parent_ref_col`.
+#derive(Eq, Debug)
+pub(all) struct SubjectPathHop {
+  from_entity : String
+  fk_col : String
+  to_entity : String
+  parent_ref_col : String
+}
+
+///|
+/// Compiled per-table erasure specification for one business table holding `Personal` columns
+/// owned by a given `subject_entity` (`D-09.3`).
+#derive(Eq, Debug)
+pub(all) struct SubjectErasureTarget {
+  entity : String
+  personal_cols : ReadOnlyArray[String]
+  /// Empty when `entity == subject_entity` (match by `id = $subject_id`);
+  /// otherwise ordered FK hops from `entity` to `subject_entity`.
+  path_hops : ReadOnlyArray[SubjectPathHop]
+}
+
+///|
+/// Compiled cross-database erasure plan for a single `subject_entity` (`D-09.3`).
+#derive(Eq, Debug)
+pub(all) struct SubjectErasurePlan {
+  subject_entity : String
+  targets : ReadOnlyArray[SubjectErasureTarget]
+  /// Direct child entities referencing `subject_entity` via FK/ImmutableRef/Personal path
+  /// that must reject late writes once `subject_entity._erased = TRUE`.
+  guarded_child_refs : ReadOnlyArray[(String, String, String)]
 }
 
 ///|
@@ -238,6 +273,7 @@ pub struct CompiledPlan {
     (String, CompiledInteractionPlan),
   ]
   priv compiled_queries : ReadOnlyArray[CompiledQueryPlan]
+  priv erasure_plans : ReadOnlyArray[SubjectErasurePlan]
   priv listing_items : ReadOnlyArray[ListingItem]
 }
 
@@ -442,6 +478,37 @@ pub fn CompiledPlan::timer_interaction_plan(
     }
   }
   None
+}
+
+///|
+pub fn CompiledPlan::erasure_plans(
+  self : CompiledPlan,
+) -> ReadOnlyArray[SubjectErasurePlan] {
+  self.erasure_plans
+}
+
+///|
+pub fn CompiledPlan::erasure_plan(
+  self : CompiledPlan,
+  subject_entity : String,
+) -> SubjectErasurePlan? {
+  for ep in self.erasure_plans {
+    if ep.subject_entity == subject_entity {
+      return Some(ep)
+    }
+  }
+  None
+}
+
+///|
+pub fn CompiledPlan::subject_entities(
+  self : CompiledPlan,
+) -> ReadOnlyArray[String] {
+  let out : Array[String] = []
+  for ep in self.erasure_plans {
+    out.push(ep.subject_entity)
+  }
+  ReadOnlyArray::from_array(out)
 }
 
 ///|

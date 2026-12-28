@@ -1019,6 +1019,59 @@ fn validate_and_build_graph1(
     direct_entries.push((dn, ReadOnlyArray::from_array(direct_deps_map[dn])))
   }
 
+  // O1: Enforce derived column (`SameRowScalar`, `GroupAggregate`, `Extremum`, `Lookup`,
+  // `KeyedProjection`) sensitivity inheritance along the full Graph 1 topological order (`D-09.2` O1).
+  for dn in topo {
+    let target_sens = match ctx.columns.get(dn) {
+      Some(cdecl) => cdecl.sensitivity
+      None => @ontology.FieldSensitivity::Public
+    }
+    for src in direct_deps_map.get(dn).unwrap_or([]) {
+      let src_sens = match ctx.columns.get(src) {
+        Some(sc) => sc.sensitivity
+        None => @ontology.FieldSensitivity::Public
+      }
+      match src_sens {
+        @ontology.FieldSensitivity::Secret =>
+          match target_sens {
+            @ontology.FieldSensitivity::Secret => ()
+            @ontology.FieldSensitivity::Public
+            | @ontology.FieldSensitivity::Personal(..) =>
+              raise PlanError::DerivedSensitivityLeak(
+                entity=dn.entity,
+                col=dn.col,
+                source_entity=src.entity,
+                source_col=src.col,
+                required_sensitivity="Secret",
+              )
+          }
+        @ontology.FieldSensitivity::Personal(subject_entity=src_subj, ..) =>
+          match target_sens {
+            @ontology.FieldSensitivity::Secret => ()
+            @ontology.FieldSensitivity::Personal(subject_entity=tgt_subj, ..) =>
+              if tgt_subj != src_subj {
+                raise PlanError::DerivedSensitivityLeak(
+                  entity=dn.entity,
+                  col=dn.col,
+                  source_entity=src.entity,
+                  source_col=src.col,
+                  required_sensitivity="Personal(\{src_subj})",
+                )
+              }
+            @ontology.FieldSensitivity::Public =>
+              raise PlanError::DerivedSensitivityLeak(
+                entity=dn.entity,
+                col=dn.col,
+                source_entity=src.entity,
+                source_col=src.col,
+                required_sensitivity="Personal(\{src_subj})",
+              )
+          }
+        @ontology.FieldSensitivity::Public => ()
+      }
+    }
+  }
+
   let plan : DerivedGraphPlan = {
     topo_order: ReadOnlyArray::from_array(topo),
     direct_deps: ReadOnlyArray::from_array(direct_entries),

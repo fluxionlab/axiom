@@ -1860,11 +1860,11 @@ enum ScS31Host {
 
 ///|
 test "m03_s31 sql_compiler: 50-variant SqlPlanOp bijection, _Outbox_ & per-timer _timer_gen DDL, partial indexes, and async SQL ops" {
-  // 1. Verify 50-variant 1-to-1 bijection between SqlPlanOp and PlanOpTag
+  // 1. Verify 55-variant 1-to-1 bijection between SqlPlanOp and PlanOpTag
   let samples = @sql_compiler.all_sql_plan_op_variants_sample()
   let tags = @sql_compiler.all_plan_op_tags()
-  assert_eq(samples.length(), 50)
-  assert_eq(tags.length(), 50)
+  assert_eq(samples.length(), 55)
+  assert_eq(tags.length(), 55)
   let seen : Map[@sql_compiler.PlanOpTag, Bool] = Map([])
   for op in samples {
     let tg = op.op_tag()
@@ -2193,4 +2193,183 @@ test "m03_s32 sql_compiler: _CausalRoot_, _ExternalReceipt_, _ExternalProcessAtt
   // Verify bundle carries causal_receipt_ops and external_process_ops
   assert_eq(bundle.causal_receipt_ops.length(), 6)
   assert_eq(bundle.external_process_ops.length(), 8)
+}
+
+///|
+enum ScS41User {
+  Witness
+}
+
+///|
+enum ScS41Note {
+  Witness
+}
+
+///|
+test "m04_s41 sql_compiler: policy-aware VisibleOr (non-COALESCE), real IsLive EXISTS _erased=FALSE, Secret excluded from _Change_, _erased/_Idempotency_ DDL, and 6-table erasure SQL" {
+  let (auth_u, ent_u, (u_st, u_email, _u_sec)) = @ontology.define_entity(
+    ScS41User::Witness,
+    "sc_s41_user",
+    fn(m) {
+      let st = m.state_col("state", states=["active", "inactive"], initial_states=[
+        "active",
+      ])
+      let em = m.registered_personal_string(
+        "email",
+        subject_entity="sc_s41_user",
+        subject_path=["id"],
+      )
+      let sec = m.registered_secret_string("api_secret")
+      (st, em, sec)
+    },
+  )
+  let (auth_n, _, (n_owner, n_title, n_priv)) = @ontology.define_entity(
+    ScS41Note::Witness,
+    "sc_s41_note",
+    fn(m) {
+      let own = m.fact_ref(ent_u, "owner_id")
+      let t = m.registered_string("title")
+      let p = m.registered_personal_string(
+        "body",
+        subject_entity="sc_s41_user",
+        subject_path=["owner_id"],
+      )
+      (own, t, p)
+    },
+  )
+  let _ = (u_st, u_email, n_owner, n_priv)
+  let spec_u = auth_u.build_spec()
+  let spec_n = auth_n.build_spec(foreign_keys=[
+    {
+      name: "fk_n_u",
+      child_fk_col: "owner_id",
+      target_entity: "sc_s41_user",
+      parent_ref_col: "id",
+    },
+  ])
+  let plan = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "m_sc_s41",
+      entities=[spec_u, spec_n],
+      policies=[
+        @ontology.PolicySpec::new(
+          name="pol_n_owner",
+          entity="sc_s41_note",
+          shows_cols=["owner_id", "title", "body"],
+          predicate=@ontology.PolicyExpr::And(
+            @ontology.PolicyExpr::Predicate(
+              @ontology.Expr::Binary(
+                @ontology.BinaryOp::Eq,
+                @ontology.Expr::TargetCol(entity="sc_s41_note", col="owner_id"),
+                @ontology.Expr::CallerId,
+              ),
+            ),
+            @ontology.policy_is_live_entity(
+              subject_entity="sc_s41_user",
+              subject_expr=@ontology.Expr::TargetCol(
+                entity="sc_s41_note",
+                col="owner_id",
+              ),
+              live_col=Some("state"),
+              live_states=["active"],
+            ),
+          ),
+        ),
+        @ontology.PolicySpec::new(
+          name="pol_n_pub",
+          entity="sc_s41_note",
+          shows_cols=["owner_id", "title"],
+          predicate=@ontology.PolicyExpr::AllowAll,
+        ),
+      ],
+      queries=[
+        @ontology.QuerySpec::new(
+          name="q_vis_live",
+          entity="sc_s41_note",
+          projections=[@ontology.project_field(n_title)],
+          computed_projections=[
+            (
+              "safe_body",
+              @ontology.Expr::VisibleOr(
+                col_expr=@ontology.Expr::TargetCol(
+                  entity="sc_s41_note",
+                  col="body",
+                ),
+                fallback=@ontology.Expr::LitString("[HIDDEN]"),
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  ])
+
+  // 1. Business DDL includes `_erased` and all DDL includes `_Idempotency_`
+  let ddls = @sql_compiler.compile_all_ddl(plan)
+  let mut has_erased_col = false
+  let mut has_idemp_tbl = false
+  for d in ddls {
+    if d.contains("\"sc_s41_user\"") &&
+      d.contains("\"_erased\" BOOLEAN NOT NULL DEFAULT FALSE") {
+      has_erased_col = true
+    }
+    if d.contains("CREATE TABLE IF NOT EXISTS \"_Idempotency_\"") {
+      has_idemp_tbl = true
+    }
+  }
+  assert_true(has_erased_col)
+  assert_true(has_idemp_tbl)
+
+  // 2. Policy-aware `VisibleOr` uses CASE WHEN (...) IS TRUE (NOT COALESCE) + real IsLive EXISTS `_erased` = FALSE
+  let cq = @sql_compiler.compile_read_query(
+    plan,
+    plan.query_spec("q_vis_live").unwrap(),
+    plan.compiled_query("q_vis_live").unwrap(),
+  )
+  assert_true(cq.sql.contains("CASE WHEN"))
+  assert_true(
+    cq.sql.contains("IS TRUE THEN (t.\"body\") ELSE ('[HIDDEN]') END"),
+  )
+  assert_false(cq.sql.contains("COALESCE((t.\"body\")"))
+  assert_true(
+    cq.sql.contains(
+      "EXISTS (SELECT 1 FROM \"sc_s41_user\" AS _lv WHERE _lv.\"id\" = (t.\"owner_id\") AND _lv.\"_erased\" = FALSE AND _lv.\"state\" IN ('active'))",
+    ),
+  )
+
+  // 3. O5: Secret column `api_secret` NEVER written into `_Change_` in DML ops
+  match @sql_compiler.compile_set_birth_with_change_op(spec_u) {
+    @sql_compiler.SqlPlanOp::SetBirthWithChange(sql~, ..) => {
+      assert_true(sql.contains("'email'"))
+      assert_false(sql.contains("'api_secret'"))
+    }
+    _ => fail("expected SetBirthWithChange")
+  }
+  match @sql_compiler.compile_fold_writeback_op(spec_u) {
+    @sql_compiler.SqlPlanOp::FoldWriteBackWithChange(sql~, ..) => {
+      assert_true(sql.contains("'email'"))
+      assert_false(sql.contains("'api_secret'"))
+    }
+    _ => fail("expected FoldWriteBackWithChange")
+  }
+
+  // 4. Subject erasure SQL for all 6 internal tables uses single `$1::text` param
+  let ep = plan.erasure_plan("sc_s41_user").unwrap()
+  let ops : Array[@sql_compiler.SqlPlanOp] = [
+    @sql_compiler.compile_subject_erase_change_table_op(ep),
+    @sql_compiler.compile_subject_erase_outbox_table_op(ep),
+    @sql_compiler.compile_subject_erase_idempotency_table_op(),
+    @sql_compiler.compile_subject_erase_receipt_table_op(ep),
+    @sql_compiler.compile_subject_erase_causal_root_table_op(ep),
+    @sql_compiler.compile_subject_erase_ep_attempt_table_op(ep),
+  ]
+  for op in ops {
+    match op {
+      @sql_compiler.SqlPlanOp::SubjectEraseTable(sql~, ..) => {
+        assert_true(sql.contains("$1::text"))
+        assert_false(sql.contains("$2"))
+      }
+      _ => fail("expected SubjectEraseTable")
+    }
+  }
 }

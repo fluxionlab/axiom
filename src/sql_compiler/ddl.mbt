@@ -288,7 +288,8 @@ pub fn compile_entity_table_ddl(
   let tbl = quote_pg_ident(spec.name())
   buf.write_string("CREATE TABLE IF NOT EXISTS \{tbl} (\n")
   buf.write_string("  \"id\" TEXT COLLATE \"C\" PRIMARY KEY,\n")
-  buf.write_string("  \"_version\" BIGINT NOT NULL DEFAULT 1")
+  buf.write_string("  \"_version\" BIGINT NOT NULL DEFAULT 1,\n")
+  buf.write_string("  \"_erased\" BOOLEAN NOT NULL DEFAULT FALSE")
 
   for c in spec.columns() {
     buf.write_string(",\n  ")
@@ -590,6 +591,23 @@ pub fn compile_group_anchor_table_ddl() -> String {
 }
 
 ///|
+/// Compiles PostgreSQL 18 DDL for the permanent `"_Idempotency_"` replay table (`D-09.2` O3, `D-09.3`).
+pub fn compile_idempotency_table_ddl() -> String {
+  (
+    #|CREATE TABLE IF NOT EXISTS "_Idempotency_" (
+    #|  "interaction_name" TEXT COLLATE "C" NOT NULL,
+    #|  "idempotency_key" TEXT COLLATE "C" NOT NULL,
+    #|  "caller_id" TEXT COLLATE "C" NOT NULL,
+    #|  "payload_sha256" TEXT COLLATE "C" NOT NULL,
+    #|  "subject_id" TEXT COLLATE "C",
+    #|  "outcome_json" TEXT NOT NULL,
+    #|  "created_at_ms" BIGINT NOT NULL,
+    #|  PRIMARY KEY ("interaction_name", "idempotency_key", "caller_id")
+    #|)
+  )
+}
+
+///|
 /// Compiles PostgreSQL 18 DDL for the monotonic outbox ID sequence `"_outbox_id_seq"`.
 pub fn compile_outbox_sequence_ddl() -> String {
   "CREATE SEQUENCE IF NOT EXISTS \"_outbox_id_seq\""
@@ -794,6 +812,16 @@ pub fn compile_index_ddl(
             )
           ) ||
           (
+            idx.entity == "_Idempotency_" &&
+            (
+              col_name == "interaction_name" ||
+              col_name == "idempotency_key" ||
+              col_name == "caller_id" ||
+              col_name == "payload_sha256" ||
+              col_name == "subject_id"
+            )
+          ) ||
+          (
             idx.entity == "_ExternalProcessAttempt_" &&
             (
               col_name == "process_name" ||
@@ -867,6 +895,7 @@ pub fn compile_all_ddl(plan : @plan.CompiledPlan) -> ReadOnlyArray[String] {
   stmts.push(compile_change_table_ddl())
   stmts.push(compile_dispatch_reached_table_ddl())
   stmts.push(compile_group_anchor_table_ddl())
+  stmts.push(compile_idempotency_table_ddl())
   stmts.push(compile_causal_root_table_ddl())
   stmts.push(compile_external_receipt_sequence_ddl())
   stmts.push(compile_external_receipt_table_ddl())

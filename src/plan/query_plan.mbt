@@ -46,6 +46,7 @@ fn policy_expr_is_partition_only(
     @ontology.PolicyExpr::DenyAll
     | @ontology.PolicyExpr::Has(..)
     | @ontology.PolicyExpr::IsLive(..)
+    | @ontology.PolicyExpr::IsLiveEntity(..)
     | @ontology.PolicyExpr::OnlyToExclude => false
     @ontology.PolicyExpr::OnlyBy(col~) => col == pcol
     @ontology.PolicyExpr::Predicate(expr) => {
@@ -181,6 +182,7 @@ fn collect_eq_branches_from_policy_expr(
     | @ontology.PolicyExpr::OnlyToExclude
     | @ontology.PolicyExpr::Has(..)
     | @ontology.PolicyExpr::IsLive(..)
+    | @ontology.PolicyExpr::IsLiveEntity(..)
     | @ontology.PolicyExpr::Not(_) => [[]]
     @ontology.PolicyExpr::Predicate(expr) =>
       collect_eq_branches_from_expr(expr, entity)
@@ -355,6 +357,41 @@ fn compute_entity_visible_cols(
 }
 
 ///|
+/// Computes the union of `shows_cols` across all allow/only_by policies on `entity`
+/// (used to validate `Expr::VisibleOr` partial-branch visibility, `D-09.2` Q2).
+/// Returns `None` if at least one allow policy is unrestricted (`shows_cols.length() == 0`).
+fn compute_entity_any_branch_visible_cols(
+  policies : Array[@ontology.PolicySpec],
+  entity : String,
+) -> Map[String, Bool]? {
+  let allow_policies : Array[@ontology.PolicySpec] = []
+  for p in policies {
+    if p.entity != entity {
+      continue
+    }
+    match p.mode {
+      @ontology.PolicyMode::Allow | @ontology.PolicyMode::OnlyBy(..) =>
+        allow_policies.push(p)
+      @ontology.PolicyMode::CountOnly | @ontology.PolicyMode::OnlyToExclude =>
+        ()
+    }
+  }
+  if allow_policies.length() == 0 {
+    return Some(Map([]))
+  }
+  let union_map : Map[String, Bool] = Map([])
+  for p in allow_policies {
+    if p.shows_cols.length() == 0 {
+      return None
+    }
+    for c in p.shows_cols {
+      union_map[c] = true
+    }
+  }
+  Some(union_map)
+}
+
+///|
 fn check_col_not_secret_and_visible(
   ctx : CompileCtx,
   context : String,
@@ -364,7 +401,30 @@ fn check_col_not_secret_and_visible(
   visible_cols : Map[String, Bool]?,
   is_outcome~ : Bool = false,
 ) -> Unit raise PlanError {
-  if col == "id" || col == "_version" {
+  if col == "id" {
+    return
+  }
+  if col == "_version" {
+    // Q1: Hidden `_version` on root or joined rows must be rejected when `shows_cols` restricts visibility
+    match visible_cols {
+      Some(allowed) =>
+        if !allowed.contains("_version") {
+          if is_outcome {
+            raise PlanError::OutcomeColumnNotVisible(
+              interaction=query_name,
+              entity~,
+              col~,
+            )
+          } else {
+            raise PlanError::QueryColumnNotVisible(
+              query=query_name,
+              entity~,
+              col~,
+            )
+          }
+        }
+      None => ()
+    }
     return
   }
   let cr = @ontology.ColRef::new(entity, col)
@@ -510,7 +570,8 @@ fn validate_query_expr(
       )
     }
     @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
-      // `VisibleOr` permits reading a partially-visible non-Secret column with a fallback
+      // Q2: `VisibleOr` permits reading a non-Secret column that is authorized in at least
+      // one allow policy branch (never Secret, never completely hidden across all branches).
       for cr in @ontology.extract_expr_reads(col_expr) {
         if cr.col != "id" {
           match ctx.columns.get(cr) {
@@ -528,7 +589,23 @@ fn validate_query_expr(
                     entity=cr.entity,
                     col=cr.col,
                   )
-                _ => ()
+                @ontology.FieldSensitivity::Public
+                | @ontology.FieldSensitivity::Personal(..) =>
+                  match
+                    compute_entity_any_branch_visible_cols(
+                      all_policies,
+                      cr.entity,
+                    ) {
+                    Some(any_vis) =>
+                      if !any_vis.contains(cr.col) {
+                        raise PlanError::QueryColumnNotVisible(
+                          query=query_name,
+                          entity=cr.entity,
+                          col=cr.col,
+                        )
+                      }
+                    None => ()
+                  }
               }
           }
         }
@@ -538,6 +615,142 @@ fn validate_query_expr(
         fallback,
       )
     }
+  }
+}
+
+///|
+/// Finds any `Expr::Param(name)` inside an `@ontology.Expr` (for Q7 OnlyToExclude probe ban).
+fn find_first_param_in_expr(expr : @ontology.Expr) -> String? {
+  match expr {
+    @ontology.Expr::Param(name) => Some(name)
+    @ontology.Expr::LitInt(_)
+    | @ontology.Expr::LitDecimal(..)
+    | @ontology.Expr::LitString(_)
+    | @ontology.Expr::LitBool(_)
+    | @ontology.Expr::LitNull
+    | @ontology.Expr::TargetCol(..)
+    | @ontology.Expr::CauseCol(..)
+    | @ontology.Expr::JoinCol(..)
+    | @ontology.Expr::ArgField(_)
+    | @ontology.Expr::TargetPk
+    | @ontology.Expr::CausePk
+    | @ontology.Expr::CallerId
+    | @ontology.Expr::NowMs => None
+    @ontology.Expr::EntityCol(row_id_expr~, ..) =>
+      find_first_param_in_expr(row_id_expr)
+    @ontology.Expr::Unary(_, inner) => find_first_param_in_expr(inner)
+    @ontology.Expr::Binary(_, lhs, rhs) =>
+      match find_first_param_in_expr(lhs) {
+        Some(p) => Some(p)
+        None => find_first_param_in_expr(rhs)
+      }
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) =>
+      match find_first_param_in_expr(cond) {
+        Some(p) => Some(p)
+        None =>
+          match find_first_param_in_expr(then_expr) {
+            Some(p) => Some(p)
+            None => find_first_param_in_expr(else_expr)
+          }
+      }
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) =>
+      match find_first_param_in_expr(col_expr) {
+        Some(p) => Some(p)
+        None => find_first_param_in_expr(fallback)
+      }
+  }
+}
+
+///|
+fn find_first_param_in_policy_expr(pe : @ontology.PolicyExpr) -> String? {
+  match pe {
+    @ontology.PolicyExpr::AllowAll
+    | @ontology.PolicyExpr::DenyAll
+    | @ontology.PolicyExpr::OnlyToExclude => None
+    @ontology.PolicyExpr::OnlyBy(col~) => Some(col)
+    @ontology.PolicyExpr::Predicate(expr)
+    | @ontology.PolicyExpr::IsLive(subject_expr=expr, ..)
+    | @ontology.PolicyExpr::IsLiveEntity(subject_expr=expr, ..) =>
+      find_first_param_in_expr(expr)
+    @ontology.PolicyExpr::Has(predicate~, ..) =>
+      find_first_param_in_policy_expr(predicate)
+    @ontology.PolicyExpr::And(a, b) | @ontology.PolicyExpr::Or(a, b) =>
+      match find_first_param_in_policy_expr(a) {
+        Some(p) => Some(p)
+        None => find_first_param_in_policy_expr(b)
+      }
+    @ontology.PolicyExpr::Not(inner) => find_first_param_in_policy_expr(inner)
+  }
+}
+
+///|
+fn policy_expr_contains_only_to_exclude(pe : @ontology.PolicyExpr) -> Bool {
+  match pe {
+    @ontology.PolicyExpr::OnlyToExclude => true
+    @ontology.PolicyExpr::AllowAll
+    | @ontology.PolicyExpr::DenyAll
+    | @ontology.PolicyExpr::Predicate(_)
+    | @ontology.PolicyExpr::OnlyBy(..)
+    | @ontology.PolicyExpr::IsLive(..)
+    | @ontology.PolicyExpr::IsLiveEntity(..) => false
+    @ontology.PolicyExpr::Has(predicate~, ..) =>
+      policy_expr_contains_only_to_exclude(predicate)
+    @ontology.PolicyExpr::And(a, b) | @ontology.PolicyExpr::Or(a, b) =>
+      policy_expr_contains_only_to_exclude(a) ||
+      policy_expr_contains_only_to_exclude(b)
+    @ontology.PolicyExpr::Not(inner) =>
+      policy_expr_contains_only_to_exclude(inner)
+  }
+}
+
+///|
+fn collect_onlyby_cols_from_policy_expr(
+  pe : @ontology.PolicyExpr,
+  out : Array[String],
+) -> Unit {
+  match pe {
+    @ontology.PolicyExpr::OnlyBy(col~) =>
+      if !out.contains(col) {
+        out.push(col)
+      }
+    @ontology.PolicyExpr::AllowAll
+    | @ontology.PolicyExpr::DenyAll
+    | @ontology.PolicyExpr::Predicate(_)
+    | @ontology.PolicyExpr::OnlyToExclude
+    | @ontology.PolicyExpr::IsLive(..)
+    | @ontology.PolicyExpr::IsLiveEntity(..) => ()
+    @ontology.PolicyExpr::Has(predicate~, ..) =>
+      collect_onlyby_cols_from_policy_expr(predicate, out)
+    @ontology.PolicyExpr::And(a, b) | @ontology.PolicyExpr::Or(a, b) => {
+      collect_onlyby_cols_from_policy_expr(a, out)
+      collect_onlyby_cols_from_policy_expr(b, out)
+    }
+    @ontology.PolicyExpr::Not(inner) =>
+      collect_onlyby_cols_from_policy_expr(inner, out)
+  }
+}
+
+///|
+/// Checks whether `expr` top-level conjunctive (`AND`) chain binds
+/// `TargetCol(entity, col) == Param(p)` where `p` is a required parameter (`D-09.2` Q6).
+fn expr_binds_required_col_param(
+  expr : @ontology.Expr,
+  entity : String,
+  col : String,
+  required_params : Map[String, Bool],
+) -> Bool {
+  match expr {
+    @ontology.Expr::Binary(@ontology.BinaryOp::And, l, r) =>
+      expr_binds_required_col_param(l, entity, col, required_params) ||
+      expr_binds_required_col_param(r, entity, col, required_params)
+    @ontology.Expr::Binary(@ontology.BinaryOp::Eq, l, r) =>
+      match (l, r) {
+        (@ontology.Expr::TargetCol(entity=e, col=c), @ontology.Expr::Param(p))
+        | (@ontology.Expr::Param(p), @ontology.Expr::TargetCol(entity=e, col=c)) =>
+          e == entity && c == col && required_params.contains(p)
+        _ => false
+      }
+    _ => false
   }
 }
 
@@ -626,7 +839,9 @@ fn validate_vector_indexes_policies_and_outcomes(
     }
   }
 
-  // 2. Validate policies
+  // 2. Validate policies (including Q5 IsLive dual-layer lock, Q7 OnlyToExclude, Q8 CountOnly)
+  let ent_has_positive_policy : Map[String, Bool] = Map([])
+  let ent_has_only_to_exclude : Map[String, Bool] = Map([])
   for pol in all_policies {
     if !ctx.entities.contains(pol.entity) {
       raise PlanError::UnknownEntity(
@@ -646,7 +861,17 @@ fn validate_vector_indexes_policies_and_outcomes(
       }
     }
     match pol.mode {
-      @ontology.PolicyMode::OnlyBy(col~) =>
+      @ontology.PolicyMode::Allow => {
+        ent_has_positive_policy[pol.entity] = true
+        if policy_expr_contains_only_to_exclude(pol.predicate) {
+          raise PlanError::OnlyToExcludeCannotGrantAccess(
+            context="policy:\{pol.name}",
+            entity=pol.entity,
+          )
+        }
+      }
+      @ontology.PolicyMode::OnlyBy(col~) => {
+        ent_has_positive_policy[pol.entity] = true
         if col != "id" &&
           !ctx.columns.contains(@ontology.ColRef::new(pol.entity, col)) {
           raise PlanError::UnknownColumn(
@@ -655,7 +880,75 @@ fn validate_vector_indexes_policies_and_outcomes(
             context="policy_only_by:\{pol.name}",
           )
         }
-      _ => ()
+        if policy_expr_contains_only_to_exclude(pol.predicate) {
+          raise PlanError::OnlyToExcludeCannotGrantAccess(
+            context="policy:\{pol.name}",
+            entity=pol.entity,
+          )
+        }
+      }
+      @ontology.PolicyMode::CountOnly => {
+        ent_has_positive_policy[pol.entity] = true
+        if pol.shows_cols.length() > 0 {
+          raise PlanError::CountOnlyViolation(
+            query="policy:\{pol.name}",
+            entity=pol.entity,
+            reason="CountOnly policy must not declare non-empty shows_cols (Q8)",
+          )
+        }
+        if policy_expr_contains_only_to_exclude(pol.predicate) {
+          raise PlanError::OnlyToExcludeCannotGrantAccess(
+            context="policy:\{pol.name}",
+            entity=pol.entity,
+          )
+        }
+      }
+      @ontology.PolicyMode::OnlyToExclude => {
+        ent_has_only_to_exclude[pol.entity] = true
+        // Q7: OnlyToExclude policies cannot accept caller parameter probes
+        match find_first_param_in_policy_expr(pol.predicate) {
+          Some(bad_param) =>
+            raise PlanError::OnlyToExcludeParamProbeForbidden(
+              policy=pol.name,
+              entity=pol.entity,
+              param=bad_param,
+            )
+          None => ()
+        }
+      }
+    }
+    // Q5: Validate IsLive / IsLiveEntity inside every policy predicate
+    validate_is_live_in_policy_expr(
+      ctx,
+      all_policies,
+      "policy:\{pol.name}",
+      Some(pol.entity),
+      pol.predicate,
+    )
+  }
+
+  // Q7: Reject entities that declare OnlyToExclude with zero positive Allow/OnlyBy/CountOnly policies
+  for ent_name, _ in ent_has_only_to_exclude {
+    if !ent_has_positive_policy.contains(ent_name) {
+      raise PlanError::OnlyToExcludeCannotGrantAccess(
+        context="entity_policies:\{ent_name}",
+        entity=ent_name,
+      )
+    }
+  }
+
+  // Q5: Validate IsLive / IsLiveEntity inside every interaction's `caller_policy`
+  for inter in ctx.all_interactions {
+    match inter.caller_policy {
+      Some(cp) =>
+        validate_is_live_in_policy_expr(
+          ctx,
+          all_policies,
+          "interaction_caller_policy:\{inter.name}",
+          None,
+          cp,
+        )
+      None => ()
     }
   }
 
@@ -731,6 +1024,12 @@ fn validate_and_compile_queries(
       raise PlanError::DuplicateQueryDeclaration(query=q.name)
     }
     seen_q[q.name] = true
+    if q.entity.has_prefix("_") {
+      raise PlanError::InvalidQuerySpec(
+        query=q.name,
+        reason="direct public query over internal system table '\{q.entity}' is forbidden (O5)",
+      )
+    }
     let root_spec = match ctx.entities.get(q.entity) {
       None =>
         raise PlanError::UnknownEntity(
@@ -743,15 +1042,36 @@ fn validate_and_compile_queries(
     // Collect applicable policies on root entity
     let app_policies : Array[@ontology.PolicySpec] = []
     let mut has_row_excluding_policy = false
+    let mut has_non_onlyby_allow = false
+    let onlyby_cols : Array[String] = []
     for pol in all_policies {
       if pol.entity == q.entity {
         app_policies.push(pol)
+        let nested_ob : Array[String] = []
+        collect_onlyby_cols_from_policy_expr(pol.predicate, nested_ob)
+        for nc in nested_ob {
+          if !onlyby_cols.contains(nc) {
+            onlyby_cols.push(nc)
+          }
+        }
         match pol.mode {
-          @ontology.PolicyMode::Allow =>
+          @ontology.PolicyMode::Allow => {
+            if nested_ob.length() == 0 {
+              has_non_onlyby_allow = true
+            }
             if pol.predicate != @ontology.PolicyExpr::AllowAll {
               has_row_excluding_policy = true
             }
-          _ => has_row_excluding_policy = true
+          }
+          @ontology.PolicyMode::OnlyBy(col~) => {
+            has_row_excluding_policy = true
+            if !onlyby_cols.contains(col) {
+              onlyby_cols.push(col)
+            }
+          }
+          @ontology.PolicyMode::CountOnly
+          | @ontology.PolicyMode::OnlyToExclude =>
+            has_row_excluding_policy = true
         }
       }
     }
@@ -760,9 +1080,47 @@ fn validate_and_compile_queries(
       q.entity,
     )
 
+    // Q6: Under `PolicyMode::OnlyBy(col)` (with no alternative `Allow` policy), the query MUST
+    // enforce `col = $caller_param` via a required caller parameter (either declared in `q.params`
+    // for policy pushdown or explicitly bound in top-level conjunctive `q.filter`).
+    if onlyby_cols.length() > 0 && !has_non_onlyby_allow {
+      let req_params : Map[String, Bool] = Map([])
+      for p in q.params {
+        if p.required {
+          req_params[p.name] = true
+        }
+      }
+      for ob_col in onlyby_cols {
+        let bound_by_req_param = req_params.contains(ob_col)
+        let bound_by_filter = match q.filter {
+          Some(qf) =>
+            expr_binds_required_col_param(
+              qf.expr(),
+              q.entity,
+              ob_col,
+              req_params,
+            )
+          None => false
+        }
+        if !bound_by_req_param && !bound_by_filter {
+          raise PlanError::OnlyByPredicateMissing(
+            query=q.name,
+            entity=q.entity,
+            col=ob_col,
+          )
+        }
+      }
+    }
+
     // Validate multi-hop `LEFT JOIN` path chain
     let join_entities : Map[String, String] = Map([])
     for hop in q.joins {
+      if hop.target_entity.has_prefix("_") {
+        raise PlanError::InvalidQuerySpec(
+          query=q.name,
+          reason="join over internal system table '\{hop.target_entity}' is forbidden (O5)",
+        )
+      }
       if hop.join_alias == "" ||
         hop.join_alias == "t" ||
         join_entities.contains(hop.join_alias) {
@@ -810,13 +1168,54 @@ fn validate_and_compile_queries(
       join_entities[hop.join_alias] = hop.target_entity
     }
 
-    // Validate projections
+    // Validate projections & Q8/Q9 CountOnly strict scalar-only enforcement (no rows, no cursor)
     let is_group_query = q.group_by.length() > 0 || q.aggregates.length() > 0
-    if count_only_mode && (!is_group_query || q.projections.length() > 0) {
-      raise PlanError::InvalidQuerySpec(
-        query=q.name,
-        reason="count-only policy forbids row-returning projections",
-      )
+    if count_only_mode {
+      if q.projections.length() > 0 ||
+        q.join_projections.length() > 0 ||
+        q.computed_projections.length() > 0 {
+        raise PlanError::CountOnlyViolation(
+          query=q.name,
+          entity=q.entity,
+          reason="CountOnly policy forbids row-returning projections (Q8)",
+        )
+      }
+      if q.order_by.length() > 0 || q.limit is Some(_) {
+        raise PlanError::CountOnlyViolation(
+          query=q.name,
+          entity=q.entity,
+          reason="CountOnly policy forbids cursor pagination, limit, and order_by (Q9)",
+        )
+      }
+      if q.group_by.length() > 0 || q.nearest is Some(_) {
+        raise PlanError::CountOnlyViolation(
+          query=q.name,
+          entity=q.entity,
+          reason="CountOnly policy allows only scalar CountAll without GROUP BY or Nearest (Q8/Q9)",
+        )
+      }
+      if q.aggregates.length() == 0 {
+        raise PlanError::CountOnlyViolation(
+          query=q.name,
+          entity=q.entity,
+          reason="CountOnly policy requires scalar CountAll aggregate (Q8)",
+        )
+      }
+      for agg in q.aggregates {
+        match agg.op {
+          @ontology.QueryAggOp::CountAll => ()
+          @ontology.QueryAggOp::CountCol(..)
+          | @ontology.QueryAggOp::Sum(..)
+          | @ontology.QueryAggOp::Min(..)
+          | @ontology.QueryAggOp::Max(..)
+          | @ontology.QueryAggOp::Avg(..) =>
+            raise PlanError::CountOnlyViolation(
+              query=q.name,
+              entity=q.entity,
+              reason="CountOnly policy forbids column-reading aggregates (Q8/Q13)",
+            )
+        }
+      }
     }
     for pcol in q.projections {
       if pcol.entity() != q.entity {
@@ -843,7 +1242,14 @@ fn validate_and_compile_queries(
             reason="join_projection references unknown join alias '\{jalias}'",
           )
         Some(jent) => {
-          let (_, jvis) = compute_entity_visible_cols(all_policies, jent)
+          let (j_co, jvis) = compute_entity_visible_cols(all_policies, jent)
+          if j_co {
+            raise PlanError::CountOnlyViolation(
+              query=q.name,
+              entity=jent,
+              reason="cannot project column from CountOnly joined entity '\{jent}'",
+            )
+          }
           check_col_not_secret_and_visible(
             ctx,
             "query_join_projection:\{q.name}",
@@ -854,6 +1260,19 @@ fn validate_and_compile_queries(
           )
         }
       }
+    }
+    // Q2/Q3: Validate computed projection expressions (e.g. `VisibleOr` or computed fields)
+    for cp in q.computed_projections {
+      let (_, cexpr) = cp
+      validate_query_expr(
+        ctx,
+        q.name,
+        q.entity,
+        join_entities,
+        root_visible_cols,
+        all_policies,
+        cexpr,
+      )
     }
 
     // Validate filter expression
@@ -869,6 +1288,81 @@ fn validate_and_compile_queries(
           qf.expr(),
         )
       None => ()
+    }
+
+    // Q4: Validate related-table EXISTS / count filters against related entity's visible columns
+    for rf in q.rel_filters {
+      let (t_ent, t_fk, r_ref, pred_opt, rhs_opt) = match rf {
+        @ontology.QueryRelFilter::RelExists(
+          target_entity~,
+          target_fk_col~,
+          root_ref_col~,
+          predicate~,
+        ) => (target_entity, target_fk_col, root_ref_col, predicate, None)
+        @ontology.QueryRelFilter::RelCountCmp(
+          target_entity~,
+          target_fk_col~,
+          root_ref_col~,
+          predicate~,
+          rhs~,
+          ..
+        ) => (target_entity, target_fk_col, root_ref_col, predicate, Some(rhs))
+      }
+      if t_ent.has_prefix("_") {
+        raise PlanError::InvalidQuerySpec(
+          query=q.name,
+          reason="rel_filter over internal system table '\{t_ent}' is forbidden (O5)",
+        )
+      }
+      if !ctx.entities.contains(t_ent) {
+        raise PlanError::UnknownEntity(
+          entity=t_ent,
+          context="query_rel_filter:\{q.name}",
+        )
+      }
+      check_col_not_secret_and_visible(
+        ctx,
+        "query_rel_filter_root:\{q.name}",
+        q.name,
+        q.entity,
+        r_ref,
+        root_visible_cols,
+      )
+      let (_, rel_vis) = compute_entity_visible_cols(all_policies, t_ent)
+      check_col_not_secret_and_visible(
+        ctx,
+        "query_rel_filter_fk:\{q.name}",
+        q.name,
+        t_ent,
+        t_fk,
+        rel_vis,
+      )
+      match pred_opt {
+        Some(pred) =>
+          validate_query_expr(
+            ctx,
+            q.name,
+            t_ent,
+            Map([]),
+            rel_vis,
+            all_policies,
+            pred,
+          )
+        None => ()
+      }
+      match rhs_opt {
+        Some(rhs) =>
+          validate_query_expr(
+            ctx,
+            q.name,
+            q.entity,
+            join_entities,
+            root_visible_cols,
+            all_policies,
+            rhs,
+          )
+        None => ()
+      }
     }
 
     // Validate GROUP BY and aggregates
@@ -1147,6 +1641,7 @@ fn validate_and_compile_queries(
       entity: q.entity,
       applicable_policies: ReadOnlyArray::from_array(app_policies),
       has_row_excluding_policy,
+      is_count_only: count_only_mode,
       has_erasable_sort_col,
       cursor_fallback_to_immutable_anchor: has_erasable_sort_col,
       nearest_mode,

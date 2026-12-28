@@ -6110,3 +6110,907 @@ test "m03_s32 plan: ExternalProcessDecl & TimerDecl causal_root validations, Sec
   }
   assert_true(n_caller is Err(@plan.PlanError::InvalidExternalProcessSpec(..)))
 }
+
+///|
+enum M04PlanUser {
+  Witness
+}
+
+///|
+enum M04PlanDoc {
+  Witness
+}
+
+///|
+enum M04PlanComment {
+  Witness
+}
+
+///|
+enum M04PlanProj {
+  Witness
+}
+
+///|
+test "m04_s41 plan: Q1..Q13 query side-channel static guards (hidden _version, VisibleOr, const WHERE, Q4 RelExists/Count, Q5 IsLive dual-lock, Q6 OnlyBy, Q7 OnlyToExclude, Q8/Q9 CountOnly, Q13 aggs)" {
+  let (auth_u, ent_u, (u_state, u_email, _u_secret, u_pub)) = @ontology.define_entity(
+    M04PlanUser::Witness,
+    "m04p_user",
+    fn(m) {
+      let st = m.state_col("state", states=["active", "suspended"], initial_states=[
+        "active",
+      ])
+      let em = m.registered_personal_string(
+        "email",
+        subject_entity="m04p_user",
+        subject_path=["id"],
+      )
+      let sec = m.registered_secret_string("api_key")
+      let pub_c = m.registered_string("display_name")
+      (st, em, sec, pub_c)
+    },
+  )
+  let (auth_d, ent_d, (d_owner, d_title, d_note, d_flag, d_score, d_tok)) = @ontology.define_entity(
+    M04PlanDoc::Witness,
+    "m04p_doc",
+    fn(m) {
+      let own = m.fact_ref(ent_u, "owner_id")
+      let title = m.registered_string("title")
+      let note = m.registered_string("private_note", nullable=true)
+      let flag = m.registered_bool("hidden_flag")
+      let score = m.registered_int("hidden_score")
+      let tok = m.fact_string("share_token")
+      (own, title, note, flag, score, tok)
+    },
+  )
+  let (auth_c, _, (c_doc, c_body, _c_hidden)) = @ontology.define_entity(
+    M04PlanComment::Witness,
+    "m04p_comment",
+    fn(m) {
+      let doc_fk = m.fact_ref(ent_d, "doc_id")
+      let body = m.registered_string("body")
+      let hid = m.registered_string("mod_flag")
+      (doc_fk, body, hid)
+    },
+  )
+  let _ = (
+    u_state, u_email, d_owner, d_note, d_flag, d_score, d_tok, c_doc, c_body,
+  )
+
+  let spec_u = auth_u.build_spec()
+  let spec_d = auth_d.build_spec(foreign_keys=[
+    {
+      name: "fk_d_u",
+      child_fk_col: "owner_id",
+      target_entity: "m04p_user",
+      parent_ref_col: "id",
+    },
+  ])
+  let spec_c = auth_c.build_spec(foreign_keys=[
+    {
+      name: "fk_c_d",
+      child_fk_col: "doc_id",
+      target_entity: "m04p_doc",
+      parent_ref_col: "id",
+    },
+  ])
+
+  // Q1: Hidden `_version` on joined entity rejected when `shows_cols` omits `_version`
+  let r_q1_ver : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_q1",
+        entities=[spec_u, spec_d],
+        policies=[
+          @ontology.PolicySpec::new(
+            name="pol_u_pub",
+            entity="m04p_user",
+            shows_cols=["display_name"],
+            predicate=@ontology.PolicyExpr::AllowAll,
+          ),
+        ],
+        queries=[
+          @ontology.QuerySpec::new(
+            name="q_join_ver",
+            entity="m04p_doc",
+            joins=[
+              @ontology.QueryJoinHop::new(
+                join_alias="u",
+                from_fk_col="owner_id",
+                target_entity="m04p_user",
+              ),
+            ],
+            projections=[@ontology.project_field(d_title)],
+            join_projections=[("u", "_version", "u_ver")],
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(
+    r_q1_ver is Err(@plan.PlanError::QueryColumnNotVisible(col="_version", ..)),
+  )
+
+  // Q2: Disjunctive OR policies where only one branch shows `private_note`:
+  // direct projection rejected, `VisibleOr` accepted, `VisibleOr` on Secret rejected.
+  let pol_owner = @ontology.PolicySpec::new(
+    name="pol_owner",
+    entity="m04p_doc",
+    shows_cols=["title", "private_note"],
+    predicate=@ontology.PolicyExpr::Predicate(
+      @ontology.Expr::Binary(
+        @ontology.BinaryOp::Eq,
+        @ontology.Expr::TargetCol(entity="m04p_doc", col="owner_id"),
+        @ontology.Expr::CallerId,
+      ),
+    ),
+  )
+  let pol_pub = @ontology.PolicySpec::new(
+    name="pol_pub",
+    entity="m04p_doc",
+    shows_cols=["title"],
+    predicate=@ontology.PolicyExpr::AllowAll,
+  )
+  let r_q2_direct : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_q2a",
+        entities=[spec_u, spec_d],
+        policies=[pol_owner, pol_pub],
+        queries=[
+          @ontology.QuerySpec::new(name="q_direct_note", entity="m04p_doc", projections=[
+            @ontology.project_field(d_title),
+            @ontology.project_field(d_note),
+          ]),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(
+    r_q2_direct
+    is Err(@plan.PlanError::QueryColumnNotVisible(col="private_note", ..)),
+  )
+
+  // Q2 positive: `VisibleOr` in computed_projections succeeds
+  let p_q2_ok = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "m_q2b",
+      entities=[spec_u, spec_d],
+      policies=[pol_owner, pol_pub],
+      queries=[
+        @ontology.QuerySpec::new(
+          name="q_vis_or",
+          entity="m04p_doc",
+          projections=[@ontology.project_field(d_title)],
+          computed_projections=[
+            (
+              "safe_note",
+              @ontology.Expr::VisibleOr(
+                col_expr=@ontology.Expr::TargetCol(
+                  entity="m04p_doc",
+                  col="private_note",
+                ),
+                fallback=@ontology.Expr::LitString("[REDACTED]"),
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  ])
+  assert_true(p_q2_ok.compiled_query("q_vis_or") is Some(_))
+
+  // Q3: Hardcoded constant WHERE (`hidden_flag = true`), ORDER BY, and computed_projection on hidden col rejected
+  let r_q3_const : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_q3a",
+        entities=[spec_u, spec_d],
+        policies=[pol_pub],
+        queries=[
+          @ontology.QuerySpec::new(
+            name="q_const_where",
+            entity="m04p_doc",
+            filter=Some(
+              @ontology.query_where(
+                @ontology.Expr::Binary(
+                  @ontology.BinaryOp::Eq,
+                  @ontology.Expr::TargetCol(
+                    entity="m04p_doc",
+                    col="hidden_flag",
+                  ),
+                  @ontology.Expr::LitBool(true),
+                ),
+              ),
+            ),
+            projections=[@ontology.project_field(d_title)],
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(
+    r_q3_const
+    is Err(@plan.PlanError::QueryColumnNotVisible(col="hidden_flag", ..)),
+  )
+
+  let r_q3_comp : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_q3b",
+        entities=[spec_u, spec_d],
+        policies=[pol_pub],
+        queries=[
+          @ontology.QuerySpec::new(
+            name="q_comp_hidden",
+            entity="m04p_doc",
+            projections=[@ontology.project_field(d_title)],
+            computed_projections=[
+              (
+                "leaked_score",
+                @ontology.Expr::Binary(
+                  @ontology.BinaryOp::Add,
+                  @ontology.Expr::TargetCol(
+                    entity="m04p_doc",
+                    col="hidden_score",
+                  ),
+                  @ontology.Expr::LitInt(1L),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(
+    r_q3_comp
+    is Err(@plan.PlanError::QueryColumnNotVisible(col="hidden_score", ..)),
+  )
+
+  // Q4: Related-table `RelExists` and `RelCountCmp` filtering on hidden column on related table rejected
+  let pol_c_pub = @ontology.PolicySpec::new(
+    name="pol_c_pub",
+    entity="m04p_comment",
+    shows_cols=["doc_id", "body"],
+    predicate=@ontology.PolicyExpr::AllowAll,
+  )
+  let r_q4_exists : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_q4a",
+        entities=[spec_u, spec_d, spec_c],
+        policies=[pol_c_pub],
+        queries=[
+          @ontology.QuerySpec::new(
+            name="q_rel_exists_hidden",
+            entity="m04p_doc",
+            rel_filters=[
+              @ontology.QueryRelFilter::RelExists(
+                target_entity="m04p_comment",
+                target_fk_col="doc_id",
+                root_ref_col="id",
+                predicate=Some(
+                  @ontology.Expr::Binary(
+                    @ontology.BinaryOp::Eq,
+                    @ontology.Expr::TargetCol(
+                      entity="m04p_comment",
+                      col="mod_flag",
+                    ),
+                    @ontology.Expr::LitString("flagged"),
+                  ),
+                ),
+              ),
+            ],
+            projections=[@ontology.project_field(d_title)],
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(
+    r_q4_exists
+    is Err(@plan.PlanError::QueryColumnNotVisible(col="mod_flag", ..)),
+  )
+
+  // Q5: `IsLive` / `IsLiveEntity` dual-layer lock:
+  // (a) Caller-named param probe even with spoofed `is_caller_param_derived=false` -> CallerNamedSubjectLivenessForbidden
+  let r_q5_param : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new("m_q5a", entities=[spec_u, spec_d], policies=[
+        @ontology.PolicySpec::new(
+          name="pol_bad_islive_param",
+          entity="m04p_doc",
+          predicate=@ontology.PolicyExpr::IsLive(
+            subject_expr=@ontology.Expr::Param("target_user_id"),
+            is_caller_param_derived=false,
+          ),
+        ),
+      ]),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(
+    r_q5_param is Err(@plan.PlanError::CallerNamedSubjectLivenessForbidden(..)),
+  )
+
+  // (b) Visible FK navigation, but target `state` liveness col hidden by policy -> UnauthorizedLivenessDependency
+  let r_q5_dep : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new("m_q5b", entities=[spec_u, spec_d], policies=[
+        @ontology.PolicySpec::new(
+          name="pol_u_hide_state",
+          entity="m04p_user",
+          shows_cols=["display_name"],
+          predicate=@ontology.PolicyExpr::AllowAll,
+        ),
+        @ontology.PolicySpec::new(
+          name="pol_d_islive",
+          entity="m04p_doc",
+          shows_cols=["owner_id", "title"],
+          predicate=@ontology.policy_is_live_entity(
+            subject_entity="m04p_user",
+            subject_expr=@ontology.Expr::TargetCol(
+              entity="m04p_doc",
+              col="owner_id",
+            ),
+            live_col=Some("state"),
+            live_states=["active"],
+          ),
+        ),
+      ]),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(
+    r_q5_dep
+    is Err(@plan.PlanError::UnauthorizedLivenessDependency(col="state", ..)),
+  )
+
+  // Q6: `OnlyBy(col)` without required caller parameter binding -> OnlyByPredicateMissing
+  let r_q6 : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_q6",
+        entities=[spec_u, spec_d],
+        policies=[
+          @ontology.PolicySpec::new(
+            name="pol_onlyby_tok",
+            entity="m04p_doc",
+            mode=@ontology.PolicyMode::OnlyBy(col="share_token"),
+            shows_cols=["title"],
+            predicate=@ontology.PolicyExpr::AllowAll,
+          ),
+        ],
+        queries=[
+          @ontology.QuerySpec::new(name="q_missing_tok", entity="m04p_doc", projections=[
+            @ontology.project_field(d_title),
+          ]),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(
+    r_q6 is Err(@plan.PlanError::OnlyByPredicateMissing(col="share_token", ..)),
+  )
+
+  // Q7: `OnlyToExclude` alone cannot grant access; param probe inside OnlyToExclude forbidden
+  let r_q7_alone : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new("m_q7a", entities=[spec_u, spec_d], policies=[
+        @ontology.PolicySpec::new(
+          name="pol_excl_alone",
+          entity="m04p_doc",
+          mode=@ontology.PolicyMode::OnlyToExclude,
+          predicate=@ontology.PolicyExpr::Predicate(
+            @ontology.Expr::TargetCol(entity="m04p_doc", col="hidden_flag"),
+          ),
+        ),
+      ]),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(
+    r_q7_alone is Err(@plan.PlanError::OnlyToExcludeCannotGrantAccess(..)),
+  )
+
+  let r_q7_param : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new("m_q7b", entities=[spec_u, spec_d], policies=[
+        pol_pub,
+        @ontology.PolicySpec::new(
+          name="pol_excl_probe",
+          entity="m04p_doc",
+          mode=@ontology.PolicyMode::OnlyToExclude,
+          predicate=@ontology.PolicyExpr::Predicate(
+            @ontology.Expr::Binary(
+              @ontology.BinaryOp::Eq,
+              @ontology.Expr::TargetCol(entity="m04p_doc", col="owner_id"),
+              @ontology.Expr::Param("probe_user"),
+            ),
+          ),
+        ),
+      ]),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(
+    r_q7_param
+    is Err(
+      @plan.PlanError::OnlyToExcludeParamProbeForbidden(param="probe_user", ..),
+    ),
+  )
+
+  // Q8 & Q9: `CountOnly` forbids rows and forbids limit/cursor; scalar CountAll succeeds
+  let pol_co = @ontology.PolicySpec::new(
+    name="pol_co",
+    entity="m04p_doc",
+    mode=@ontology.PolicyMode::CountOnly,
+    predicate=@ontology.PolicyExpr::AllowAll,
+  )
+  let r_q8 : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_q8",
+        entities=[spec_u, spec_d],
+        policies=[pol_co],
+        queries=[
+          @ontology.QuerySpec::new(name="q_co_rows", entity="m04p_doc", projections=[
+            @ontology.project_field(d_title),
+          ]),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(r_q8 is Err(@plan.PlanError::CountOnlyViolation(..)))
+
+  let r_q9 : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_q9",
+        entities=[spec_u, spec_d],
+        policies=[pol_co],
+        queries=[
+          @ontology.QuerySpec::new(
+            name="q_co_cursor",
+            entity="m04p_doc",
+            aggregates=[
+              @ontology.QueryAggCol::new(
+                output_name="cnt",
+                op=@ontology.QueryAggOp::CountAll,
+              ),
+            ],
+            limit=Some(10),
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(r_q9 is Err(@plan.PlanError::CountOnlyViolation(..)))
+
+  // Q13: AVG / SUM / MIN / MAX / COUNT(col) on hidden column all rejected
+  let bad_aggs : Array[@ontology.QueryAggOp] = [
+    @ontology.QueryAggOp::CountCol(col="hidden_score"),
+    @ontology.QueryAggOp::Sum(
+      col="hidden_score",
+      out_precision=None,
+      out_scale=None,
+    ),
+    @ontology.QueryAggOp::Min(col="hidden_score"),
+    @ontology.QueryAggOp::Max(col="hidden_score"),
+    @ontology.QueryAggOp::Avg(
+      col="hidden_score",
+      rounding=@ontology.RoundingMode::HalfUp,
+      out_precision=10,
+      out_scale=2,
+    ),
+  ]
+  for a_i = 0; a_i < bad_aggs.length(); a_i = a_i + 1 {
+    let r_agg : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+      @plan.compile_modules([
+        @ontology.SchemaModule::new(
+          "m_q13_\{a_i}",
+          entities=[spec_u, spec_d],
+          policies=[pol_pub],
+          queries=[
+            @ontology.QuerySpec::new(
+              name="q_bad_agg_\{a_i}",
+              entity="m04p_doc",
+              aggregates=[
+                @ontology.QueryAggCol::new(output_name="val", op=bad_aggs[a_i]),
+              ],
+            ),
+          ],
+        ),
+      ]),
+    ) catch {
+      err => Err(err)
+    }
+    assert_true(
+      r_agg
+      is Err(@plan.PlanError::QueryColumnNotVisible(col="hidden_score", ..)),
+    )
+  }
+  let _ = u_pub
+}
+
+///|
+test "m04_s41 plan: Q11 L_pc non-interference lattice, O1 derived sensitivity inheritance, O2 refusal/gate leak, O4/O5 Outbox/ExternalProcess/_Change_ guards, and SubjectErasurePlan" {
+  let (auth_u, ent_u, (u_email, u_sec, u_pub, u_st, u_leak_scalar)) = @ontology.define_entity(
+    M04PlanUser::Witness,
+    "m04f_user",
+    fn(m) {
+      let em = m.registered_personal_string(
+        "email",
+        subject_entity="m04f_user",
+        subject_path=["id"],
+      )
+      let sec = m.registered_secret_string("secret_pin")
+      let pub_c = m.registered_string("pub_flag")
+      let st = m.state_col("state", states=["open", "verified"], initial_states=[
+        "open",
+      ])
+      let d_leak = m.derived_string("leaked_copy")
+      (em, sec, pub_c, st, d_leak)
+    },
+  )
+  let (auth_p, _, (p_user, p_pub_copy)) = @ontology.define_entity(
+    M04PlanProj::Witness,
+    "m04f_profile",
+    fn(m) {
+      let ufk = m.fact_ref(ent_u, "user_id")
+      let copy = m.derived_string("user_email_copy")
+      (ufk, copy)
+    },
+  )
+
+  // O1: SameRowScalar copying Secret into Public derived col -> DerivedSensitivityLeak
+  let r_o1_sec : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new("m_o1_sec", entities=[
+        auth_u.build_spec(derived=[
+          auth_u.define_derived(
+            u_leak_scalar,
+            @ontology.DerivedDef::SameRowScalar(
+              expr=@ontology.field_expr(u_sec),
+            ),
+          ),
+        ]),
+      ]),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(
+    r_o1_sec
+    is Err(
+      @plan.PlanError::DerivedSensitivityLeak(required_sensitivity="Secret", ..),
+    ),
+  )
+
+  // O1: Lookup copying Personal email into Public derived col -> DerivedSensitivityLeak
+  let r_o1_pii : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new("m_o1_pii", entities=[
+        auth_u.build_spec(),
+        auth_p.build_spec(derived=[
+          auth_p.define_derived(
+            p_pub_copy,
+            @ontology.DerivedDef::Lookup(
+              pointer_fk=@ontology.FkPair::new("user_id"),
+              target_entity="m04f_user",
+              target_col="email",
+            ),
+          ),
+        ]),
+      ]),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(
+    r_o1_pii
+    is Err(
+      @plan.PlanError::DerivedSensitivityLeak(
+        required_sensitivity="Personal(m04f_user)",
+        ..
+      ),
+    ),
+  )
+  let _ = p_user
+
+  // Q11 + O2: Secret column controlling public Refuse(code) -> ImplicitConfidentialControlFlowLeak
+  let tr_refuse_leak = auth_u.export_transition(
+    "tr_refuse_leak",
+    body=@ontology.TransitionStmt::Branch(
+      cond=@ontology.Expr::Binary(
+        @ontology.BinaryOp::Eq,
+        @ontology.field_expr(u_sec),
+        @ontology.Expr::Param("guess"),
+      ),
+      then_branch=@ontology.patch_stmt([
+        @ontology.patch_set(auth_u, u_sec, @ontology.Expr::LitString("ok")),
+      ]),
+      else_branch=@ontology.TransitionStmt::Refuse(
+        code="BAD_PIN",
+        branch_ordinal=1,
+      ),
+    ),
+  )
+  let r_q11_refuse : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_q11_refuse",
+        entities=[auth_u.build_spec()],
+        interactions=[
+          @ontology.InteractionDecl::new(
+            "guess_pin",
+            params=[
+              {
+                name: "id",
+                value_type: @ontology.ColumnValueType::Text,
+                required: true,
+              },
+              {
+                name: "guess",
+                value_type: @ontology.ColumnValueType::Text,
+                required: true,
+              },
+            ],
+            actions=[
+              @ontology.bind_action(
+                "a_guess",
+                tr_refuse_leak,
+                match_spec=@ontology.MatchSpec::MatchByColEq(
+                  target_col="id",
+                  scalar=@ontology.ScalarRef::ParamScalar("id"),
+                  extra_filter=None,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(
+    r_q11_refuse
+    is Err(@plan.PlanError::ImplicitConfidentialControlFlowLeak(..)),
+  )
+
+  // Q11: Asymmetric `Branch(secret, Skip, Patch(secret))` leaks observable `_version` -> rejected
+  let tr_ver_leak = auth_u.export_transition(
+    "tr_ver_leak",
+    body=@ontology.TransitionStmt::Branch(
+      cond=@ontology.Expr::Binary(
+        @ontology.BinaryOp::Eq,
+        @ontology.field_expr(u_sec),
+        @ontology.Expr::LitString("magic"),
+      ),
+      then_branch=@ontology.TransitionStmt::Skip,
+      else_branch=@ontology.patch_stmt([
+        @ontology.patch_set(auth_u, u_sec, @ontology.Expr::LitString("other")),
+      ]),
+    ),
+  )
+  let r_q11_ver : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new("m_q11_ver", entities=[auth_u.build_spec()], interactions=[
+        @ontology.InteractionDecl::new(
+          "bump_if_not_magic",
+          params=[
+            {
+              name: "id",
+              value_type: @ontology.ColumnValueType::Text,
+              required: true,
+            },
+          ],
+          actions=[
+            @ontology.bind_action(
+              "a_bump",
+              tr_ver_leak,
+              match_spec=@ontology.MatchSpec::MatchByColEq(
+                target_col="id",
+                scalar=@ontology.ScalarRef::ParamScalar("id"),
+                extra_filter=None,
+              ),
+            ),
+          ],
+          outcome=@ontology.OutcomeSpec::UpdatedVersion(entity="m04f_user"),
+        ),
+      ]),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(
+    r_q11_ver is Err(@plan.PlanError::ImplicitConfidentialControlFlowLeak(..)),
+  )
+
+  // Q11: Explicit declassification (`declassified_cols`) permits controlled pin verification
+  let p_declass = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "m_q11_declass",
+      entities=[auth_u.build_spec()],
+      interactions=[
+        @ontology.InteractionDecl::new(
+          "verify_pin_declassified",
+          params=[
+            {
+              name: "id",
+              value_type: @ontology.ColumnValueType::Text,
+              required: true,
+            },
+            {
+              name: "guess",
+              value_type: @ontology.ColumnValueType::Text,
+              required: true,
+            },
+          ],
+          actions=[
+            @ontology.bind_action(
+              "a_guess_ok",
+              tr_refuse_leak,
+              match_spec=@ontology.MatchSpec::MatchByColEq(
+                target_col="id",
+                scalar=@ontology.ScalarRef::ParamScalar("id"),
+                extra_filter=None,
+              ),
+            ),
+          ],
+          declassified_cols=[@ontology.ColRef::new("m04f_user", "secret_pin")],
+        ),
+      ],
+    ),
+  ])
+  assert_true(p_declass.interaction("verify_pin_declassified") is Some(_))
+
+  // O2: GateDecl reading Secret column -> ImplicitConfidentialControlFlowLeak
+  let tr_verify = auth_u.export_transition(
+    "tr_verify",
+    from_states=Some(["open"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(auth_u, u_st, "verified")]),
+  )
+  let r_o2_gate : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_o2_gate",
+        entities=[
+          auth_u.build_spec(gates=[
+            auth_u.define_gate(
+              "g_sec",
+              entered_state="verified",
+              refusal_code="PIN_NOT_READY",
+              predicate=@ontology.Expr::Binary(
+                @ontology.BinaryOp::Eq,
+                @ontology.field_expr(u_sec),
+                @ontology.Expr::LitString("ready"),
+              ),
+            ),
+          ]),
+        ],
+        interactions=[
+          @ontology.InteractionDecl::new(
+            "do_verify",
+            params=[
+              {
+                name: "id",
+                value_type: @ontology.ColumnValueType::Text,
+                required: true,
+              },
+            ],
+            actions=[
+              @ontology.bind_action(
+                "a_ver",
+                tr_verify,
+                match_spec=@ontology.MatchSpec::MatchByColEq(
+                  target_col="id",
+                  scalar=@ontology.ScalarRef::ParamScalar("id"),
+                  extra_filter=None,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(
+    r_o2_gate is Err(@plan.PlanError::ImplicitConfidentialControlFlowLeak(..)),
+  )
+
+  // O4: Outbox projecting Personal column without `subject_id_col` -> InvalidOutboxSpec
+  let r_o4_nosubj : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new("m_o4", entities=[auth_u.build_spec()], outboxes=[
+        @ontology.OutboxDecl::new(
+          name="ob_pii_nosubj",
+          topic="t_pii",
+          source_entity="m04f_user",
+          trigger_on_born=true,
+          payload_cols=[@ontology.project_field(u_email)],
+        ),
+      ]),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(r_o4_nosubj is Err(@plan.PlanError::InvalidOutboxSpec(..)))
+
+  // O5: ExternalProcess projecting policy-hidden column -> ExternalProcessColumnNotVisible;
+  // Direct query over `"_Change_"` -> InvalidQuerySpec
+  let r_o5_ep : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_o5_ep",
+        entities=[auth_u.build_spec()],
+        policies=[
+          @ontology.PolicySpec::new(
+            name="pol_u_only_state",
+            entity="m04f_user",
+            shows_cols=["state"],
+            predicate=@ontology.PolicyExpr::AllowAll,
+          ),
+        ],
+        external_processes=[
+          @ontology.ExternalProcessDecl::new(
+            name="ep_hidden",
+            host_entity="m04f_user",
+            trigger_on_born=true,
+            input_cols=[@ontology.project_field(u_pub)],
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(
+    r_o5_ep
+    is Err(@plan.PlanError::ExternalProcessColumnNotVisible(col="pub_flag", ..)),
+  )
+
+  let r_o5_chg : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new("m_o5_chg", entities=[auth_u.build_spec()], queries=[
+        @ontology.QuerySpec::new(name="q_chg", entity="_Change_"),
+      ]),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(r_o5_chg is Err(@plan.PlanError::InvalidQuerySpec(..)))
+
+  // SubjectErasurePlan compiled + listing marks Public opt-in columns
+  let p_erasure = @plan.compile_modules([
+    @ontology.SchemaModule::new("m_erasure", entities=[auth_u.build_spec()]),
+  ])
+  let ep = p_erasure.erasure_plan("m04f_user").unwrap()
+  assert_eq(ep.subject_entity, "m04f_user")
+  assert_eq(ep.targets.length(), 1)
+  assert_true(p_erasure.listing().contains("sensitivity_unmarked"))
+}

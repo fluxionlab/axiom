@@ -69,6 +69,7 @@ fn entity_has_declared_state(
 fn validate_outboxes(
   ctx : CompileCtx,
   outboxes : Array[@ontology.OutboxDecl],
+  all_policies : Array[@ontology.PolicySpec],
 ) -> Unit raise PlanError {
   let seen_names : Map[String, Bool] = Map([])
   for ob in outboxes {
@@ -136,7 +137,12 @@ fn validate_outboxes(
       )
     }
 
-    // Validate payload_cols: entity ownership, column existence, and strict Secret prohibition
+    // Validate payload_cols: entity ownership, column existence, strict Secret prohibition,
+    // policy visibility (`O4`), and Personal column erasure subject attribution.
+    let (src_count_only, src_vis) = compute_entity_visible_cols(
+      all_policies,
+      ob.source_entity,
+    )
     for pcol in ob.payload_cols {
       if is_secret_sensitivity(pcol.sensitivity()) {
         raise PlanError::SecretColumnProjectionForbidden(
@@ -151,6 +157,13 @@ fn validate_outboxes(
           reason="payload column '\{pcol.entity()}.\{pcol.col()}' does not belong to source_entity '\{ob.source_entity}'",
         )
       }
+      if src_count_only {
+        raise PlanError::OutboxColumnNotVisible(
+          outbox=ob.name,
+          entity=ob.source_entity,
+          col=pcol.col(),
+        )
+      }
       if pcol.col() != "id" {
         let cr = @ontology.ColRef::new(ob.source_entity, pcol.col())
         match ctx.columns.get(cr) {
@@ -160,7 +173,7 @@ fn validate_outboxes(
               col=pcol.col(),
               context="outbox_payload:\{ob.name}",
             )
-          Some(cdecl) =>
+          Some(cdecl) => {
             if is_secret_sensitivity(cdecl.sensitivity) {
               raise PlanError::SecretColumnProjectionForbidden(
                 context="outbox_payload:\{ob.name}",
@@ -168,11 +181,34 @@ fn validate_outboxes(
                 col=pcol.col(),
               )
             }
+            match src_vis {
+              Some(allowed) =>
+                if !allowed.contains(pcol.col()) {
+                  raise PlanError::OutboxColumnNotVisible(
+                    outbox=ob.name,
+                    entity=ob.source_entity,
+                    col=pcol.col(),
+                  )
+                }
+              None => ()
+            }
+            match cdecl.sensitivity {
+              @ontology.FieldSensitivity::Personal(..) =>
+                if ob.subject_id_col is None {
+                  raise PlanError::InvalidOutboxSpec(
+                    outbox=ob.name,
+                    reason="outbox projecting Personal column '\{pcol.col()}' must declare subject_id_col for subject erasure (O4)",
+                  )
+                }
+              @ontology.FieldSensitivity::Public
+              | @ontology.FieldSensitivity::Secret => ()
+            }
+          }
         }
       }
     }
 
-    // Validate dedup_key_cols: column existence and strict Secret prohibition
+    // Validate dedup_key_cols: column existence, strict Secret prohibition, & policy visibility (`O4`)
     for dk in ob.dedup_key_cols {
       if dk != "id" {
         let cr = @ontology.ColRef::new(ob.source_entity, dk)
@@ -183,7 +219,7 @@ fn validate_outboxes(
               col=dk,
               context="outbox_dedup:\{ob.name}",
             )
-          Some(cdecl) =>
+          Some(cdecl) => {
             if is_secret_sensitivity(cdecl.sensitivity) {
               raise PlanError::SecretColumnProjectionForbidden(
                 context="outbox_dedup:\{ob.name}",
@@ -191,6 +227,18 @@ fn validate_outboxes(
                 col=dk,
               )
             }
+            match src_vis {
+              Some(allowed) =>
+                if !allowed.contains(dk) {
+                  raise PlanError::OutboxColumnNotVisible(
+                    outbox=ob.name,
+                    entity=ob.source_entity,
+                    col=dk,
+                  )
+                }
+              None => ()
+            }
+          }
         }
       }
     }
@@ -1139,6 +1187,7 @@ fn validate_ep_settlement_interaction(
 fn validate_external_processes(
   ctx : CompileCtx,
   processes : Array[@ontology.ExternalProcessDecl],
+  all_policies : Array[@ontology.PolicySpec],
 ) -> Unit raise PlanError {
   let by_name : Map[String, @ontology.ExternalProcessDecl] = Map([])
   let comp_targets : Map[String, Bool] = Map([])
@@ -1307,7 +1356,12 @@ fn validate_external_processes(
       None => ()
     }
 
-    // Validate input_cols: belong to host_entity, exist, and NEVER Secret (`D-08.3` / `D-09.2` O5)
+    // Validate input_cols: belong to host_entity, exist, NEVER Secret, policy-visible (`O5`),
+    // and Personal columns require `subject_id_col` for erasure.
+    let (host_count_only, host_vis) = compute_entity_visible_cols(
+      all_policies,
+      ep.host_entity,
+    )
     for pcol in ep.input_cols {
       if is_secret_sensitivity(pcol.sensitivity()) {
         raise PlanError::SecretColumnProjectionForbidden(
@@ -1322,6 +1376,13 @@ fn validate_external_processes(
           reason="input column '\{pcol.entity()}.\{pcol.col()}' does not belong to host_entity '\{ep.host_entity}'",
         )
       }
+      if host_count_only {
+        raise PlanError::ExternalProcessColumnNotVisible(
+          process=ep.name,
+          entity=ep.host_entity,
+          col=pcol.col(),
+        )
+      }
       if pcol.col() != "id" {
         let cr = @ontology.ColRef::new(ep.host_entity, pcol.col())
         match ctx.columns.get(cr) {
@@ -1331,7 +1392,7 @@ fn validate_external_processes(
               col=pcol.col(),
               context="external_process_input:\{ep.name}",
             )
-          Some(cdecl) =>
+          Some(cdecl) => {
             if is_secret_sensitivity(cdecl.sensitivity) {
               raise PlanError::SecretColumnProjectionForbidden(
                 context="external_process_input:\{ep.name}",
@@ -1339,6 +1400,29 @@ fn validate_external_processes(
                 col=pcol.col(),
               )
             }
+            match host_vis {
+              Some(allowed) =>
+                if !allowed.contains(pcol.col()) {
+                  raise PlanError::ExternalProcessColumnNotVisible(
+                    process=ep.name,
+                    entity=ep.host_entity,
+                    col=pcol.col(),
+                  )
+                }
+              None => ()
+            }
+            match cdecl.sensitivity {
+              @ontology.FieldSensitivity::Personal(..) =>
+                if ep.subject_id_col is None {
+                  raise PlanError::InvalidExternalProcessSpec(
+                    process=ep.name,
+                    reason="external process projecting Personal column '\{pcol.col()}' must declare subject_id_col for subject erasure (O5)",
+                  )
+                }
+              @ontology.FieldSensitivity::Public
+              | @ontology.FieldSensitivity::Secret => ()
+            }
+          }
         }
       }
     }

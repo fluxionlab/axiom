@@ -3719,6 +3719,56 @@ async fn Engine::execute_dispatch_body_in_tx(
     tx, inter_decl, root_decls, input, param_types,
   )
 
+  // 1d. O3: Idempotency key replay check STRICTLY AFTER caller policy & BEFORE private business state
+  let mut idemp_payload_sha256 : String? = None
+  let idemp_caller_key = input.caller_id.unwrap_or("")
+  match input.idempotency_key {
+    Some(ikey) => {
+      if ikey.length() == 0 {
+        raise EngineError::InvalidParam(
+          name="idempotency_key",
+          reason="idempotency_key must not be empty",
+        )
+      }
+      let sha = compute_dispatch_payload_sha256(inter_decl.name, input)
+      idemp_payload_sha256 = Some(sha)
+      let lk_op = @sql_compiler.compile_idempotency_lookup_op()
+      let lk_sql = match lk_op {
+        @sql_compiler.SqlPlanOp::IdempotencyLookup(sql~) => sql
+        _ => ""
+      }
+      let existing = tx.query(lk_sql, [
+        @driver.SqlValue::Text(inter_decl.name),
+        @driver.SqlValue::Text(ikey),
+        @driver.SqlValue::Text(idemp_caller_key),
+      ]) catch {
+        err => raise map_tx_error(err, tx, during_commit=false)
+      }
+      if existing.length() > 0 {
+        let stored_sha = match existing[0].get_at(0) {
+          Some(@driver.SqlValue::Text(s)) => s
+          _ => ""
+        }
+        if stored_sha != sha {
+          raise EngineError::IdempotencyPayloadMismatch(key=ikey)
+        }
+        let stored_json = match existing[0].get_at(1) {
+          Some(@driver.SqlValue::Text(s)) => s
+          _ => "{}"
+        }
+        let cached_outcome = decode_dispatch_outcome_json(stored_json)
+        return {
+          tx_id: tx.tx_id(),
+          attempts: attempt,
+          layers_executed: 0,
+          outcome: cached_outcome,
+          reached_causes: ReadOnlyArray::from_array([]),
+        }
+      }
+    }
+    None => ()
+  }
+
   let reached : Map[ReachedKey, Array[ReachedCauseRecord]] = Map([])
   let all_reached_causes : Array[ReachedCauseRecord] = []
   let created_ids_by_ent : Map[String, Array[String]] = Map([])
@@ -4404,6 +4454,9 @@ async fn Engine::execute_dispatch_body_in_tx(
     }
   }
 
+  // Enforce in-transaction subject-erasure tombstone guard (`FOR SHARE`) before commit (`D-09.3`)
+  self.enforce_subject_not_erased_in_tx(tx, touched_ids_by_ent)
+
   // Cleanup `_DispatchReached_` for this transaction (fixed 1 statement when used)
   if used_dispatch_reached {
     let op = @sql_compiler.compile_cleanup_dispatch_reached_op()
@@ -4511,7 +4564,8 @@ async fn Engine::execute_dispatch_body_in_tx(
               let v = input.params.get(col).unwrap_or(@driver.SqlValue::Null)
               let _ = binder.bind_value(col, v, hint_ty=param_types.get(col))
             }
-            @ontology.PolicyExpr::IsLive(subject_expr~, ..) =>
+            @ontology.PolicyExpr::IsLive(subject_expr~, ..)
+            | @ontology.PolicyExpr::IsLiveEntity(subject_expr~, ..) =>
               binder.bind_expr_params(subject_expr, input, param_types)
             @ontology.PolicyExpr::And(a, b) | @ontology.PolicyExpr::Or(a, b) => {
               bind_outcome_policy_params(a)
@@ -4538,6 +4592,8 @@ async fn Engine::execute_dispatch_body_in_tx(
             table_alias="t",
             col_types=self.col_types,
             param_slots=binder.slots,
+            fk_targets=self.fk_targets,
+            subject_entities=self.plan.subject_entities(),
           ) {
           Some(ps) => " AND (\{ps})"
           None => ""
@@ -4568,6 +4624,50 @@ async fn Engine::execute_dispatch_body_in_tx(
         )
       }
     }
+  }
+
+  // O3: Persist idempotency replay record atomically in the same transaction
+  match (input.idempotency_key, idemp_payload_sha256) {
+    (Some(ikey), Some(sha)) => {
+      // Attribute subject_id for cross-database erasure: caller_id or first touched subject row
+      let mut attr_subject : @driver.SqlValue = match input.caller_id {
+        Some(cid) => @driver.SqlValue::Text(cid)
+        None => @driver.SqlValue::Null
+      }
+      if attr_subject == @driver.SqlValue::Null {
+        for subj in self.plan.subject_entities() {
+          match touched_ids_by_ent.get(subj) {
+            Some(rm) =>
+              for rid, _ in rm {
+                attr_subject = @driver.SqlValue::Text(rid)
+                break
+              }
+            None => ()
+          }
+          if attr_subject != @driver.SqlValue::Null {
+            break
+          }
+        }
+      }
+      let outcome_json = encode_dispatch_outcome_json(outcome)
+      let rec_op = @sql_compiler.compile_idempotency_record_op()
+      let rec_sql = match rec_op {
+        @sql_compiler.SqlPlanOp::IdempotencyRecord(sql~) => sql
+        _ => ""
+      }
+      let _ = tx.execute(rec_sql, [
+        @driver.SqlValue::Text(inter_decl.name),
+        @driver.SqlValue::Text(ikey),
+        @driver.SqlValue::Text(idemp_caller_key),
+        @driver.SqlValue::Text(sha),
+        attr_subject,
+        @driver.SqlValue::Text(outcome_json),
+        @driver.SqlValue::Int(input.now_ms),
+      ]) catch {
+        err => raise map_tx_error(err, tx, during_commit=false)
+      }
+    }
+    _ => ()
   }
 
   all_reached_causes.sort()
@@ -4684,7 +4784,8 @@ async fn Engine::enforce_caller_policy_in_tx(
         | @ontology.PolicyExpr::OnlyBy(..)
         | @ontology.PolicyExpr::OnlyToExclude => ()
         @ontology.PolicyExpr::Predicate(expr)
-        | @ontology.PolicyExpr::IsLive(subject_expr=expr, ..) =>
+        | @ontology.PolicyExpr::IsLive(subject_expr=expr, ..)
+        | @ontology.PolicyExpr::IsLiveEntity(subject_expr=expr, ..) =>
           collect_expr_lock_targets(expr)
         @ontology.PolicyExpr::And(a, b) | @ontology.PolicyExpr::Or(a, b) => {
           collect_policy_lock_targets(a)
@@ -4779,7 +4880,62 @@ async fn Engine::enforce_caller_policy_in_tx(
           col_types=self.col_types,
           param_slots=binder.slots,
         )
-        "((\{s}) IS NOT NULL)"
+        let subj_ents = self.plan.subject_entities()
+        match subject_expr {
+          @ontology.Expr::TargetCol(entity~, col~) =>
+            match self.fk_targets.get(@ontology.ColRef::new(entity, col)) {
+              Some(tgt) => {
+                let tbl = @sql_compiler.quote_pg_ident(tgt)
+                "EXISTS (SELECT 1 FROM \{tbl} AS _lv WHERE _lv.\"id\" = (\{s}) AND _lv.\"_erased\" = FALSE)"
+              }
+              None => "((\{s}) IS NOT NULL)"
+            }
+          @ontology.Expr::CallerId =>
+            if subj_ents.length() == 1 {
+              let tbl = @sql_compiler.quote_pg_ident(subj_ents[0])
+              "EXISTS (SELECT 1 FROM \{tbl} AS _lv WHERE _lv.\"id\" = (\{s}) AND _lv.\"_erased\" = FALSE)"
+            } else {
+              "((\{s}) IS NOT NULL)"
+            }
+          _ => "((\{s}) IS NOT NULL)"
+        }
+      }
+      @ontology.PolicyExpr::IsLiveEntity(
+        subject_entity~,
+        subject_expr~,
+        live_col~,
+        live_states~,
+      ) => {
+        binder.bind_expr_params(subject_expr, input, param_types)
+        let s = @sql_compiler.compile_expr_sql(
+          subject_expr,
+          table_alias~,
+          col_types=self.col_types,
+          param_slots=binder.slots,
+        )
+        let tbl = @sql_compiler.quote_pg_ident(subject_entity)
+        let buf = StringBuilder()
+        buf.write_string(
+          "EXISTS (SELECT 1 FROM \{tbl} AS _lv WHERE _lv.\"id\" = (\{s}) AND _lv.\"_erased\" = FALSE",
+        )
+        match live_col {
+          Some(lc) =>
+            if live_states.length() > 0 {
+              buf.write_string(
+                " AND _lv.\{@sql_compiler.quote_pg_ident(lc)} IN (",
+              )
+              for i = 0; i < live_states.length(); i = i + 1 {
+                if i > 0 {
+                  buf.write_string(", ")
+                }
+                buf.write_string(@sql_compiler.quote_pg_literal(live_states[i]))
+              }
+              buf.write_string(")")
+            }
+          None => ()
+        }
+        buf.write_string(")")
+        buf.to_string()
       }
       @ontology.PolicyExpr::OnlyBy(col~) => {
         let v = input.params.get(col).unwrap_or(@driver.SqlValue::Null)

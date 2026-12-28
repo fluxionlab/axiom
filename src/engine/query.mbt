@@ -172,6 +172,254 @@ pub fn KeysetCursor::decode_token(
 }
 
 ///|
+/// Evaluates a pure caller/parameter-only `Expr` WITHOUT touching any database table rows
+/// (returns `None` when the expression depends on row columns so Q12 stays `sql_count == 0`).
+fn eval_pure_caller_expr(
+  expr : @ontology.Expr,
+  input : QueryInput,
+) -> @driver.SqlValue? {
+  match expr {
+    @ontology.Expr::LitInt(n) => Some(@driver.SqlValue::Int(n))
+    @ontology.Expr::LitString(s) => Some(@driver.SqlValue::Text(s))
+    @ontology.Expr::LitBool(b) => Some(@driver.SqlValue::Bool(b))
+    @ontology.Expr::LitNull => Some(@driver.SqlValue::Null)
+    @ontology.Expr::LitDecimal(unscaled~, scale~) =>
+      Some(
+        @driver.SqlValue::decimal_from_unscaled(
+          parse_decimal_bigint(unscaled),
+          scale~,
+        ),
+      )
+    @ontology.Expr::CallerId =>
+      match input.caller_id {
+        Some(cid) => Some(@driver.SqlValue::Text(cid))
+        None => Some(@driver.SqlValue::Null)
+      }
+    @ontology.Expr::NowMs => Some(@driver.SqlValue::Int(input.now_ms))
+    @ontology.Expr::Param(name) =>
+      Some(input.params.get(name).unwrap_or(@driver.SqlValue::Null))
+    @ontology.Expr::TargetCol(..)
+    | @ontology.Expr::CauseCol(..)
+    | @ontology.Expr::EntityCol(..)
+    | @ontology.Expr::JoinCol(..)
+    | @ontology.Expr::ArgField(_)
+    | @ontology.Expr::TargetPk
+    | @ontology.Expr::CausePk
+    | @ontology.Expr::VisibleOr(..) => None
+    @ontology.Expr::Unary(op, inner) =>
+      match eval_pure_caller_expr(inner, input) {
+        None => None
+        Some(v) =>
+          match op {
+            @ontology.UnaryOp::IsNull =>
+              Some(@driver.SqlValue::Bool(v.is_null()))
+            @ontology.UnaryOp::IsNotNull =>
+              Some(@driver.SqlValue::Bool(!v.is_null()))
+            @ontology.UnaryOp::Not =>
+              match v {
+                @driver.SqlValue::Bool(b) => Some(@driver.SqlValue::Bool(!b))
+                _ => None
+              }
+            @ontology.UnaryOp::Neg
+            | @ontology.UnaryOp::Abs
+            | @ontology.UnaryOp::Substring(..) => None
+          }
+      }
+    @ontology.Expr::Binary(op, lhs, rhs) =>
+      match
+        (eval_pure_caller_expr(lhs, input), eval_pure_caller_expr(rhs, input)) {
+        (Some(lv), Some(rv)) =>
+          match op {
+            @ontology.BinaryOp::Eq =>
+              if lv.is_null() || rv.is_null() {
+                Some(@driver.SqlValue::Bool(false))
+              } else {
+                Some(@driver.SqlValue::Bool(lv == rv))
+              }
+            @ontology.BinaryOp::Neq =>
+              if lv.is_null() || rv.is_null() {
+                Some(@driver.SqlValue::Bool(false))
+              } else {
+                Some(@driver.SqlValue::Bool(lv != rv))
+              }
+            @ontology.BinaryOp::And =>
+              match (lv, rv) {
+                (@driver.SqlValue::Bool(a), @driver.SqlValue::Bool(b)) =>
+                  Some(@driver.SqlValue::Bool(a && b))
+                _ => None
+              }
+            @ontology.BinaryOp::Or =>
+              match (lv, rv) {
+                (@driver.SqlValue::Bool(a), @driver.SqlValue::Bool(b)) =>
+                  Some(@driver.SqlValue::Bool(a || b))
+                _ => None
+              }
+            @ontology.BinaryOp::Add
+            | @ontology.BinaryOp::Sub
+            | @ontology.BinaryOp::Mul
+            | @ontology.BinaryOp::Div
+            | @ontology.BinaryOp::Mod
+            | @ontology.BinaryOp::Lt
+            | @ontology.BinaryOp::Lte
+            | @ontology.BinaryOp::Gt
+            | @ontology.BinaryOp::Gte
+            | @ontology.BinaryOp::Min
+            | @ontology.BinaryOp::Max
+            | @ontology.BinaryOp::Coalesce => None
+          }
+        _ => None
+      }
+    @ontology.Expr::IfElse(..) => None
+  }
+}
+
+///|
+/// Statically evaluates whether a `PolicyExpr` is definitely FALSE for the current caller
+/// BEFORE touching any database row (`sql_count == 0`, `D-09.2` Q12).
+/// Returns `Some(false)` when provably inapplicable, `Some(true)` when provably applicable,
+/// or `None` when row-dependent (so conservatively treated as potentially applicable).
+fn eval_policy_branch_for_caller_pre_sql(
+  pe : @ontology.PolicyExpr,
+  input : QueryInput,
+) -> Bool? {
+  match pe {
+    @ontology.PolicyExpr::AllowAll => Some(true)
+    @ontology.PolicyExpr::DenyAll | @ontology.PolicyExpr::OnlyToExclude =>
+      Some(false)
+    @ontology.PolicyExpr::OnlyBy(..)
+    | @ontology.PolicyExpr::Has(..)
+    | @ontology.PolicyExpr::IsLive(..)
+    | @ontology.PolicyExpr::IsLiveEntity(..) => None
+    @ontology.PolicyExpr::Predicate(expr) =>
+      match eval_pure_caller_expr(expr, input) {
+        Some(@driver.SqlValue::Bool(b)) => Some(b)
+        Some(_) => Some(false)
+        None => None
+      }
+    @ontology.PolicyExpr::And(a, b) =>
+      match
+        (
+          eval_policy_branch_for_caller_pre_sql(a, input),
+          eval_policy_branch_for_caller_pre_sql(b, input),
+        ) {
+        (Some(false), _) | (_, Some(false)) => Some(false)
+        (Some(true), Some(true)) => Some(true)
+        _ => None
+      }
+    @ontology.PolicyExpr::Or(a, b) =>
+      match
+        (
+          eval_policy_branch_for_caller_pre_sql(a, input),
+          eval_policy_branch_for_caller_pre_sql(b, input),
+        ) {
+        (Some(true), _) | (_, Some(true)) => Some(true)
+        (Some(false), Some(false)) => Some(false)
+        _ => None
+      }
+    @ontology.PolicyExpr::Not(inner) =>
+      match eval_policy_branch_for_caller_pre_sql(inner, input) {
+        Some(b) => Some(!b)
+        None => None
+      }
+  }
+}
+
+///|
+/// Checks whether `col` on `entity` is authorized for runtime optional filtering or
+/// caller-chosen sorting BEFORE touching any table row (`sql_count == 0`, `D-09.2` Q12).
+/// Rejects unknown columns, `Secret` columns, `CountOnly` entities, and any column not
+/// authorized across the caller's potentially-active policy branches -> `FilterNotAllowed`.
+fn Engine::authorize_optional_query_col_pre_sql(
+  self : Engine,
+  entity : String,
+  cqp : @plan.CompiledQueryPlan,
+  col : String,
+  input : QueryInput,
+) -> @ontology.ColumnValueType raise EngineError {
+  if cqp.is_count_only {
+    raise EngineError::FilterNotAllowed(col~)
+  }
+  if col == "id" {
+    return @ontology.ColumnValueType::Text
+  }
+  let cr = @ontology.ColRef::new(entity, col)
+  let cty = match self.entity_map.get(entity) {
+    None => raise EngineError::FilterNotAllowed(col~)
+    Some(spec) => {
+      let mut found : @ontology.ColumnDecl? = None
+      for c in spec.columns() {
+        if c.name == col {
+          found = Some(c)
+          break
+        }
+      }
+      match found {
+        None => raise EngineError::FilterNotAllowed(col~)
+        Some(cdecl) => {
+          match cdecl.sensitivity {
+            @ontology.FieldSensitivity::Secret =>
+              raise EngineError::FilterNotAllowed(col~)
+            @ontology.FieldSensitivity::Public
+            | @ontology.FieldSensitivity::Personal(..) => ()
+          }
+          cdecl.value_type
+        }
+      }
+    }
+  }
+
+  // Evaluate caller-active policies with ZERO SQL (`sql_count == 0`):
+  // Keep every Allow/OnlyBy policy whose predicate is NOT provably `false` for this caller.
+  let active_allow : Array[@ontology.PolicySpec] = []
+  let mut has_any_allow_policy = false
+  for pol in cqp.applicable_policies {
+    match pol.mode {
+      @ontology.PolicyMode::Allow | @ontology.PolicyMode::OnlyBy(..) => {
+        has_any_allow_policy = true
+        match eval_policy_branch_for_caller_pre_sql(pol.predicate, input) {
+          Some(false) => ()
+          Some(true) | None => active_allow.push(pol)
+        }
+      }
+      @ontology.PolicyMode::CountOnly | @ontology.PolicyMode::OnlyToExclude =>
+        ()
+    }
+  }
+  if has_any_allow_policy {
+    if active_allow.length() == 0 {
+      raise EngineError::FilterNotAllowed(col~)
+    }
+    let mut any_shows_restricted = false
+    for pol in active_allow {
+      if pol.shows_cols.length() > 0 {
+        any_shows_restricted = true
+        break
+      }
+    }
+    if any_shows_restricted {
+      // Column MUST be present in the intersection of `shows_cols` of all active allow policies
+      for pol in active_allow {
+        if pol.shows_cols.length() == 0 {
+          continue
+        }
+        let mut allowed = false
+        for sc in pol.shows_cols {
+          if sc == col {
+            allowed = true
+            break
+          }
+        }
+        if !allowed {
+          raise EngineError::FilterNotAllowed(col~)
+        }
+      }
+    }
+  }
+  let _ = cr
+  cty
+}
+
+///|
 fn Engine::compile_and_bind_query(
   self : Engine,
   query_name : String,
@@ -191,13 +439,80 @@ fn Engine::compile_and_bind_query(
     None => raise EngineError::UnknownQuery(name=query_name)
   }
 
-  // Validate required query parameters & limit_override > 0 across all read modes (`DEF-C31-04`)
-  for p in q.params {
-    if p.required && !input.params.contains(p.name) {
-      raise EngineError::InvalidParam(
-        name=p.name,
-        reason="required query parameter missing for '\{query_name}'",
+  // Q9 runtime belt-and-suspenders: CountOnly queries forbid cursor tokens and pagination limits (sql_count == 0)
+  if cqp.is_count_only {
+    if input.cursor is Some(_) {
+      raise EngineError::InvalidCursor(
+        reason="CountOnly query '\{query_name}' forbids cursor pagination (Q9)",
       )
+    }
+    if input.limit_override is Some(_) {
+      raise EngineError::InvalidParam(
+        name="limit",
+        reason="CountOnly query '\{query_name}' forbids limit pagination (Q9)",
+      )
+    }
+  }
+
+  // Q12: Validate optional runtime filters and caller-chosen sort columns BEFORE touching any
+  // table row (`sql_count == 0`, zero existence oracle!).
+  let opt_filter_cols : Array[(String, @ontology.ColumnValueType)] = []
+  let opt_filter_names : Array[String] = []
+  for k, _ in input.optional_filters {
+    opt_filter_names.push(k)
+  }
+  opt_filter_names.sort_by(String::lexical_compare)
+  for col in opt_filter_names {
+    let cty = self.authorize_optional_query_col_pre_sql(
+      q.entity,
+      cqp,
+      col,
+      input,
+    )
+    opt_filter_cols.push((col, cty))
+  }
+  let order_by_override : ReadOnlyArray[(String, @ontology.SortDir)]? = if input.optional_order_by.length() >
+    0 {
+    for ob in input.optional_order_by {
+      let _ = self.authorize_optional_query_col_pre_sql(
+        q.entity,
+        cqp,
+        ob.0,
+        input,
+      )
+    }
+    Some(ReadOnlyArray::from_array(input.optional_order_by))
+  } else {
+    None
+  }
+
+  // Validate required query parameters, OnlyBy non-null credential binding (Q6), & limit_override > 0
+  for p in q.params {
+    if p.required {
+      match input.params.get(p.name) {
+        None | Some(@driver.SqlValue::Null) =>
+          raise EngineError::InvalidParam(
+            name=p.name,
+            reason="required query parameter missing or null for '\{query_name}'",
+          )
+        _ => ()
+      }
+    }
+  }
+  for pol in cqp.applicable_policies {
+    match pol.mode {
+      @ontology.PolicyMode::OnlyBy(col~) =>
+        match input.params.get(col) {
+          None | Some(@driver.SqlValue::Null) =>
+            raise EngineError::InvalidParam(
+              name=col,
+              reason="OnlyBy credential parameter '\{col}' must be provided and non-null (Q6)",
+            )
+          _ => ()
+        }
+      @ontology.PolicyMode::Allow
+      | @ontology.PolicyMode::OnlyToExclude
+      | @ontology.PolicyMode::CountOnly => ()
     }
   }
   match input.limit_override {
@@ -212,20 +527,31 @@ fn Engine::compile_and_bind_query(
   }
 
   // Derive static cursor null mask from decoded `KeysetCursor`
+  let eff_order_len = match order_by_override {
+    Some(ov) => {
+      let mut cnt : Int32 = 0
+      for ob in ov {
+        if ob.0 != "id" {
+          cnt = cnt + 1
+        }
+      }
+      cnt
+    }
+    None => cqp.effective_order_by.length()
+  }
   let cursor_null_mask : ReadOnlyArray[Bool]? = match input.cursor {
     None => None
     Some(cur) =>
       if cqp.cursor_fallback_to_immutable_anchor || cur.anchor_only {
         Some(ReadOnlyArray::from_array([]))
       } else {
-        let m = cqp.effective_order_by.length()
-        if cur.values.length() != m {
+        if cur.values.length() != eff_order_len {
           raise EngineError::InvalidCursor(
-            reason="cursor has \{cur.values.length()} sort values, expected \{m} for query '\{query_name}'",
+            reason="cursor has \{cur.values.length()} sort values, expected \{eff_order_len} for query '\{query_name}'",
           )
         }
         let mask : Array[Bool] = []
-        for i = 0; i < m; i = i + 1 {
+        for i = 0; i < eff_order_len; i = i + 1 {
           mask.push(cur.values[i].1 == @driver.SqlValue::Null)
         }
         Some(ReadOnlyArray::from_array(mask))
@@ -238,6 +564,8 @@ fn Engine::compile_and_bind_query(
     cqp,
     cursor_null_mask~,
     limit_override=input.limit_override,
+    optional_eq_filters=ReadOnlyArray::from_array(opt_filter_cols),
+    order_by_override~,
   )
 
   // Bind every slot in exact `$1..$k` order produced by `compile_read_query`
@@ -246,6 +574,10 @@ fn Engine::compile_and_bind_query(
     match b {
       @sql_compiler.QueryParamBinding::UserParam(name~, ..) =>
         bound.push(input.params.get(name).unwrap_or(@driver.SqlValue::Null))
+      @sql_compiler.QueryParamBinding::OptionalFilterParam(col~, ..) =>
+        bound.push(
+          input.optional_filters.get(col).unwrap_or(@driver.SqlValue::Null),
+        )
       @sql_compiler.QueryParamBinding::CallerId =>
         match input.caller_id {
           Some(cid) => bound.push(@driver.SqlValue::Text(cid))
@@ -334,7 +666,7 @@ pub async fn Engine::query(
   query_name : String,
   input~ : QueryInput = QueryInput::new(),
 ) -> QueryResult raise EngineError {
-  let (compiled, bound, q, _) = self.compile_and_bind_query(query_name, input)
+  let (compiled, bound, q, cqp) = self.compile_and_bind_query(query_name, input)
   let raw_rows = self.driver.query(compiled.sql, bound) catch {
     err => raise map_non_tx_driver_error(err)
   }
@@ -356,8 +688,11 @@ pub async fn Engine::query(
     }
     out_rows.push(ReadOnlyArray::from_array(pairs))
 
-    // Construct next cursor from hidden `_cur_0 .. _cur_{m-1}, _cur_id` columns on last row
-    if r_idx == raw_rows.length() - 1 && compiled.cursor_hidden_cols > 0 {
+    // Construct next cursor from hidden `_cur_0 .. _cur_{m-1}, _cur_id[, _cur_erased]`
+    // Never emit a cursor on CountOnly queries (`D-09.2` Q9).
+    if !cqp.is_count_only &&
+      r_idx == raw_rows.length() - 1 &&
+      compiled.cursor_hidden_cols > 0 {
       let cur_vals : Array[(String, @driver.SqlValue)] = []
       let m = compiled.cursor_col_names.length()
       for i = 0; i < m; i = i + 1 {
@@ -367,6 +702,13 @@ pub async fn Engine::query(
       let anchor_id = match r.get_at(out_count + m) {
         Some(@driver.SqlValue::Text(s)) => s
         _ => ""
+      }
+      // Q13: Under Personal sort column fallback (`anchor_only`), preserve `(id, _erased)` anchor
+      if compiled.cursor_has_erased {
+        let erased_val = r
+          .get_at(out_count + m + 1)
+          .unwrap_or(@driver.SqlValue::Bool(false))
+        cur_vals.push(("_erased", erased_val))
       }
       last_cursor = Some({
         values: ReadOnlyArray::from_array(cur_vals),
@@ -380,14 +722,18 @@ pub async fn Engine::query(
     Some(l) => Some(l)
     None => q.limit
   }
-  let next_cursor : KeysetCursor? = match eff_limit {
-    Some(lim) =>
-      if out_rows.length() == lim && compiled.cursor_hidden_cols > 0 {
-        last_cursor
-      } else {
-        None
-      }
-    None => None
+  let next_cursor : KeysetCursor? = if cqp.is_count_only {
+    None
+  } else {
+    match eff_limit {
+      Some(lim) =>
+        if out_rows.length() == lim && compiled.cursor_hidden_cols > 0 {
+          last_cursor
+        } else {
+          None
+        }
+      None => None
+    }
   }
 
   {

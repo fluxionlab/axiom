@@ -125,6 +125,11 @@ pub(all) enum SqlPlanOp {
     process~ : String,
     sql~ : String,
   )
+  IdempotencyLookup(sql~ : String)
+  IdempotencyRecord(sql~ : String)
+  SubjectTombstoneLock(entity~ : String, sql~ : String)
+  SubjectEraseTable(entity~ : String, sql~ : String)
+  SubjectErasedGuardCheck(entity~ : String, sql~ : String)
 }
 
 ///|
@@ -181,6 +186,11 @@ pub(all) enum PlanOpTag {
   ExternalProcessReclaimExpiredLeasesTag
   ExternalProcessFailBatchTag
   ExternalProcessSettleLockCheckTag
+  IdempotencyLookupTag
+  IdempotencyRecordTag
+  SubjectTombstoneLockTag
+  SubjectEraseTableTag
+  SubjectErasedGuardCheckTag
 }
 
 ///|
@@ -260,6 +270,12 @@ pub fn SqlPlanOp::op_tag(self : SqlPlanOp) -> PlanOpTag {
       PlanOpTag::ExternalProcessFailBatchTag
     SqlPlanOp::ExternalProcessSettleLockCheck(..) =>
       PlanOpTag::ExternalProcessSettleLockCheckTag
+    SqlPlanOp::IdempotencyLookup(..) => PlanOpTag::IdempotencyLookupTag
+    SqlPlanOp::IdempotencyRecord(..) => PlanOpTag::IdempotencyRecordTag
+    SqlPlanOp::SubjectTombstoneLock(..) => PlanOpTag::SubjectTombstoneLockTag
+    SqlPlanOp::SubjectEraseTable(..) => PlanOpTag::SubjectEraseTableTag
+    SqlPlanOp::SubjectErasedGuardCheck(..) =>
+      PlanOpTag::SubjectErasedGuardCheckTag
   }
 }
 
@@ -483,6 +499,24 @@ pub fn all_sql_plan_op_variants_sample() -> ReadOnlyArray[SqlPlanOp] {
       process="charge",
       sql="SELECT h.\"id\", h.\"_ep_fence_charge\", a.\"id\", a.\"status\" FROM \"sample\" AS h JOIN \"_ExternalProcessAttempt_\" AS a ON a.\"process_name\" = $2::text AND a.\"host_entity\" = $3::text AND a.\"host_id\" = h.\"id\" AND a.\"attempt_fence\" = $4::bigint WHERE h.\"id\" = $1::text FOR NO KEY UPDATE OF h FOR UPDATE OF a",
     ),
+    SqlPlanOp::IdempotencyLookup(
+      sql="SELECT \"payload_sha256\", \"outcome_json\" FROM \"_Idempotency_\" WHERE \"interaction_name\" = $1::text AND \"idempotency_key\" = $2::text AND \"caller_id\" = $3::text FOR UPDATE",
+    ),
+    SqlPlanOp::IdempotencyRecord(
+      sql="INSERT INTO \"_Idempotency_\" (\"interaction_name\", \"idempotency_key\", \"caller_id\", \"payload_sha256\", \"subject_id\", \"outcome_json\", \"created_at_ms\") VALUES ($1::text, $2::text, $3::text, $4::text, $5::text, $6::text, $7::bigint) ON CONFLICT (\"interaction_name\", \"idempotency_key\", \"caller_id\") DO NOTHING",
+    ),
+    SqlPlanOp::SubjectTombstoneLock(
+      entity="user",
+      sql="UPDATE \"user\" SET \"_erased\" = TRUE, \"_version\" = \"_version\" + 1 WHERE \"id\" = $1::text RETURNING \"id\", \"_erased\", \"_version\"",
+    ),
+    SqlPlanOp::SubjectEraseTable(
+      entity="user",
+      sql="UPDATE \"user\" AS t SET \"email\" = NULL WHERE t.\"id\" = $1::text",
+    ),
+    SqlPlanOp::SubjectErasedGuardCheck(
+      entity="user",
+      sql="SELECT s.\"id\", s.\"_erased\" FROM \"user\" AS s WHERE s.\"id\" = ANY($1::text[]) ORDER BY s.\"id\" COLLATE \"C\" ASC FOR SHARE",
+    ),
   ])
 }
 
@@ -540,6 +574,11 @@ pub fn all_plan_op_tags() -> ReadOnlyArray[PlanOpTag] {
     PlanOpTag::ExternalProcessReclaimExpiredLeasesTag,
     PlanOpTag::ExternalProcessFailBatchTag,
     PlanOpTag::ExternalProcessSettleLockCheckTag,
+    PlanOpTag::IdempotencyLookupTag,
+    PlanOpTag::IdempotencyRecordTag,
+    PlanOpTag::SubjectTombstoneLockTag,
+    PlanOpTag::SubjectEraseTableTag,
+    PlanOpTag::SubjectErasedGuardCheckTag,
   ])
 }
 

@@ -21,6 +21,8 @@ pub fn all_plan_op_tags() -> ReadOnlyArray[PlanOpTag]
 
 pub fn all_sql_plan_op_variants_sample() -> ReadOnlyArray[SqlPlanOp]
 
+pub fn build_fk_target_map(@plan.CompiledPlan) -> Map[@ontology.ColRef, String]
+
 pub fn build_same_row_scalar_subst_map(@plan.CompiledPlan, String, table_alias? : String) -> Map[String, String]
 
 pub fn compile_advisory_fairness_gate_op(Int64, exclusive~ : Bool) -> SqlPlanOp
@@ -53,11 +55,11 @@ pub fn compile_dispatch_reached_table_ddl() -> String
 
 pub fn compile_enforce_deferred_constraints_op() -> SqlPlanOp
 
-pub fn compile_entity_policies_sql(ReadOnlyArray[@ontology.PolicySpec], table_alias? : String, col_types? : Map[@ontology.ColRef, @ontology.ColumnValueType], param_slots? : Map[String, String]) -> String?
+pub fn compile_entity_policies_sql(ReadOnlyArray[@ontology.PolicySpec], table_alias? : String, col_types? : Map[@ontology.ColRef, @ontology.ColumnValueType], param_slots? : Map[String, String], fk_targets? : Map[@ontology.ColRef, String], subject_entities? : ReadOnlyArray[String]) -> String?
 
 pub fn compile_entity_table_ddl(@ontology.EntitySpec, ReadOnlyArray[@plan.CompiledUniqueConstraint], Map[@ontology.ColRef, @ontology.ColumnValueType], timers? : ReadOnlyArray[@ontology.TimerDecl], external_processes? : ReadOnlyArray[@ontology.ExternalProcessDecl]) -> String
 
-pub fn compile_expr_sql(@ontology.Expr, table_alias? : String, col_types? : Map[@ontology.ColRef, @ontology.ColumnValueType], subst_map? : Map[String, String], param_slots? : Map[String, String], target_div_scale? : Int32?) -> String
+pub fn compile_expr_sql(@ontology.Expr, table_alias? : String, col_types? : Map[@ontology.ColRef, @ontology.ColumnValueType], subst_map? : Map[String, String], param_slots? : Map[String, String], target_div_scale? : Int32?, visible_or_conds? : Map[@ontology.ColRef, String]) -> String
 
 pub fn compile_external_process_attempt_sequence_ddl() -> String
 
@@ -113,6 +115,12 @@ pub fn compile_group_anchor_table_ddl() -> String
 
 pub fn compile_group_anchor_upsert_op() -> SqlPlanOp
 
+pub fn compile_idempotency_lookup_op() -> SqlPlanOp
+
+pub fn compile_idempotency_record_op() -> SqlPlanOp
+
+pub fn compile_idempotency_table_ddl() -> String
+
 pub fn compile_index_ddl(@plan.CompiledIndexSpec, Map[@ontology.ColRef, @ontology.ColumnValueType]) -> String
 
 pub fn compile_keyed_projection_delete_zero_op(String) -> SqlPlanOp
@@ -159,7 +167,7 @@ pub fn compile_outbox_table_ddl() -> String
 
 pub fn compile_plan(@plan.CompiledPlan) -> CompiledSqlBundle
 
-pub fn compile_read_query(@plan.CompiledPlan, @ontology.QuerySpec, @plan.CompiledQueryPlan, cursor_null_mask? : ReadOnlyArray[Bool]?, limit_override? : Int32?) -> CompiledReadQuery
+pub fn compile_read_query(@plan.CompiledPlan, @ontology.QuerySpec, @plan.CompiledQueryPlan, cursor_null_mask? : ReadOnlyArray[Bool]?, limit_override? : Int32?, optional_eq_filters? : ReadOnlyArray[(String, @ontology.ColumnValueType)], order_by_override? : ReadOnlyArray[(String, @ontology.SortDir)]?) -> CompiledReadQuery
 
 pub fn compile_record_reached_cause_change_sql() -> String
 
@@ -176,6 +184,24 @@ pub fn compile_set_ivm_delta_cte(Int32, Bool, @ontology.EntitySpec, String, Stri
 pub fn compile_set_kp_delta_cte(Int32, Bool, @ontology.EntitySpec, @ontology.EntitySpec, Map[@ontology.ColRef, @ontology.ColumnValueType], @plan.CompiledPlan, old_watch_cols? : ReadOnlyArray[String], emit_old_watch_json? : Bool) -> String?
 
 pub fn compile_set_update_with_change_op(@ontology.EntitySpec, ReadOnlyArray[SetBranchSpec], reached_specs? : ReadOnlyArray[SetReachedSpec], ivm_ctes? : ReadOnlyArray[String], ivm_host_entities? : ReadOnlyArray[String], ext_key_ctes? : ReadOnlyArray[String], ext_key_tags? : ReadOnlyArray[String], kp_ctes? : ReadOnlyArray[String], kp_host_entities? : ReadOnlyArray[String], return_state_col_idx? : Int32?, return_cause_pk_sql? : String?, return_old_watch_cols? : ReadOnlyArray[(String, Int32)], ivm_has_old_watch_json? : Bool) -> SqlPlanOp
+
+pub fn compile_subject_erase_business_table_op(@ontology.EntitySpec, @plan.SubjectErasureTarget) -> SqlPlanOp
+
+pub fn compile_subject_erase_causal_root_table_op(@plan.SubjectErasurePlan) -> SqlPlanOp
+
+pub fn compile_subject_erase_change_table_op(@plan.SubjectErasurePlan) -> SqlPlanOp
+
+pub fn compile_subject_erase_ep_attempt_table_op(@plan.SubjectErasurePlan) -> SqlPlanOp
+
+pub fn compile_subject_erase_idempotency_table_op() -> SqlPlanOp
+
+pub fn compile_subject_erase_outbox_table_op(@plan.SubjectErasurePlan) -> SqlPlanOp
+
+pub fn compile_subject_erase_receipt_table_op(@plan.SubjectErasurePlan) -> SqlPlanOp
+
+pub fn compile_subject_erased_guard_check_op(String) -> SqlPlanOp
+
+pub fn compile_subject_tombstone_lock_op(String) -> SqlPlanOp
 
 pub fn compile_symmetric_unique_ddl(@plan.CompiledUniqueConstraint) -> String
 
@@ -231,6 +257,7 @@ pub(all) struct CompiledReadQuery {
   cursor_hidden_cols : Int32
   cursor_col_names : ReadOnlyArray[String]
   anchor_only : Bool
+  cursor_has_erased : Bool
 }
 
 #derive(Eq, @debug.Debug)
@@ -327,11 +354,17 @@ pub(all) enum PlanOpTag {
   ExternalProcessReclaimExpiredLeasesTag
   ExternalProcessFailBatchTag
   ExternalProcessSettleLockCheckTag
+  IdempotencyLookupTag
+  IdempotencyRecordTag
+  SubjectTombstoneLockTag
+  SubjectEraseTableTag
+  SubjectErasedGuardCheckTag
 }
 
 #derive(Eq, @debug.Debug)
 pub(all) enum QueryParamBinding {
   UserParam(name~ : String, value_type~ : @ontology.ColumnValueType)
+  OptionalFilterParam(col~ : String, value_type~ : @ontology.ColumnValueType)
   CallerId
   NowMs
   CursorCol(col_index~ : Int32, col_name~ : String, value_type~ : @ontology.ColumnValueType)
@@ -411,6 +444,11 @@ pub(all) enum SqlPlanOp {
   ExternalProcessReclaimExpiredLeases(sql~ : String)
   ExternalProcessFailBatch(sql~ : String)
   ExternalProcessSettleLockCheck(entity~ : String, process~ : String, sql~ : String)
+  IdempotencyLookup(sql~ : String)
+  IdempotencyRecord(sql~ : String)
+  SubjectTombstoneLock(entity~ : String, sql~ : String)
+  SubjectEraseTable(entity~ : String, sql~ : String)
+  SubjectErasedGuardCheck(entity~ : String, sql~ : String)
 }
 pub fn SqlPlanOp::op_tag(Self) -> PlanOpTag
 

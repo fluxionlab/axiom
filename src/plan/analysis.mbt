@@ -274,7 +274,8 @@ fn collect_policy_reads_into(
     | @ontology.PolicyExpr::DenyAll
     | @ontology.PolicyExpr::OnlyToExclude => ()
     @ontology.PolicyExpr::Predicate(e)
-    | @ontology.PolicyExpr::IsLive(subject_expr=e, ..) =>
+    | @ontology.PolicyExpr::IsLive(subject_expr=e, ..)
+    | @ontology.PolicyExpr::IsLiveEntity(subject_expr=e, ..) =>
       for cr in @ontology.extract_expr_reads(e) {
         out[cr] = true
       }
@@ -306,7 +307,9 @@ fn policy_has_cross_row_or_entity_read(
     | @ontology.PolicyExpr::OnlyBy(..) => false
     @ontology.PolicyExpr::Predicate(e) =>
       @ontology.expr_has_cross_row_or_entity_read(e, own_ent)
-    @ontology.PolicyExpr::Has(..) | @ontology.PolicyExpr::IsLive(..) => true
+    @ontology.PolicyExpr::Has(..)
+    | @ontology.PolicyExpr::IsLive(..)
+    | @ontology.PolicyExpr::IsLiveEntity(..) => true
     @ontology.PolicyExpr::And(a, b) | @ontology.PolicyExpr::Or(a, b) =>
       policy_has_cross_row_or_entity_read(a, own_ent) ||
       policy_has_cross_row_or_entity_read(b, own_ent)
@@ -1092,7 +1095,80 @@ fn synthesize_indexes(
       vector_metric: None,
       reason: "internal_change_subject_erasure",
     })
+    add_idx({
+      name: "idx__Change__entity_row",
+      entity: "_Change_",
+      cols: ReadOnlyArray::from_array([
+        ("entity", @ontology.SortDir::AscNullsFirst),
+        ("row_id", @ontology.SortDir::AscNullsFirst),
+      ]),
+      unique: false,
+      partial_where: None,
+      vector_metric: None,
+      reason: "internal_change_entity_row_erasure",
+    })
+    // Synthesize B-Tree indexes along every `Personal(subject_entity, subject_path)` FK hop
+    // so 5,000-row `Engine::erase_subject` executes with 0 Seq Scan (`D-09.3`).
+    for ent_name in ctx.entity_names {
+      let spec = ctx.entities[ent_name]
+      for c in spec.columns() {
+        match c.sensitivity {
+          @ontology.FieldSensitivity::Personal(subject_entity~, subject_path~) => {
+            let mut cur_ent = ent_name
+            for hop_col in subject_path {
+              if cur_ent == subject_entity && hop_col == "id" {
+                break
+              }
+              if hop_col != "id" {
+                add_idx({
+                  name: "idx_\{cur_ent}_subj_\{hop_col}",
+                  entity: cur_ent,
+                  cols: ReadOnlyArray::from_array([
+                    (hop_col, @ontology.SortDir::AscNullsFirst),
+                    ("id", @ontology.SortDir::AscNullsFirst),
+                  ]),
+                  unique: false,
+                  partial_where: None,
+                  vector_metric: None,
+                  reason: "personal_subject_erasure_path:\{ent_name}.\{c.name}",
+                })
+              }
+              match resolve_fk_target_entity(ctx, cur_ent, hop_col) {
+                Some((next_ent, _)) => cur_ent = next_ent
+                None => break
+              }
+            }
+          }
+          @ontology.FieldSensitivity::Public
+          | @ontology.FieldSensitivity::Secret => ()
+        }
+      }
+    }
   }
+
+  // Permanent `"_Idempotency_"` indexes for `O3` replay & `D-09.3` subject erasure
+  add_idx({
+    name: "idx__Idempotency__subject_id",
+    entity: "_Idempotency_",
+    cols: ReadOnlyArray::from_array([
+      ("subject_id", @ontology.SortDir::AscNullsFirst),
+    ]),
+    unique: false,
+    partial_where: Some("\"subject_id\" IS NOT NULL"),
+    vector_metric: None,
+    reason: "internal_idempotency_subject_erasure",
+  })
+  add_idx({
+    name: "idx__Idempotency__caller_id",
+    entity: "_Idempotency_",
+    cols: ReadOnlyArray::from_array([
+      ("caller_id", @ontology.SortDir::AscNullsFirst),
+    ]),
+    unique: false,
+    partial_where: None,
+    vector_metric: None,
+    reason: "internal_idempotency_caller_erasure",
+  })
 
   // 6. Transactional `"_Outbox_"` partial indexes (pending claim, lease reclaim, dedup, subject erasure)
   if all_outboxes.length() > 0 {
@@ -1151,6 +1227,18 @@ fn synthesize_indexes(
         partial_where: Some("\"subject_id\" IS NOT NULL"),
         vector_metric: None,
         reason: "internal_outbox_subject_erasure",
+      })
+      add_idx({
+        name: "idx__Outbox__src_entity_row",
+        entity: "_Outbox_",
+        cols: ReadOnlyArray::from_array([
+          ("source_entity", @ontology.SortDir::AscNullsFirst),
+          ("source_row_id", @ontology.SortDir::AscNullsFirst),
+        ]),
+        unique: false,
+        partial_where: None,
+        vector_metric: None,
+        reason: "internal_outbox_entity_row_erasure",
       })
     }
   }
@@ -1318,6 +1406,20 @@ fn synthesize_indexes(
       vector_metric: None,
       reason: "internal_ep_subject_erasure",
     })
+    if has_personal {
+      add_idx({
+        name: "idx__ExternalProcessAttempt__host_entity_id",
+        entity: "_ExternalProcessAttempt_",
+        cols: ReadOnlyArray::from_array([
+          ("host_entity", @ontology.SortDir::AscNullsFirst),
+          ("host_id", @ontology.SortDir::AscNullsFirst),
+        ]),
+        unique: false,
+        partial_where: None,
+        vector_metric: None,
+        reason: "internal_ep_host_entity_row_erasure",
+      })
+    }
   }
 
   out

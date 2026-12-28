@@ -1,0 +1,653 @@
+///|
+/// Computes a canonical SHA-256 hex digest of a `DispatchInput`'s payload (`params` +
+/// `batch_items`) via `@text.json_with_sorted_keys` + `@text.json_text` + `@digest.sha256_hex`
+/// for `O3` replay mismatch detection (`D-09.2` O3).
+fn compute_dispatch_payload_sha256(
+  interaction_name : String,
+  input : DispatchInput,
+) -> String {
+  let root : Map[String, @json.Json] = Map([])
+  root["interaction"] = @json.Json::string(interaction_name)
+  let p_obj : Map[String, @json.Json] = Map([])
+  for k, v in input.params {
+    p_obj[k] = sql_value_to_cursor_json(v)
+  }
+  root["params"] = @json.Json::object(p_obj)
+  let b_obj : Map[String, @json.Json] = Map([])
+  for bname, items in input.batch_items {
+    let arr : Array[@json.Json] = []
+    for item in items {
+      let i_obj : Map[String, @json.Json] = Map([])
+      for k, v in item {
+        i_obj[k] = sql_value_to_cursor_json(v)
+      }
+      arr.push(@json.Json::object(i_obj))
+    }
+    b_obj[bname] = @json.Json::array(arr)
+  }
+  root["batch_items"] = @json.Json::object(b_obj)
+  let canon = @text.json_text(
+    @text.json_with_sorted_keys(@json.Json::object(root)),
+  )
+  @digest.sha256_hex(canon)
+}
+
+///|
+/// Serializes a `DispatchOutcome` into canonical JSON for `"_Idempotency_"` caching (`O3`).
+fn encode_dispatch_outcome_json(outcome : DispatchOutcome) -> String {
+  let obj : Map[String, @json.Json] = Map([])
+  match outcome {
+    DispatchOutcome::Unit => obj["kind"] = @json.Json::string("unit")
+    DispatchOutcome::CreatedIds(entity~, ids~) => {
+      obj["kind"] = @json.Json::string("created_ids")
+      obj["entity"] = @json.Json::string(entity)
+      let arr : Array[@json.Json] = []
+      for id in ids {
+        arr.push(@json.Json::string(id))
+      }
+      obj["ids"] = @json.Json::array(arr)
+    }
+    DispatchOutcome::UpdatedVersion(entity~, version~) => {
+      obj["kind"] = @json.Json::string("updated_version")
+      obj["entity"] = @json.Json::string(entity)
+      obj["version"] = @json.Json::string(version.to_string())
+    }
+    DispatchOutcome::Projected(entity~, rows~) => {
+      obj["kind"] = @json.Json::string("projected")
+      obj["entity"] = @json.Json::string(entity)
+      let r_arr : Array[@json.Json] = []
+      for row in rows {
+        let pairs : Array[@json.Json] = []
+        for pair in row {
+          let p : Map[String, @json.Json] = Map([])
+          p["c"] = @json.Json::string(pair.0)
+          p["v"] = sql_value_to_cursor_json(pair.1)
+          pairs.push(@json.Json::object(p))
+        }
+        r_arr.push(@json.Json::array(pairs))
+      }
+      obj["rows"] = @json.Json::array(r_arr)
+    }
+  }
+  @text.json_text(@text.json_with_sorted_keys(@json.Json::object(obj)))
+}
+
+///|
+/// Deserializes a cached `"_Idempotency_"` `outcome_json` back to `DispatchOutcome`.
+fn decode_dispatch_outcome_json(
+  raw : String,
+) -> DispatchOutcome raise EngineError {
+  let j = @text.parse_json_strict(raw) catch {
+    err =>
+      raise EngineError::SafetyViolation(
+        kind="IDEMPOTENCY_OUTCOME_CORRUPT",
+        detail=err.to_string(),
+      )
+  }
+  match j {
+    @json.Json::Object(obj) =>
+      match obj.get("kind") {
+        Some(@json.Json::String("unit")) => DispatchOutcome::Unit
+        Some(@json.Json::String("created_ids")) => {
+          let entity = match obj.get("entity") {
+            Some(@json.Json::String(s)) => s
+            _ => ""
+          }
+          let ids : Array[String] = []
+          match obj.get("ids") {
+            Some(@json.Json::Array(arr)) =>
+              for item in arr {
+                match item {
+                  @json.Json::String(s) => ids.push(s)
+                  _ => ()
+                }
+              }
+            _ => ()
+          }
+          DispatchOutcome::CreatedIds(
+            entity~,
+            ids=ReadOnlyArray::from_array(ids),
+          )
+        }
+        Some(@json.Json::String("updated_version")) => {
+          let entity = match obj.get("entity") {
+            Some(@json.Json::String(s)) => s
+            _ => ""
+          }
+          let version = match obj.get("version") {
+            Some(@json.Json::String(s)) => parse_int64_simple(s)
+            _ => 0L
+          }
+          DispatchOutcome::UpdatedVersion(entity~, version~)
+        }
+        Some(@json.Json::String("projected")) => {
+          let entity = match obj.get("entity") {
+            Some(@json.Json::String(s)) => s
+            _ => ""
+          }
+          let rows : Array[ReadOnlyArray[(String, @driver.SqlValue)]] = []
+          match obj.get("rows") {
+            Some(@json.Json::Array(r_arr)) =>
+              for r_item in r_arr {
+                match r_item {
+                  @json.Json::Array(p_arr) => {
+                    let row_pairs : Array[(String, @driver.SqlValue)] = []
+                    for p_item in p_arr {
+                      match p_item {
+                        @json.Json::Object(pobj) => {
+                          let cname = match pobj.get("c") {
+                            Some(@json.Json::String(s)) => s
+                            _ => ""
+                          }
+                          let cval = match pobj.get("v") {
+                            Some(vj) => cursor_json_to_sql_value(vj)
+                            None => @driver.SqlValue::Null
+                          }
+                          row_pairs.push((cname, cval))
+                        }
+                        _ => ()
+                      }
+                    }
+                    rows.push(ReadOnlyArray::from_array(row_pairs))
+                  }
+                  _ => ()
+                }
+              }
+            _ => ()
+          }
+          DispatchOutcome::Projected(
+            entity~,
+            rows=ReadOnlyArray::from_array(rows),
+          )
+        }
+        // Empty `{}` after subject erasure returns `Unit` safely
+        _ => DispatchOutcome::Unit
+      }
+    _ => DispatchOutcome::Unit
+  }
+}
+
+///|
+/// Enforces post-layer in-transaction subject-erasure tombstone checks (`FOR SHARE`)
+/// so concurrent or late writes referencing an erased subject (`_erased = TRUE`) are
+/// deterministically rejected and rolled back before commit without polluting aggregates (`D-09.3`).
+async fn Engine::enforce_subject_not_erased_in_tx(
+  self : Engine,
+  tx : &@driver.TransactionConn,
+  touched_ids_by_ent : Map[String, Map[String, Bool]],
+) -> Unit raise EngineError {
+  let eplans = self.plan.erasure_plans()
+  if eplans.length() == 0 {
+    return
+  }
+  for ep in eplans {
+    let subj = ep.subject_entity
+    // 1. Direct writes touching `subj` rows themselves
+    match touched_ids_by_ent.get(subj) {
+      Some(rm) => {
+        let ids : Array[String] = []
+        for rid, _ in rm {
+          ids.push(rid)
+        }
+        if ids.length() > 0 {
+          ids.sort_by(String::lexical_compare)
+          let guard_op = @sql_compiler.compile_subject_erased_guard_check_op(
+            subj,
+          )
+          let sql = match guard_op {
+            @sql_compiler.SqlPlanOp::SubjectErasedGuardCheck(sql~, ..) => sql
+            _ => ""
+          }
+          let rows = tx.query(sql, [
+            @driver.SqlValue::Text(encode_pg_text_array(ids)),
+          ]) catch {
+            err => raise map_tx_error(err, tx, during_commit=false)
+          }
+          for r in rows {
+            if r.get_at(1) == Some(@driver.SqlValue::Bool(true)) {
+              raise EngineError::Refused(code="SUBJECT_ERASED")
+            }
+          }
+        }
+      }
+      None => ()
+    }
+
+    // 2. Child rows created or modified referencing `subj` via FK / ImmutableRef / Personal path
+    for gref in ep.guarded_child_refs {
+      let (child_ent, child_fk_col, parent_ref_col) = gref
+      if child_ent == subj {
+        continue
+      }
+      match touched_ids_by_ent.get(child_ent) {
+        Some(rm) => {
+          let cids : Array[String] = []
+          for rid, _ in rm {
+            cids.push(rid)
+          }
+          if cids.length() > 0 {
+            cids.sort_by(String::lexical_compare)
+            let ctbl = @sql_compiler.quote_pg_ident(child_ent)
+            let stbl = @sql_compiler.quote_pg_ident(subj)
+            let qfk = @sql_compiler.quote_pg_ident(child_fk_col)
+            let qpref = @sql_compiler.quote_pg_ident(parent_ref_col)
+            // Single O(1) indexed query acquiring `FOR SHARE` on referenced subject rows in ASC order
+            let sql = "SELECT s.\"id\", s.\"_erased\" FROM \{stbl} AS s WHERE s.\{qpref} IN (SELECT DISTINCT c.\{qfk} FROM \{ctbl} AS c WHERE c.\"id\" = ANY($1::text[]) AND c.\{qfk} IS NOT NULL) ORDER BY s.\"id\" COLLATE \"C\" ASC FOR SHARE"
+            let rows = tx.query(sql, [
+              @driver.SqlValue::Text(encode_pg_text_array(cids)),
+            ]) catch {
+              err => raise map_tx_error(err, tx, during_commit=false)
+            }
+            for r in rows {
+              if r.get_at(1) == Some(@driver.SqlValue::Bool(true)) {
+                raise EngineError::Refused(code="SUBJECT_ERASED")
+              }
+            }
+          }
+        }
+        None => ()
+      }
+    }
+  }
+}
+
+///|
+/// Single-transaction cross-database subject erasure (`D-09.3`, `REQ-09 C5`):
+/// 1. Acquires an exclusive row lock on `subject_entity(subject_id)` and sets `_erased = TRUE`
+///    (subject tombstone lock serializing all concurrent/late writes);
+/// 2. Anonymizes all `Personal` columns across every business table owned by `subject_entity`
+///    via constant-count indexed set SQL (`O(1)` SQL / 1 bound param `$1`, `0 Seq Scan`);
+/// 3. Anonymizes / cleans ALL 6 persistent internal framework tables (`"_Change_"`, `"_Outbox_"`,
+///    `"_Idempotency_"`, `"_ExternalReceipt_"`, `"_CausalRoot_"`, `"_ExternalProcessAttempt_"`)
+///    in the same atomic `SERIALIZABLE` transaction with `40001`/`40P01` retry.
+pub async fn Engine::erase_subject(
+  self : Engine,
+  subject_entity~ : String,
+  subject_id~ : String,
+  now_ms~ : Int64 = 0L,
+) -> SubjectErasureResult raise EngineError {
+  let _ = now_ms
+  if subject_id.length() == 0 {
+    raise EngineError::InvalidParam(
+      name="subject_id",
+      reason="subject_id must not be empty",
+    )
+  }
+  if !self.entity_map.contains(subject_entity) {
+    raise EngineError::UnknownEntity(entity=subject_entity)
+  }
+  let erasure_plan : @plan.SubjectErasurePlan = match
+    self.plan.erasure_plan(subject_entity) {
+    Some(ep) => ep
+    None =>
+      {
+        subject_entity,
+        targets: ReadOnlyArray::from_array([]),
+        guarded_child_refs: ReadOnlyArray::from_array([]),
+      }
+  }
+
+  // Pre-compile all constant-shape set SQL ops before starting the transaction
+  let tombstone_op = @sql_compiler.compile_subject_tombstone_lock_op(
+    subject_entity,
+  )
+  let biz_ops : Array[@sql_compiler.SqlPlanOp] = []
+  for tgt in erasure_plan.targets {
+    match self.entity_map.get(tgt.entity) {
+      Some(spec) =>
+        biz_ops.push(
+          @sql_compiler.compile_subject_erase_business_table_op(spec, tgt),
+        )
+      None => ()
+    }
+  }
+  let internal_ops : Array[@sql_compiler.SqlPlanOp] = []
+  internal_ops.push(
+    @sql_compiler.compile_subject_erase_change_table_op(erasure_plan),
+  )
+  if self.plan.outboxes().length() > 0 {
+    internal_ops.push(
+      @sql_compiler.compile_subject_erase_outbox_table_op(erasure_plan),
+    )
+  }
+  internal_ops.push(@sql_compiler.compile_subject_erase_idempotency_table_op())
+  internal_ops.push(
+    @sql_compiler.compile_subject_erase_receipt_table_op(erasure_plan),
+  )
+  internal_ops.push(
+    @sql_compiler.compile_subject_erase_causal_root_table_op(erasure_plan),
+  )
+  if self.plan.external_processes().length() > 0 {
+    internal_ops.push(
+      @sql_compiler.compile_subject_erase_ep_attempt_table_op(erasure_plan),
+    )
+  }
+
+  let mut last_retry_sqlstate : String? = None
+  let mut last_retry_msg : String = ""
+
+  for attempt = 1; attempt <= self.max_retries; attempt = attempt + 1 {
+    let tx = self.driver.begin_transaction(@driver.IsolationLevel::Serializable) catch {
+      err =>
+        match err.classify(during_commit=false) {
+          @driver.DriverFailureKind::RetryableConflict => {
+            last_retry_sqlstate = extract_sqlstate_from_driver_error(err)
+            last_retry_msg = driver_error_message(err)
+            if attempt < self.max_retries {
+              continue
+            }
+            raise EngineError::RetryExhausted(
+              attempts=attempt,
+              last_sqlstate=last_retry_sqlstate,
+              message=last_retry_msg,
+            )
+          }
+          _ => raise map_non_tx_driver_error(err)
+        }
+    }
+
+    let attempt_res : Result[
+      SubjectErasureResult,
+      (EngineError, Bool, String?, String),
+    ] = try {
+      let executed_tags : Array[@sql_compiler.PlanOpTag] = []
+      let subj_param = [@driver.SqlValue::Text(subject_id)]
+
+      // 1. Lock subject row and mark `_erased = TRUE`
+      let tomb_sql = match tombstone_op {
+        @sql_compiler.SqlPlanOp::SubjectTombstoneLock(sql~, ..) => sql
+        _ => ""
+      }
+      let tomb_rows = tx.query(tomb_sql, subj_param) catch {
+        err => raise map_tx_error(err, tx, during_commit=false)
+      }
+      executed_tags.push(tombstone_op.op_tag())
+      let subject_found = tomb_rows.length() > 0
+
+      // 2. Erase all business tables holding `Personal` columns for `subject_entity`
+      for bop in biz_ops {
+        let bsql = match bop {
+          @sql_compiler.SqlPlanOp::SubjectEraseTable(sql~, ..) => sql
+          _ => ""
+        }
+        let _ = tx.execute(bsql, subj_param) catch {
+          err => raise map_tx_error(err, tx, during_commit=false)
+        }
+        executed_tags.push(bop.op_tag())
+      }
+
+      // 3. Erase all persistent internal framework tables (up to all 6 tables)
+      for iop in internal_ops {
+        let isql = match iop {
+          @sql_compiler.SqlPlanOp::SubjectEraseTable(sql~, ..) => sql
+          _ => ""
+        }
+        let _ = tx.execute(isql, subj_param) catch {
+          err => raise map_tx_error(err, tx, during_commit=false)
+        }
+        executed_tags.push(iop.op_tag())
+      }
+
+      Ok({
+        subject_entity,
+        subject_id,
+        subject_found,
+        business_tables_erased: biz_ops.length(),
+        internal_tables_erased: internal_ops.length(),
+        executed_ops: ReadOnlyArray::from_array(executed_tags),
+      })
+    } catch {
+      EngineError::DriverFailure(message~) => {
+        let (is_ret, ss_opt, clean_msg) = parse_retryable_driver_failure(
+          message,
+        )
+        if is_ret {
+          Err(
+            (
+              EngineError::DriverFailure(message=clean_msg),
+              true,
+              ss_opt,
+              clean_msg,
+            ),
+          )
+        } else {
+          Err((EngineError::DriverFailure(message~), false, None, message))
+        }
+      }
+      err => Err((err, false, None, ""))
+    }
+
+    match attempt_res {
+      Err((err, should_retry, sqlstate_opt, msg)) => {
+        self.driver.rollback(tx) catch {
+          _ => ()
+        }
+        if should_retry {
+          last_retry_sqlstate = sqlstate_opt
+          last_retry_msg = msg
+          if attempt < self.max_retries {
+            continue
+          }
+          raise EngineError::RetryExhausted(
+            attempts=attempt,
+            last_sqlstate=last_retry_sqlstate,
+            message=last_retry_msg,
+          )
+        }
+        raise err
+      }
+      Ok(res) => {
+        let commit_res : Result[Unit, @driver.DriverError] = try {
+          self.driver.commit(tx)
+          Ok(())
+        } catch {
+          err => Err(err)
+        }
+        match commit_res {
+          Ok(_) => return res
+          Err(cerr) => {
+            if is_retryable_driver_error(cerr, tx, during_commit=true) {
+              last_retry_sqlstate = extract_sqlstate_from_driver_error(cerr)
+              last_retry_msg = driver_error_message(cerr)
+              if attempt < self.max_retries {
+                continue
+              }
+              raise EngineError::RetryExhausted(
+                attempts=attempt,
+                last_sqlstate=last_retry_sqlstate,
+                message=last_retry_msg,
+              )
+            }
+            raise map_tx_error(cerr, tx, during_commit=true)
+          }
+        }
+      }
+    }
+  }
+
+  raise EngineError::RetryExhausted(
+    attempts=self.max_retries,
+    last_sqlstate=last_retry_sqlstate,
+    message=last_retry_msg,
+  )
+}
+
+///|
+/// Compiles the set of SQL statements that `Engine::erase_subject` executes, exposed for
+/// `EXPLAIN (COSTS OFF)` 0-Seq-Scan verification (`D-09.3`).
+pub fn Engine::compile_erase_subject_sql(
+  self : Engine,
+  subject_entity : String,
+) -> ReadOnlyArray[@sql_compiler.SqlPlanOp] raise EngineError {
+  if !self.entity_map.contains(subject_entity) {
+    raise EngineError::UnknownEntity(entity=subject_entity)
+  }
+  let erasure_plan : @plan.SubjectErasurePlan = match
+    self.plan.erasure_plan(subject_entity) {
+    Some(ep) => ep
+    None =>
+      {
+        subject_entity,
+        targets: ReadOnlyArray::from_array([]),
+        guarded_child_refs: ReadOnlyArray::from_array([]),
+      }
+  }
+  let ops : Array[@sql_compiler.SqlPlanOp] = []
+  ops.push(@sql_compiler.compile_subject_tombstone_lock_op(subject_entity))
+  for tgt in erasure_plan.targets {
+    match self.entity_map.get(tgt.entity) {
+      Some(spec) =>
+        ops.push(
+          @sql_compiler.compile_subject_erase_business_table_op(spec, tgt),
+        )
+      None => ()
+    }
+  }
+  ops.push(@sql_compiler.compile_subject_erase_change_table_op(erasure_plan))
+  if self.plan.outboxes().length() > 0 {
+    ops.push(@sql_compiler.compile_subject_erase_outbox_table_op(erasure_plan))
+  }
+  ops.push(@sql_compiler.compile_subject_erase_idempotency_table_op())
+  ops.push(@sql_compiler.compile_subject_erase_receipt_table_op(erasure_plan))
+  ops.push(
+    @sql_compiler.compile_subject_erase_causal_root_table_op(erasure_plan),
+  )
+  if self.plan.external_processes().length() > 0 {
+    ops.push(
+      @sql_compiler.compile_subject_erase_ep_attempt_table_op(erasure_plan),
+    )
+  }
+  ReadOnlyArray::from_array(ops)
+}
+
+///|
+/// Classifies a PostgreSQL `format_type(atttypid, atttypmod)` string into a concrete
+/// canary-match predicate expression, or `None` for any unknown / unsupported type
+/// (Fail-Closed: never silently skips an unknown column type, `D-09.3`).
+fn canary_match_predicate_for_pg_type(
+  quoted_col : String,
+  pg_type : String,
+) -> String? {
+  let t = pg_type.trim().to_owned()
+  if t == "text" ||
+    t == "character varying" ||
+    t.has_prefix("character varying(") ||
+    t == "character" ||
+    t.has_prefix("character(") ||
+    t == "name" ||
+    t == "json" ||
+    t == "jsonb" ||
+    t == "bigint" ||
+    t == "integer" ||
+    t == "smallint" ||
+    t == "boolean" ||
+    t == "double precision" ||
+    t == "real" ||
+    t == "uuid" ||
+    t == "date" ||
+    t == "numeric" ||
+    t.has_prefix("numeric(") ||
+    t.has_prefix("timestamp") ||
+    t.has_prefix("vector") ||
+    t.has_suffix("[]") {
+    return Some("strpos(\{quoted_col}::text, $1::text) > 0")
+  }
+  if t == "bytea" {
+    return Some(
+      "(strpos(encode(\{quoted_col}, 'escape'), $1::text) > 0 OR strpos(encode(\{quoted_col}, 'hex'), encode(convert_to($1::text, 'UTF8'), 'hex')) > 0)",
+    )
+  }
+  None
+}
+
+///|
+/// Dynamic zero-hardcoded-allowlist system-catalog canary scanner (`D-09.3`, `REQ-09 C5`):
+/// Enumerates EVERY physical table in `pg_catalog.pg_tables WHERE schemaname = 'public'`
+/// and EVERY non-system, non-dropped column via `pg_catalog.pg_attribute` + `format_type`.
+/// Fails closed with `EngineError::SafetyViolation("UNSUPPORTED_CANARY_COLUMN_TYPE", ...)`
+/// if any table contains an unrecognized column type.
+pub async fn Engine::scan_canary_across_public_schema(
+  self : Engine,
+  canary : String,
+) -> CanaryScanReport raise EngineError {
+  if canary.length() == 0 {
+    raise EngineError::InvalidParam(
+      name="canary",
+      reason="canary string must not be empty",
+    )
+  }
+  let tbl_rows = self.driver.query(
+    "SELECT tablename FROM pg_catalog.pg_tables WHERE schemaname = 'public' ORDER BY tablename COLLATE \"C\" ASC",
+    [],
+  ) catch {
+    err => raise map_non_tx_driver_error(err)
+  }
+  let scanned_tables : Array[String] = []
+  let hits : Array[CanaryHit] = []
+  let mut columns_scanned : Int32 = 0
+  let mut total_hits : Int32 = 0
+
+  for trow in tbl_rows {
+    let tbl_name = match trow.get_at(0) {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => continue
+    }
+    scanned_tables.push(tbl_name)
+
+    let col_rows = self.driver.query(
+      "SELECT a.attname::text, pg_catalog.format_type(a.atttypid, a.atttypmod)::text FROM pg_catalog.pg_attribute AS a JOIN pg_catalog.pg_class AS c ON c.oid = a.attrelid JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relname = $1::text AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum ASC",
+      [@driver.SqlValue::Text(tbl_name)],
+    ) catch {
+      err => raise map_non_tx_driver_error(err)
+    }
+
+    let qtbl = @sql_compiler.quote_pg_ident(tbl_name)
+    for crow in col_rows {
+      let col_name = match crow.get_at(0) {
+        Some(@driver.SqlValue::Text(s)) => s
+        _ => continue
+      }
+      let pg_type = match crow.get_at(1) {
+        Some(@driver.SqlValue::Text(s)) => s
+        _ => ""
+      }
+      let qcol = @sql_compiler.quote_pg_ident(col_name)
+      let pred = match canary_match_predicate_for_pg_type(qcol, pg_type) {
+        Some(p) => p
+        None =>
+          raise EngineError::SafetyViolation(
+            kind="UNSUPPORTED_CANARY_COLUMN_TYPE",
+            detail="table=\{tbl_name}, col=\{col_name}, type=\{pg_type}",
+          )
+      }
+      columns_scanned = columns_scanned + 1
+      let cnt_rows = self.driver.query(
+        "SELECT COUNT(*) FROM \{qtbl} WHERE \{qcol} IS NOT NULL AND (\{pred})",
+        [@driver.SqlValue::Text(canary)],
+      ) catch {
+        err => raise map_non_tx_driver_error(err)
+      }
+      let cnt : Int32 = if cnt_rows.length() > 0 {
+        sql_value_as_int64(
+          cnt_rows[0].get_at(0).unwrap_or(@driver.SqlValue::Int(0L)),
+        )
+        .unwrap_or(0L)
+        .to_int()
+      } else {
+        0
+      }
+      if cnt > 0 {
+        total_hits = total_hits + cnt
+        hits.push({ table_name: tbl_name, col_name, hit_count: cnt, })
+      }
+    }
+  }
+
+  {
+    tables_scanned: scanned_tables.length(),
+    columns_scanned,
+    total_hits,
+    hits: ReadOnlyArray::from_array(hits),
+    scanned_tables: ReadOnlyArray::from_array(scanned_tables),
+  }
+}
