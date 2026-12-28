@@ -1,0 +1,573 @@
+///|
+/// Compiles `pg_advisory_xact_lock` gate SQL for a sorted list of `G_tbl` SCC gate IDs.
+pub fn compile_advisory_scc_gate_op(
+  gate_ids : ReadOnlyArray[Int64],
+) -> SqlPlanOp {
+  SqlPlanOp::AdvisorySccGate(
+    gate_ids~,
+    sql="SELECT pg_advisory_xact_lock(g) FROM UNNEST($1::bigint[]) AS g",
+  )
+}
+
+///|
+/// Compiles reader/writer fairness advisory lock gate SQL (D-06.1).
+pub fn compile_advisory_fairness_gate_op(
+  bucket_key : Int64,
+  exclusive~ : Bool,
+) -> SqlPlanOp {
+  let fn_name = if exclusive {
+    "pg_advisory_xact_lock"
+  } else {
+    "pg_advisory_xact_lock_shared"
+  }
+  SqlPlanOp::AdvisoryFairnessGate(
+    bucket_key~,
+    exclusive~,
+    sql="SELECT \{fn_name}($1::bigint)",
+  )
+}
+
+///|
+/// Compiles deduplicated, `COLLATE "C"` ascending `CROSS JOIN LATERAL` locking SQL (D-06.1).
+/// Supports locking by `"id"` or by any immediate immutable unique `ref_col`.
+pub fn compile_ordered_lateral_lock_op(
+  entity : String,
+  ref_col~ : String = "id",
+  for_share~ : Bool = false,
+) -> SqlPlanOp {
+  let tbl = quote_pg_ident(entity)
+  let rcol = quote_pg_ident(ref_col)
+  let lock_mode = if for_share { "FOR SHARE" } else { "FOR NO KEY UPDATE" }
+  let sql = "SELECT l.\"id\" FROM (SELECT u.k COLLATE \"C\" AS k FROM UNNEST($1::text[]) AS u(k) GROUP BY u.k COLLATE \"C\" ORDER BY u.k COLLATE \"C\" ASC) AS keys CROSS JOIN LATERAL (SELECT \"id\" FROM \{tbl} WHERE \{rcol} = keys.k ORDER BY \"id\" COLLATE \"C\" ASC \{lock_mode}) AS l"
+  SqlPlanOp::OrderedLateralLock(entity~, ref_col~, for_share~, sql~)
+}
+
+///|
+/// Compiles ordered locked batch read SQL for a fold entity.
+pub fn compile_fold_read_locked_op(
+  spec : @ontology.EntitySpec,
+  where_clause~ : String = "",
+) -> SqlPlanOp {
+  let tbl = quote_pg_ident(spec.name())
+  let cols_buf = StringBuilder()
+  cols_buf.write_string("\"id\", \"_version\"")
+  for c in spec.columns() {
+    cols_buf.write_string(", ")
+    cols_buf.write_string(quote_pg_ident(c.name))
+  }
+  let where_sql = if where_clause.length() > 0 {
+    " WHERE \{where_clause}"
+  } else {
+    ""
+  }
+  let sql = "SELECT \{cols_buf.to_string()} FROM \{tbl}\{where_sql} ORDER BY \"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE"
+  SqlPlanOp::FoldReadLocked(entity=spec.name(), sql~)
+}
+
+///|
+/// Helper: builds `RETURNING OLD.*, NEW.*` and full non-derived column `_Change_` projection clauses.
+fn build_full_returning_and_change_values(
+  cols : ReadOnlyArray[@ontology.ColumnDecl],
+  alias_prefix : String,
+) -> (String, String, String, String) {
+  let ret_ins = StringBuilder()
+  let vals_ins = StringBuilder()
+  let ret_upd = StringBuilder()
+  let vals_upd = StringBuilder()
+  ret_ins.write_string("\"id\" AS _row_id")
+  ret_upd.write_string("OLD.\"id\" AS _row_id")
+  for i = 0; i < cols.length(); i = i + 1 {
+    let c = cols[i]
+    let q = quote_pg_ident(c.name)
+    let lit = quote_pg_literal(c.name)
+    let new_col = "_new_\{i}"
+    let old_col = "_old_\{i}"
+    ret_ins.write_string(", \{q} AS \{new_col}")
+    ret_upd.write_string(", OLD.\{q} AS \{old_col}, NEW.\{q} AS \{new_col}")
+    if i > 0 {
+      vals_ins.write_string(", ")
+      vals_upd.write_string(", ")
+    }
+    vals_ins.write_string("(\{lit}, \{alias_prefix}.\{new_col}::text)")
+    vals_upd.write_string(
+      "(\{lit}, \{alias_prefix}.\{old_col}::text, \{alias_prefix}.\{new_col}::text)",
+    )
+  }
+  (
+    ret_ins.to_string(),
+    vals_ins.to_string(),
+    ret_upd.to_string(),
+    vals_upd.to_string(),
+  )
+}
+
+///|
+/// Compiles a single-statement `WITH` constant-parameter `UNNEST + ANY` fold write-back
+/// that atomically handles both newly born rows (`INSERT`) and existing row updates
+/// (`UPDATE ... WHERE t."id" = v.row_id AND t."id" = ANY($upd_ids::text[]) RETURNING OLD.*, NEW.*`)
+/// with complete non-derived column `OLD IS DISTINCT FROM NEW` `_Change_` auditing.
+///
+/// Bound parameter layout (strictly constant for any batch size `M >= 0`):
+/// - `$1`: `tx_id` (`bigint`)
+/// - `$2`: `layer` (`integer`)
+/// - `$3`: `born_ids` (`text[]`)
+/// - `$4 .. $(3 + K)`: `born_col_i` typed arrays (for each of `K` non-derived columns)
+/// - `$(4 + K)`: `upd_ids` (`text[]`)
+/// - For each `i in 0..K-1`: `$(5 + K + 2*i)` is `has_col_i` (`boolean[]`), `$(6 + K + 2*i)` is `val_col_i` (`T_i[]`)
+pub fn compile_fold_writeback_op(spec : @ontology.EntitySpec) -> SqlPlanOp {
+  let cols = non_derived_columns(spec)
+  let k = cols.length()
+  let tbl = quote_pg_ident(spec.name())
+  let ent_lit = quote_pg_literal(spec.name())
+  let (ret_ins, vals_ins, ret_upd, vals_upd) = build_full_returning_and_change_values(
+    cols, "u",
+  )
+
+  let buf = StringBuilder()
+  // Born CTE
+  buf.write_string("WITH born_ins AS (INSERT INTO \{tbl} (\"id\"")
+  for c in cols {
+    buf.write_string(", ")
+    buf.write_string(quote_pg_ident(c.name))
+  }
+  buf.write_string(") SELECT b.row_id")
+  for i = 0; i < k; i = i + 1 {
+    buf.write_string(", b.c\{i}")
+  }
+  buf.write_string(" FROM UNNEST($3::text[]")
+  for i = 0; i < k; i = i + 1 {
+    let p_idx = 4 + i
+    let arr_ty = pg_array_type(cols[i].value_type)
+    buf.write_string(", $\{p_idx}::\{arr_ty}")
+  }
+  buf.write_string(") AS b(row_id")
+  for i = 0; i < k; i = i + 1 {
+    buf.write_string(", c\{i}")
+  }
+  buf.write_string(") RETURNING \{ret_ins})")
+
+  // Update CTE with explicit `AND t."id" = ANY($upd_ids::text[])` index predicate
+  let upd_ids_slot = 4 + k
+  buf.write_string(
+    ", upd AS (UPDATE \{tbl} AS t SET \"_version\" = t.\"_version\" + 1",
+  )
+  for i = 0; i < k; i = i + 1 {
+    let q = quote_pg_ident(cols[i].name)
+    buf.write_string(", \{q} = CASE WHEN v.h\{i} THEN v.c\{i} ELSE t.\{q} END")
+  }
+  buf.write_string(" FROM UNNEST($\{upd_ids_slot}::text[]")
+  for i = 0; i < k; i = i + 1 {
+    let h_slot = 5 + k + 2 * i
+    let v_slot = 6 + k + 2 * i
+    let arr_ty = pg_array_type(cols[i].value_type)
+    buf.write_string(", $\{h_slot}::boolean[], $\{v_slot}::\{arr_ty}")
+  }
+  buf.write_string(") AS v(row_id")
+  for i = 0; i < k; i = i + 1 {
+    buf.write_string(", h\{i}, c\{i}")
+  }
+  buf.write_string(
+    ") WHERE t.\"id\" = v.row_id AND t.\"id\" = ANY($\{upd_ids_slot}::text[]) RETURNING \{ret_upd})",
+  )
+
+  // `_Change_` audit CTEs (only emitted when `spec.record_changes()` is true)
+  if spec.record_changes() && k > 0 {
+    buf.write_string(
+      ", chg_born AS (INSERT INTO \"_Change_\" (\"tx_id\", \"layer\", \"entity\", \"row_id\", \"col_name\", \"old_val\", \"new_val\") SELECT $1::bigint, $2::integer, \{ent_lit}, u._row_id, c.col_name, NULL::text, c.new_val FROM born_ins AS u CROSS JOIN LATERAL (VALUES \{vals_ins}) AS c(col_name, new_val) WHERE c.new_val IS NOT NULL)",
+    )
+    buf.write_string(
+      ", chg_upd AS (INSERT INTO \"_Change_\" (\"tx_id\", \"layer\", \"entity\", \"row_id\", \"col_name\", \"old_val\", \"new_val\") SELECT $1::bigint, $2::integer, \{ent_lit}, u._row_id, c.col_name, c.old_val, c.new_val FROM upd AS u CROSS JOIN LATERAL (VALUES \{vals_upd}) AS c(col_name, old_val, new_val) WHERE c.old_val IS DISTINCT FROM c.new_val)",
+    )
+  }
+
+  buf.write_string(
+    " SELECT _row_id, 'born' AS _kind FROM born_ins UNION ALL SELECT _row_id, 'upd' AS _kind FROM upd",
+  )
+  SqlPlanOp::FoldWriteBackWithChange(entity=spec.name(), sql=buf.to_string())
+}
+
+///|
+/// Compiles Statement 1 of the mixed fold + set single-publish protocol (D-04.4):
+/// Constant-parameter `UNNEST` upsert into `"_FoldStage_<Entity>"` with explicit `has_<col>`.
+/// Executed unconditionally even when `M == 0` (empty typed arrays) so `sql_count`,
+/// `bound_param_count`, and normalized SQL templates remain 100% invariant across `M in {0,1,20,1000}`.
+///
+/// Bound parameter layout:
+/// - `$1`: `tx_id` (`bigint`)
+/// - `$2`: `row_ids` (`text[]`)
+/// - `$3`: `is_born` (`boolean[]`)
+/// - For each `i in 0..K-1`: `$(4 + 2*i)` is `has_col_i` (`boolean[]`), `$(5 + 2*i)` is `val_col_i` (`T_i[]`)
+pub fn compile_fold_stage_upsert_op(spec : @ontology.EntitySpec) -> SqlPlanOp {
+  let cols = non_derived_columns(spec)
+  let k = cols.length()
+  let stage_tbl = quote_pg_ident(fold_stage_table_name(spec.name()))
+  let buf = StringBuilder()
+  buf.write_string(
+    "INSERT INTO \{stage_tbl} (\"tx_id\", \"row_id\", \"is_born\"",
+  )
+  for c in cols {
+    buf.write_string(", ")
+    buf.write_string(quote_pg_ident("has_\{c.name}"))
+    buf.write_string(", ")
+    buf.write_string(quote_pg_ident("val_\{c.name}"))
+  }
+  buf.write_string(") SELECT $1::bigint, v.row_id, v.is_born")
+  for i = 0; i < k; i = i + 1 {
+    buf.write_string(", v.h\{i}, v.c\{i}")
+  }
+  buf.write_string(" FROM UNNEST($2::text[], $3::boolean[]")
+  for i = 0; i < k; i = i + 1 {
+    let h_slot = 4 + 2 * i
+    let v_slot = 5 + 2 * i
+    let arr_ty = pg_array_type(cols[i].value_type)
+    buf.write_string(", $\{h_slot}::boolean[], $\{v_slot}::\{arr_ty}")
+  }
+  buf.write_string(") AS v(row_id, is_born")
+  for i = 0; i < k; i = i + 1 {
+    buf.write_string(", h\{i}, c\{i}")
+  }
+  buf.write_string(
+    ") ON CONFLICT (\"tx_id\", \"row_id\") DO UPDATE SET \"is_born\" = EXCLUDED.\"is_born\"",
+  )
+  for c in cols {
+    let hq = quote_pg_ident("has_\{c.name}")
+    let vq = quote_pg_ident("val_\{c.name}")
+    buf.write_string(", \{hq} = EXCLUDED.\{hq}, \{vq} = EXCLUDED.\{vq}")
+  }
+  SqlPlanOp::FoldStageUpsert(entity=spec.name(), sql=buf.to_string())
+}
+
+///|
+/// A non-colliding set update branch targeting a single entity table in a layer.
+#derive(Eq, Debug)
+pub(all) struct SetBranchSpec {
+  predicate_sql : String
+  col_assignments : ReadOnlyArray[(String, String)]
+}
+
+///|
+/// Compiles Statement 2 of the mixed fold + set single-publish protocol (D-04.4):
+/// Single zero-self-join `WITH` performing born `INSERT` + row-merged `UPDATE` (using
+/// correlated `_FoldStage_<Entity>_pkey` `Index Scan` on `has_<col>` plus `s0`-evaluated
+/// `WHEN <set_pred(t)>` branches) + complete non-derived column `OLD IS DISTINCT FROM NEW`
+/// `_Change_` audit projection + `_FoldStage_<Entity>` cleanup.
+///
+/// Bound parameter layout:
+/// - `$1`: `tx_id` (`bigint`)
+/// - `$2`: `fold_upd_ids` (`text[]`)
+/// - `$3`: `layer` (`integer`)
+/// - Extra parameters (`$4+`) referenced by `set_branches`, if any.
+pub fn compile_mixed_fold_set_single_publish_op(
+  spec : @ontology.EntitySpec,
+  set_branches : ReadOnlyArray[SetBranchSpec],
+) -> SqlPlanOp {
+  let cols = non_derived_columns(spec)
+  let k = cols.length()
+  let tbl = quote_pg_ident(spec.name())
+  let stage_tbl = quote_pg_ident(fold_stage_table_name(spec.name()))
+  let ent_lit = quote_pg_literal(spec.name())
+  let (ret_ins, vals_ins, ret_upd, vals_upd) = build_full_returning_and_change_values(
+    cols, "u",
+  )
+
+  let buf = StringBuilder()
+  // 1. Born rows from stage
+  buf.write_string("WITH born_ins AS (INSERT INTO \{tbl} (\"id\"")
+  for c in cols {
+    buf.write_string(", ")
+    buf.write_string(quote_pg_ident(c.name))
+  }
+  buf.write_string(") SELECT fs.\"row_id\"")
+  for c in cols {
+    buf.write_string(", fs.")
+    buf.write_string(quote_pg_ident("val_\{c.name}"))
+  }
+  buf.write_string(
+    " FROM \{stage_tbl} AS fs WHERE fs.\"tx_id\" = $1::bigint AND fs.\"is_born\" = TRUE RETURNING \{ret_ins})",
+  )
+
+  // 2. Unique zero-self-join UPDATE merging fold stage `has_<col>` and `s0`-evaluated set branches
+  buf.write_string(
+    ", upd AS (UPDATE \{tbl} AS t SET \"_version\" = t.\"_version\" + 1",
+  )
+  for c in cols {
+    let q = quote_pg_ident(c.name)
+    let hq = quote_pg_ident("has_\{c.name}")
+    let vq = quote_pg_ident("val_\{c.name}")
+    buf.write_string(
+      ", \{q} = CASE WHEN COALESCE((SELECT fs.\{hq} FROM \{stage_tbl} AS fs WHERE fs.\"tx_id\" = $1::bigint AND fs.\"row_id\" = t.\"id\" AND fs.\"is_born\" = FALSE), FALSE) THEN (SELECT fs.\{vq} FROM \{stage_tbl} AS fs WHERE fs.\"tx_id\" = $1::bigint AND fs.\"row_id\" = t.\"id\" AND fs.\"is_born\" = FALSE)",
+    )
+    for br in set_branches {
+      for assign in br.col_assignments {
+        if assign.0 == c.name {
+          buf.write_string(" WHEN (\{br.predicate_sql}) THEN (\{assign.1})")
+        }
+      }
+    }
+    buf.write_string(" ELSE t.\{q} END")
+  }
+  buf.write_string(" WHERE t.\"id\" = ANY($2::text[])")
+  for br in set_branches {
+    buf.write_string(" OR (\{br.predicate_sql})")
+  }
+  buf.write_string(" RETURNING \{ret_upd})")
+
+  // 3. Complete non-derived column `_Change_` projection (born + OLD IS DISTINCT FROM NEW upd)
+  if spec.record_changes() && k > 0 {
+    buf.write_string(
+      ", chg_born AS (INSERT INTO \"_Change_\" (\"tx_id\", \"layer\", \"entity\", \"row_id\", \"col_name\", \"old_val\", \"new_val\") SELECT $1::bigint, $3::integer, \{ent_lit}, u._row_id, c.col_name, NULL::text, c.new_val FROM born_ins AS u CROSS JOIN LATERAL (VALUES \{vals_ins}) AS c(col_name, new_val) WHERE c.new_val IS NOT NULL)",
+    )
+    buf.write_string(
+      ", chg_upd AS (INSERT INTO \"_Change_\" (\"tx_id\", \"layer\", \"entity\", \"row_id\", \"col_name\", \"old_val\", \"new_val\") SELECT $1::bigint, $3::integer, \{ent_lit}, u._row_id, c.col_name, c.old_val, c.new_val FROM upd AS u CROSS JOIN LATERAL (VALUES \{vals_upd}) AS c(col_name, old_val, new_val) WHERE c.old_val IS DISTINCT FROM c.new_val)",
+    )
+  }
+
+  // 4. Clean staging table rows for this transaction
+  buf.write_string(
+    ", clean_stage AS (DELETE FROM \{stage_tbl} WHERE \"tx_id\" = $1::bigint)",
+  )
+  buf.write_string(
+    " SELECT _row_id, 'born' AS _kind FROM born_ins UNION ALL SELECT _row_id, 'upd' AS _kind FROM upd",
+  )
+  SqlPlanOp::MixedFoldSetSinglePublish(entity=spec.name(), sql=buf.to_string())
+}
+
+///|
+/// Compiles a merged single-table pure set `UPDATE ... RETURNING OLD.*, NEW.*` + `_Change_` op (D-04.2).
+/// Bound params: `$1` = `tx_id`, `$2` = `layer`, plus any `$3+` referenced by `branches`.
+pub fn compile_set_update_with_change_op(
+  spec : @ontology.EntitySpec,
+  branches : ReadOnlyArray[SetBranchSpec],
+) -> SqlPlanOp {
+  let cols = non_derived_columns(spec)
+  let k = cols.length()
+  let tbl = quote_pg_ident(spec.name())
+  let ent_lit = quote_pg_literal(spec.name())
+  let (_, _, ret_upd, vals_upd) = build_full_returning_and_change_values(
+    cols, "u",
+  )
+
+  let buf = StringBuilder()
+  buf.write_string(
+    "WITH upd AS (UPDATE \{tbl} AS t SET \"_version\" = t.\"_version\" + 1",
+  )
+  for c in cols {
+    let mut has_assign = false
+    for br in branches {
+      for assign in br.col_assignments {
+        if assign.0 == c.name {
+          has_assign = true
+        }
+      }
+    }
+    if has_assign {
+      let q = quote_pg_ident(c.name)
+      buf.write_string(", \{q} = CASE")
+      for br in branches {
+        for assign in br.col_assignments {
+          if assign.0 == c.name {
+            buf.write_string(" WHEN (\{br.predicate_sql}) THEN (\{assign.1})")
+          }
+        }
+      }
+      buf.write_string(" ELSE t.\{q} END")
+    }
+  }
+  buf.write_string(" WHERE ")
+  if branches.length() == 0 {
+    buf.write_string("FALSE")
+  } else {
+    for i = 0; i < branches.length(); i = i + 1 {
+      if i > 0 {
+        buf.write_string(" OR ")
+      }
+      buf.write_string("(\{branches[i].predicate_sql})")
+    }
+  }
+  buf.write_string(" RETURNING \{ret_upd})")
+  if spec.record_changes() && k > 0 {
+    buf.write_string(
+      ", chg AS (INSERT INTO \"_Change_\" (\"tx_id\", \"layer\", \"entity\", \"row_id\", \"col_name\", \"old_val\", \"new_val\") SELECT $1::bigint, $2::integer, \{ent_lit}, u._row_id, c.col_name, c.old_val, c.new_val FROM upd AS u CROSS JOIN LATERAL (VALUES \{vals_upd}) AS c(col_name, old_val, new_val) WHERE c.old_val IS DISTINCT FROM c.new_val)",
+    )
+  }
+  buf.write_string(" SELECT _row_id FROM upd")
+  SqlPlanOp::SetUpdateWithChange(entity=spec.name(), sql=buf.to_string())
+}
+
+///|
+/// Compiles a pure set-birth `WITH ins AS (INSERT ... RETURNING ...) INSERT INTO "_Change_"` op (D-04.2).
+/// Bound params: `$1` = `tx_id`, `$2` = `layer`, `$3` = `row_ids` (`text[]`), `$4..$(3+K)` = typed column arrays.
+pub fn compile_set_birth_with_change_op(
+  spec : @ontology.EntitySpec,
+) -> SqlPlanOp {
+  let cols = non_derived_columns(spec)
+  let k = cols.length()
+  let tbl = quote_pg_ident(spec.name())
+  let ent_lit = quote_pg_literal(spec.name())
+  let (ret_ins, vals_ins, _, _) = build_full_returning_and_change_values(
+    cols, "u",
+  )
+
+  let buf = StringBuilder()
+  buf.write_string("WITH ins AS (INSERT INTO \{tbl} (\"id\"")
+  for c in cols {
+    buf.write_string(", ")
+    buf.write_string(quote_pg_ident(c.name))
+  }
+  buf.write_string(") SELECT b.row_id")
+  for i = 0; i < k; i = i + 1 {
+    buf.write_string(", b.c\{i}")
+  }
+  buf.write_string(" FROM UNNEST($3::text[]")
+  for i = 0; i < k; i = i + 1 {
+    let p_idx = 4 + i
+    let arr_ty = pg_array_type(cols[i].value_type)
+    buf.write_string(", $\{p_idx}::\{arr_ty}")
+  }
+  buf.write_string(") AS b(row_id")
+  for i = 0; i < k; i = i + 1 {
+    buf.write_string(", c\{i}")
+  }
+  buf.write_string(") RETURNING \{ret_ins})")
+  if spec.record_changes() && k > 0 {
+    buf.write_string(
+      ", chg AS (INSERT INTO \"_Change_\" (\"tx_id\", \"layer\", \"entity\", \"row_id\", \"col_name\", \"old_val\", \"new_val\") SELECT $1::bigint, $2::integer, \{ent_lit}, u._row_id, c.col_name, NULL::text, c.new_val FROM ins AS u CROSS JOIN LATERAL (VALUES \{vals_ins}) AS c(col_name, new_val) WHERE c.new_val IS NOT NULL)",
+    )
+  }
+  buf.write_string(" SELECT _row_id FROM ins")
+  SqlPlanOp::SetBirthWithChange(entity=spec.name(), sql=buf.to_string())
+}
+
+///|
+/// A member of a cross-table `WAR` cycle compiled into sibling CTEs inside ONE `WITH` statement (D-04.2).
+#derive(Eq, Debug)
+pub(all) struct WarCycleTableUpdate {
+  spec : @ontology.EntitySpec
+  branches : ReadOnlyArray[SetBranchSpec]
+}
+
+///|
+/// Compiles a cross-table `WAR` mutual read-write cycle into sibling data-modifying CTEs
+/// within a SINGLE top-level PostgreSQL 18 `WITH` statement so every table update reads
+/// the exact same statement-start MVCC snapshot `s0` (Scenario 17).
+/// Bound params: `$1` = `tx_id`, `$2` = `layer`.
+pub fn compile_war_sibling_cte_op(
+  members : ReadOnlyArray[WarCycleTableUpdate],
+) -> SqlPlanOp {
+  let entities : Array[String] = []
+  let buf = StringBuilder()
+  buf.write_string("WITH ")
+  let chg_selects : Array[String] = []
+  let ret_selects : Array[String] = []
+
+  for idx = 0; idx < members.length(); idx = idx + 1 {
+    let m = members[idx]
+    entities.push(m.spec.name())
+    let cols = non_derived_columns(m.spec)
+    let tbl = quote_pg_ident(m.spec.name())
+    let ent_lit = quote_pg_literal(m.spec.name())
+    let cte_name = "upd_\{idx}"
+    let (_, _, ret_upd, vals_upd) = build_full_returning_and_change_values(
+      cols, "u",
+    )
+    if idx > 0 {
+      buf.write_string(", ")
+    }
+    buf.write_string(
+      "\{cte_name} AS (UPDATE \{tbl} AS t SET \"_version\" = t.\"_version\" + 1",
+    )
+    for c in cols {
+      let mut has_assign = false
+      for br in m.branches {
+        for assign in br.col_assignments {
+          if assign.0 == c.name {
+            has_assign = true
+          }
+        }
+      }
+      if has_assign {
+        let q = quote_pg_ident(c.name)
+        buf.write_string(", \{q} = CASE")
+        for br in m.branches {
+          for assign in br.col_assignments {
+            if assign.0 == c.name {
+              buf.write_string(" WHEN (\{br.predicate_sql}) THEN (\{assign.1})")
+            }
+          }
+        }
+        buf.write_string(" ELSE t.\{q} END")
+      }
+    }
+    buf.write_string(" WHERE ")
+    if m.branches.length() == 0 {
+      buf.write_string("FALSE")
+    } else {
+      for b_i = 0; b_i < m.branches.length(); b_i = b_i + 1 {
+        if b_i > 0 {
+          buf.write_string(" OR ")
+        }
+        buf.write_string("(\{m.branches[b_i].predicate_sql})")
+      }
+    }
+    buf.write_string(" RETURNING \{ret_upd})")
+    if m.spec.record_changes() && cols.length() > 0 {
+      chg_selects.push(
+        "SELECT $1::bigint, $2::integer, \{ent_lit}, u._row_id, c.col_name, c.old_val, c.new_val FROM \{cte_name} AS u CROSS JOIN LATERAL (VALUES \{vals_upd}) AS c(col_name, old_val, new_val) WHERE c.old_val IS DISTINCT FROM c.new_val",
+      )
+    }
+    ret_selects.push("SELECT \{ent_lit} AS _entity, _row_id FROM \{cte_name}")
+  }
+
+  if chg_selects.length() > 0 {
+    buf.write_string(
+      ", chg AS (INSERT INTO \"_Change_\" (\"tx_id\", \"layer\", \"entity\", \"row_id\", \"col_name\", \"old_val\", \"new_val\") ",
+    )
+    for i = 0; i < chg_selects.length(); i = i + 1 {
+      if i > 0 {
+        buf.write_string(" UNION ALL ")
+      }
+      buf.write_string(chg_selects[i])
+    }
+    buf.write_string(")")
+  }
+
+  buf.write_string(" ")
+  for i = 0; i < ret_selects.length(); i = i + 1 {
+    if i > 0 {
+      buf.write_string(" UNION ALL ")
+    }
+    buf.write_string(ret_selects[i])
+  }
+  SqlPlanOp::CrossTableWarSiblingCte(
+    entities=ReadOnlyArray::from_array(entities),
+    sql=buf.to_string(),
+  )
+}
+
+///|
+/// Compiles Rule-6 `_DispatchReached_` insertion SQL (primary genuine state entry).
+pub fn compile_record_reached_op() -> SqlPlanOp {
+  SqlPlanOp::RecordReachedCause(
+    sql="INSERT INTO \"_DispatchReached_\" (\"tx_id\", \"transition_name\", \"entity\", \"row_id\", \"target_state\") VALUES ($1::bigint, $2::text, $3::text, $4::text, $5::text) ON CONFLICT DO NOTHING",
+  )
+}
+
+///|
+/// Compiles Rule-6 occurrence-level cause `_Change_` recording SQL (`col_name = '_reached_cause'`).
+pub fn compile_record_reached_cause_change_sql() -> String {
+  "INSERT INTO \"_Change_\" (\"tx_id\", \"layer\", \"entity\", \"row_id\", \"col_name\", \"old_val\", \"new_val\", \"cause_name\", \"cause_ent\", \"cause_pk\", \"payload_index\") VALUES ($1::bigint, $2::integer, $3::text, $4::text, '_reached_cause', NULL, $5::text, $6::text, $7::text, $8::text, $9::integer)"
+}
+
+///|
+/// Compiles transaction-end `_DispatchReached_` cleanup SQL (fixed 1 statement per tx).
+pub fn compile_cleanup_dispatch_reached_op() -> SqlPlanOp {
+  SqlPlanOp::CleanupDispatchReached(
+    sql="DELETE FROM \"_DispatchReached_\" WHERE \"tx_id\" = $1::bigint",
+  )
+}
+
+///|
+/// Compiles pre-commit deferred constraint check SQL (`SET CONSTRAINTS ALL IMMEDIATE`).
+pub fn compile_enforce_deferred_constraints_op() -> SqlPlanOp {
+  SqlPlanOp::EnforceDeferredConstraints(sql="SET CONSTRAINTS ALL IMMEDIATE")
+}

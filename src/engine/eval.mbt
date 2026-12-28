@@ -1,0 +1,926 @@
+///|
+/// Flat Perceus-acyclic in-memory snapshot of PostgreSQL entity rows:
+/// `tables[entity][row_id][col_name] = SqlValue`.
+priv struct MemState {
+  tables : Map[String, Map[String, Map[String, @driver.SqlValue]]]
+}
+
+///|
+fn MemState::new() -> MemState {
+  { tables: Map([]), }
+}
+
+///|
+fn MemState::clone(self : MemState) -> MemState {
+  let out : Map[String, Map[String, Map[String, @driver.SqlValue]]] = Map([])
+  for ent, rows in self.tables {
+    let ent_copy : Map[String, Map[String, @driver.SqlValue]] = Map([])
+    for rid, row in rows {
+      let row_copy : Map[String, @driver.SqlValue] = Map([])
+      for col, v in row {
+        row_copy[col] = v
+      }
+      ent_copy[rid] = row_copy
+    }
+    out[ent] = ent_copy
+  }
+  { tables: out, }
+}
+
+///|
+fn MemState::get_row(
+  self : MemState,
+  ent : String,
+  rid : String,
+) -> Map[String, @driver.SqlValue]? {
+  match self.tables.get(ent) {
+    Some(rows) => rows.get(rid)
+    None => None
+  }
+}
+
+///|
+fn MemState::ensure_row(
+  self : MemState,
+  ent : String,
+  rid : String,
+) -> Map[String, @driver.SqlValue] {
+  let ent_map = match self.tables.get(ent) {
+    Some(m) => m
+    None => {
+      let m : Map[String, Map[String, @driver.SqlValue]] = Map([])
+      self.tables[ent] = m
+      m
+    }
+  }
+  match ent_map.get(rid) {
+    Some(r) => r
+    None => {
+      let r : Map[String, @driver.SqlValue] = Map([])
+      r["id"] = @driver.SqlValue::Text(rid)
+      ent_map[rid] = r
+      r
+    }
+  }
+}
+
+///|
+fn MemState::sorted_row_ids(self : MemState, ent : String) -> Array[String] {
+  let ids : Array[String] = []
+  match self.tables.get(ent) {
+    Some(rows) =>
+      for rid, _ in rows {
+        ids.push(rid)
+      }
+    None => ()
+  }
+  ids.sort_by(String::lexical_compare)
+  ids
+}
+
+///|
+/// Evaluation context for closed `@ontology.Expr` and `@ontology.TransitionStmt`.
+priv struct EvalCtx {
+  own_pk : String
+  cause_pk : String
+  params : Map[String, @driver.SqlValue]
+  arg_fields : Map[String, @driver.SqlValue]
+  caller_id : String?
+  now_ms : Int64
+}
+
+///|
+/// Checked snapshot view enforcing `allowed_reads` and separating proven concrete
+/// `base_cur` (`live_base_cells`) from `derived_cur` (`live_derived_cells`), while
+/// recording observed reads (`obs_derived_reads`, `obs_base_reads`).
+priv struct CheckedView {
+  engine : Engine
+  s0 : MemState
+  base_cur : MemState
+  derived_cur : MemState
+  live_base_cells : Map[(String, String, String), Bool]
+  live_derived_cells : Map[(String, String, String), Bool]
+  allowed_reads : Map[@ontology.ColRef, Bool]?
+  obs_derived_reads : Map[(String, String, String), Bool]
+  obs_base_reads : Map[(String, String, String), Bool]
+}
+
+///|
+fn CheckedView::read_cell(
+  self : CheckedView,
+  ent : String,
+  rid : String,
+  col : String,
+) -> @driver.SqlValue raise EngineError {
+  if col == "id" {
+    return @driver.SqlValue::Text(rid)
+  }
+  let cr = @ontology.ColRef::new(ent, col)
+  match self.allowed_reads {
+    Some(allowed) =>
+      if !allowed.contains(cr) {
+        raise EngineError::SafetyViolation(
+          kind="UNDECLARED_READ",
+          detail="(\{ent}, \{col}) is not in allowed read set",
+        )
+      }
+    None => ()
+  }
+  if self.engine.derived_defs.contains(cr) {
+    self.obs_derived_reads[(ent, rid, col)] = true
+    let is_live = self.live_derived_cells.contains((ent, rid, col)) ||
+      self.live_derived_cells.contains((ent, "*", col))
+    let st = if is_live { self.derived_cur } else { self.s0 }
+    eval_cell_on_state(self.engine, st, ent, rid, col)
+  } else {
+    self.obs_base_reads[(ent, rid, col)] = true
+    let is_live = self.live_base_cells.contains((ent, rid, col))
+    let st = if is_live { self.base_cur } else { self.s0 }
+    eval_cell_on_state(self.engine, st, ent, rid, col)
+  }
+}
+
+///|
+/// Evaluates a single cell `(ent, rid, col)` on `st`, recursively computing any derived
+/// column via `SameRowScalar`, `GroupAggregate`, `Lookup`, `Extremum`, or `KeyedProjection`.
+fn eval_cell_on_state(
+  engine : Engine,
+  st : MemState,
+  ent : String,
+  rid : String,
+  col : String,
+) -> @driver.SqlValue raise EngineError {
+  if col == "id" {
+    return @driver.SqlValue::Text(rid)
+  }
+  let cr = @ontology.ColRef::new(ent, col)
+  match engine.derived_defs.get(cr) {
+    Some(def) => eval_derived_def_on_state(engine, st, ent, rid, def)
+    None =>
+      match st.get_row(ent, rid) {
+        Some(row) => row.get(col).unwrap_or(@driver.SqlValue::Null)
+        None => @driver.SqlValue::Null
+      }
+  }
+}
+
+///|
+fn eval_expr_on_single_state(
+  engine : Engine,
+  st : MemState,
+  expr : @ontology.Expr,
+  own_ent : String,
+  own_pk : String,
+  same_row_only~ : Bool = false,
+) -> @driver.SqlValue raise EngineError {
+  match expr {
+    @ontology.Expr::LitInt(n) => @driver.SqlValue::Int(n)
+    @ontology.Expr::LitDecimal(unscaled~, scale~) =>
+      @driver.SqlValue::decimal_from_unscaled(
+        parse_decimal_bigint(unscaled),
+        scale~,
+      )
+    @ontology.Expr::LitString(s) => @driver.SqlValue::Text(s)
+    @ontology.Expr::LitBool(b) => @driver.SqlValue::Bool(b)
+    @ontology.Expr::LitNull => @driver.SqlValue::Null
+    @ontology.Expr::TargetPk => @driver.SqlValue::Text(own_pk)
+    @ontology.Expr::TargetCol(entity~, col~) => {
+      if same_row_only && entity != own_ent {
+        raise EngineError::SafetyViolation(
+          kind="SAME_ROW_SCALAR_CROSS_ROW_READ",
+          detail="(\{entity}, \{own_pk}) != (\{own_ent}, \{own_pk})",
+        )
+      }
+      eval_cell_on_state(engine, st, entity, own_pk, col)
+    }
+    @ontology.Expr::EntityCol(entity~, row_id_expr~, col~) => {
+      let rid_v = eval_expr_on_single_state(
+        engine,
+        st,
+        row_id_expr,
+        own_ent,
+        own_pk,
+        same_row_only~,
+      )
+      match sql_value_as_string(rid_v) {
+        None => @driver.SqlValue::Null
+        Some(target_rid) => {
+          if same_row_only && (entity != own_ent || target_rid != own_pk) {
+            raise EngineError::SafetyViolation(
+              kind="SAME_ROW_SCALAR_CROSS_ROW_READ",
+              detail="(\{entity}, \{target_rid}) != (\{own_ent}, \{own_pk})",
+            )
+          }
+          eval_cell_on_state(engine, st, entity, target_rid, col)
+        }
+      }
+    }
+    @ontology.Expr::Unary(op, inner) => {
+      let v = eval_expr_on_single_state(
+        engine,
+        st,
+        inner,
+        own_ent,
+        own_pk,
+        same_row_only~,
+      )
+      eval_unary_op(op, v)
+    }
+    @ontology.Expr::Binary(op, lhs, rhs) =>
+      match op {
+        @ontology.BinaryOp::And => {
+          let lv = eval_expr_on_single_state(
+            engine,
+            st,
+            lhs,
+            own_ent,
+            own_pk,
+            same_row_only~,
+          )
+          match sql_value_as_bool(lv) {
+            Some(false) => @driver.SqlValue::Bool(false)
+            Some(true) => {
+              let rv = eval_expr_on_single_state(
+                engine,
+                st,
+                rhs,
+                own_ent,
+                own_pk,
+                same_row_only~,
+              )
+              match sql_value_as_bool(rv) {
+                Some(b) => @driver.SqlValue::Bool(b)
+                None => @driver.SqlValue::Null
+              }
+            }
+            None => {
+              let rv = eval_expr_on_single_state(
+                engine,
+                st,
+                rhs,
+                own_ent,
+                own_pk,
+                same_row_only~,
+              )
+              match sql_value_as_bool(rv) {
+                Some(false) => @driver.SqlValue::Bool(false)
+                _ => @driver.SqlValue::Null
+              }
+            }
+          }
+        }
+        @ontology.BinaryOp::Or => {
+          let lv = eval_expr_on_single_state(
+            engine,
+            st,
+            lhs,
+            own_ent,
+            own_pk,
+            same_row_only~,
+          )
+          match sql_value_as_bool(lv) {
+            Some(true) => @driver.SqlValue::Bool(true)
+            Some(false) => {
+              let rv = eval_expr_on_single_state(
+                engine,
+                st,
+                rhs,
+                own_ent,
+                own_pk,
+                same_row_only~,
+              )
+              match sql_value_as_bool(rv) {
+                Some(b) => @driver.SqlValue::Bool(b)
+                None => @driver.SqlValue::Null
+              }
+            }
+            None => {
+              let rv = eval_expr_on_single_state(
+                engine,
+                st,
+                rhs,
+                own_ent,
+                own_pk,
+                same_row_only~,
+              )
+              match sql_value_as_bool(rv) {
+                Some(true) => @driver.SqlValue::Bool(true)
+                _ => @driver.SqlValue::Null
+              }
+            }
+          }
+        }
+        @ontology.BinaryOp::Coalesce => {
+          let lv = eval_expr_on_single_state(
+            engine,
+            st,
+            lhs,
+            own_ent,
+            own_pk,
+            same_row_only~,
+          )
+          if !lv.is_null() {
+            lv
+          } else {
+            eval_expr_on_single_state(
+              engine,
+              st,
+              rhs,
+              own_ent,
+              own_pk,
+              same_row_only~,
+            )
+          }
+        }
+        _ => {
+          let lv = eval_expr_on_single_state(
+            engine,
+            st,
+            lhs,
+            own_ent,
+            own_pk,
+            same_row_only~,
+          )
+          let rv = eval_expr_on_single_state(
+            engine,
+            st,
+            rhs,
+            own_ent,
+            own_pk,
+            same_row_only~,
+          )
+          eval_binary_op(op, lv, rv)
+        }
+      }
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
+      let cv = eval_expr_on_single_state(
+        engine,
+        st,
+        cond,
+        own_ent,
+        own_pk,
+        same_row_only~,
+      )
+      if sql_value_as_bool(cv) == Some(true) {
+        eval_expr_on_single_state(
+          engine,
+          st,
+          then_expr,
+          own_ent,
+          own_pk,
+          same_row_only~,
+        )
+      } else {
+        eval_expr_on_single_state(
+          engine,
+          st,
+          else_expr,
+          own_ent,
+          own_pk,
+          same_row_only~,
+        )
+      }
+    }
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
+      let cv = eval_expr_on_single_state(
+        engine,
+        st,
+        col_expr,
+        own_ent,
+        own_pk,
+        same_row_only~,
+      )
+      if !cv.is_null() {
+        cv
+      } else {
+        eval_expr_on_single_state(
+          engine,
+          st,
+          fallback,
+          own_ent,
+          own_pk,
+          same_row_only~,
+        )
+      }
+    }
+    _ => @driver.SqlValue::Null
+  }
+}
+
+///|
+fn eval_derived_def_on_state(
+  engine : Engine,
+  st : MemState,
+  host_ent : String,
+  host_rid : String,
+  def : @ontology.DerivedDef,
+) -> @driver.SqlValue raise EngineError {
+  match def {
+    @ontology.DerivedDef::SameRowScalar(expr~) =>
+      eval_expr_on_single_state(
+        engine,
+        st,
+        expr,
+        host_ent,
+        host_rid,
+        same_row_only=true,
+      )
+    @ontology.DerivedDef::GroupAggregate(
+      source_entity~,
+      group_by_fks~,
+      agg~,
+      filter~,
+    ) => {
+      // Resolve parent group key tuple on host row
+      let parent_keys : Array[@driver.SqlValue] = []
+      for fk in group_by_fks {
+        let pv = if fk.parent_ref_col == "id" {
+          @driver.SqlValue::Text(host_rid)
+        } else {
+          eval_cell_on_state(engine, st, host_ent, host_rid, fk.parent_ref_col)
+        }
+        parent_keys.push(pv)
+      }
+      let src_ids = st.sorted_row_ids(source_entity)
+      match agg {
+        @ontology.AggOp::Count => {
+          let mut cnt : Int64 = 0L
+          for sid in src_ids {
+            let mut matched = true
+            for i = 0; i < group_by_fks.length(); i = i + 1 {
+              let sv = eval_cell_on_state(
+                engine,
+                st,
+                source_entity,
+                sid,
+                group_by_fks[i].child_fk_col,
+              )
+              if sv.is_null() ||
+                parent_keys[i].is_null() ||
+                !sql_value_eq_semantic(sv, parent_keys[i]) {
+                matched = false
+                break
+              }
+            }
+            if !matched {
+              continue
+            }
+            match filter {
+              Some(f) => {
+                let fv = eval_expr_on_single_state(
+                  engine, st, f, source_entity, sid,
+                )
+                if sql_value_as_bool(fv) != Some(true) {
+                  continue
+                }
+              }
+              None => ()
+            }
+            cnt = cnt + 1L
+          }
+          @driver.SqlValue::Int(cnt)
+        }
+        @ontology.AggOp::Sum(expr) => {
+          let mut int_sum : Int64 = 0L
+          let mut dec_sum : (@bigint.BigInt, Int32)? = None
+          for sid in src_ids {
+            let mut matched = true
+            for i = 0; i < group_by_fks.length(); i = i + 1 {
+              let sv = eval_cell_on_state(
+                engine,
+                st,
+                source_entity,
+                sid,
+                group_by_fks[i].child_fk_col,
+              )
+              if sv.is_null() ||
+                parent_keys[i].is_null() ||
+                !sql_value_eq_semantic(sv, parent_keys[i]) {
+                matched = false
+                break
+              }
+            }
+            if !matched {
+              continue
+            }
+            match filter {
+              Some(f) => {
+                let fv = eval_expr_on_single_state(
+                  engine, st, f, source_entity, sid,
+                )
+                if sql_value_as_bool(fv) != Some(true) {
+                  continue
+                }
+              }
+              None => ()
+            }
+            let ev = eval_expr_on_single_state(
+              engine, st, expr, source_entity, sid,
+            )
+            match ev {
+              @driver.SqlValue::Null => ()
+              @driver.SqlValue::Int(n) => int_sum = int_sum + n
+              _ =>
+                match ev.as_decimal_unscaled() {
+                  Some((u, sc)) =>
+                    match dec_sum {
+                      None => dec_sum = Some((u, sc))
+                      Some((au, asc)) =>
+                        dec_sum = Some(decimal_add(au, asc, u, sc))
+                    }
+                  None => ()
+                }
+            }
+          }
+          match dec_sum {
+            Some((u, sc)) =>
+              @driver.SqlValue::decimal_from_unscaled(u, scale=sc)
+            None => @driver.SqlValue::Int(int_sum)
+          }
+        }
+        _ => @driver.SqlValue::Int(0L)
+      }
+    }
+    @ontology.DerivedDef::Lookup(pointer_fk~, target_entity~, target_col~) => {
+      let ptr_v = eval_cell_on_state(
+        engine,
+        st,
+        host_ent,
+        host_rid,
+        pointer_fk.child_fk_col,
+      )
+      if ptr_v.is_null() {
+        return @driver.SqlValue::Null
+      }
+      if pointer_fk.parent_ref_col == "id" {
+        match sql_value_as_string(ptr_v) {
+          Some(target_pk) =>
+            eval_cell_on_state(engine, st, target_entity, target_pk, target_col)
+          None => @driver.SqlValue::Null
+        }
+      } else {
+        for tid in st.sorted_row_ids(target_entity) {
+          let tv = eval_cell_on_state(
+            engine,
+            st,
+            target_entity,
+            tid,
+            pointer_fk.parent_ref_col,
+          )
+          if !tv.is_null() && sql_value_eq_semantic(tv, ptr_v) {
+            return eval_cell_on_state(
+              engine, st, target_entity, tid, target_col,
+            )
+          }
+        }
+        @driver.SqlValue::Null
+      }
+    }
+    _ => @driver.SqlValue::Null
+  }
+}
+
+///|
+fn eval_unary_op(
+  op : @ontology.UnaryOp,
+  v : @driver.SqlValue,
+) -> @driver.SqlValue {
+  match op {
+    @ontology.UnaryOp::Not =>
+      match sql_value_as_bool(v) {
+        Some(b) => @driver.SqlValue::Bool(!b)
+        None => @driver.SqlValue::Null
+      }
+    @ontology.UnaryOp::Neg =>
+      match v {
+        @driver.SqlValue::Int(n) => @driver.SqlValue::Int(-n)
+        _ =>
+          match v.as_decimal_unscaled() {
+            Some((u, sc)) =>
+              @driver.SqlValue::decimal_from_unscaled(-u, scale=sc)
+            None => @driver.SqlValue::Null
+          }
+      }
+    @ontology.UnaryOp::IsNull => @driver.SqlValue::Bool(v.is_null())
+    @ontology.UnaryOp::IsNotNull => @driver.SqlValue::Bool(!v.is_null())
+    @ontology.UnaryOp::Abs =>
+      match v {
+        @driver.SqlValue::Int(n) =>
+          @driver.SqlValue::Int(if n < 0L { -n } else { n })
+        _ => @driver.SqlValue::Null
+      }
+    @ontology.UnaryOp::Substring(start~, length~) =>
+      match sql_value_as_string(v) {
+        None => @driver.SqlValue::Null
+        Some(s) => {
+          let chars : Array[Char] = s.iter().collect()
+          let st = if start < 0 { 0 } else { start }
+          let end = if st + length > chars.length() {
+            chars.length()
+          } else {
+            st + length
+          }
+          let buf = StringBuilder()
+          for i = st; i < end; i = i + 1 {
+            buf.write_char(chars[i])
+          }
+          @driver.SqlValue::Text(buf.to_string())
+        }
+      }
+  }
+}
+
+///|
+fn eval_binary_op(
+  op : @ontology.BinaryOp,
+  lv : @driver.SqlValue,
+  rv : @driver.SqlValue,
+) -> @driver.SqlValue {
+  match op {
+    @ontology.BinaryOp::Eq =>
+      if lv.is_null() || rv.is_null() {
+        @driver.SqlValue::Null
+      } else {
+        @driver.SqlValue::Bool(sql_value_eq_semantic(lv, rv))
+      }
+    @ontology.BinaryOp::Neq =>
+      if lv.is_null() || rv.is_null() {
+        @driver.SqlValue::Null
+      } else {
+        @driver.SqlValue::Bool(!sql_value_eq_semantic(lv, rv))
+      }
+    @ontology.BinaryOp::Add =>
+      match (lv, rv) {
+        (@driver.SqlValue::Null, _) | (_, @driver.SqlValue::Null) =>
+          @driver.SqlValue::Null
+        (@driver.SqlValue::Text(a), _) =>
+          match sql_value_as_string(rv) {
+            Some(b) => @driver.SqlValue::Text(a + b)
+            None => @driver.SqlValue::Null
+          }
+        (_, @driver.SqlValue::Text(b)) =>
+          match sql_value_as_string(lv) {
+            Some(a) => @driver.SqlValue::Text(a + b)
+            None => @driver.SqlValue::Null
+          }
+        (@driver.SqlValue::Int(a), @driver.SqlValue::Int(b)) =>
+          @driver.SqlValue::Int(a + b)
+        _ =>
+          match (lv.as_decimal_unscaled(), rv.as_decimal_unscaled()) {
+            (Some((ua, sa)), Some((ub, sb))) => {
+              let (u, s) = decimal_add(ua, sa, ub, sb)
+              @driver.SqlValue::decimal_from_unscaled(u, scale=s)
+            }
+            _ => @driver.SqlValue::Null
+          }
+      }
+    @ontology.BinaryOp::Sub =>
+      match (lv, rv) {
+        (@driver.SqlValue::Int(a), @driver.SqlValue::Int(b)) =>
+          @driver.SqlValue::Int(a - b)
+        _ =>
+          match (lv.as_decimal_unscaled(), rv.as_decimal_unscaled()) {
+            (Some((ua, sa)), Some((ub, sb))) => {
+              let (u, s) = decimal_sub(ua, sa, ub, sb)
+              @driver.SqlValue::decimal_from_unscaled(u, scale=s)
+            }
+            _ => @driver.SqlValue::Null
+          }
+      }
+    @ontology.BinaryOp::Mul =>
+      match (lv, rv) {
+        (@driver.SqlValue::Int(a), @driver.SqlValue::Int(b)) =>
+          @driver.SqlValue::Int(a * b)
+        _ => @driver.SqlValue::Null
+      }
+    @ontology.BinaryOp::Div =>
+      match (lv, rv) {
+        (@driver.SqlValue::Int(a), @driver.SqlValue::Int(b)) =>
+          if b == 0L {
+            @driver.SqlValue::Null
+          } else {
+            @driver.SqlValue::Int(a / b)
+          }
+        _ => @driver.SqlValue::Null
+      }
+    @ontology.BinaryOp::Mod =>
+      match (lv, rv) {
+        (@driver.SqlValue::Int(a), @driver.SqlValue::Int(b)) =>
+          if b == 0L {
+            @driver.SqlValue::Null
+          } else {
+            @driver.SqlValue::Int(a % b)
+          }
+        _ => @driver.SqlValue::Null
+      }
+    @ontology.BinaryOp::Lt
+    | @ontology.BinaryOp::Lte
+    | @ontology.BinaryOp::Gt
+    | @ontology.BinaryOp::Gte => {
+      if lv.is_null() || rv.is_null() {
+        return @driver.SqlValue::Null
+      }
+      let cmp : Int32? = match (lv, rv) {
+        (@driver.SqlValue::Int(a), @driver.SqlValue::Int(b)) =>
+          Some(a.compare(b))
+        (@driver.SqlValue::Text(a), @driver.SqlValue::Text(b)) =>
+          Some(a.lexical_compare(b))
+        _ =>
+          match (lv.as_decimal_unscaled(), rv.as_decimal_unscaled()) {
+            (Some((ua, sa)), Some((ub, sb))) =>
+              Some(decimal_compare(ua, sa, ub, sb))
+            _ => None
+          }
+      }
+      match cmp {
+        None => @driver.SqlValue::Null
+        Some(c) =>
+          @driver.SqlValue::Bool(
+            match op {
+              @ontology.BinaryOp::Lt => c < 0
+              @ontology.BinaryOp::Lte => c <= 0
+              @ontology.BinaryOp::Gt => c > 0
+              @ontology.BinaryOp::Gte => c >= 0
+              _ => false
+            },
+          )
+      }
+    }
+    @ontology.BinaryOp::Min =>
+      match (lv, rv) {
+        (@driver.SqlValue::Int(a), @driver.SqlValue::Int(b)) =>
+          @driver.SqlValue::Int(if a < b { a } else { b })
+        _ => @driver.SqlValue::Null
+      }
+    @ontology.BinaryOp::Max =>
+      match (lv, rv) {
+        (@driver.SqlValue::Int(a), @driver.SqlValue::Int(b)) =>
+          @driver.SqlValue::Int(if a > b { a } else { b })
+        _ => @driver.SqlValue::Null
+      }
+    _ => @driver.SqlValue::Null
+  }
+}
+
+///|
+fn eval_expr_checked(
+  view : CheckedView,
+  expr : @ontology.Expr,
+  ctx : EvalCtx,
+) -> @driver.SqlValue raise EngineError {
+  match expr {
+    @ontology.Expr::LitInt(n) => @driver.SqlValue::Int(n)
+    @ontology.Expr::LitDecimal(unscaled~, scale~) =>
+      @driver.SqlValue::decimal_from_unscaled(
+        parse_decimal_bigint(unscaled),
+        scale~,
+      )
+    @ontology.Expr::LitString(s) => @driver.SqlValue::Text(s)
+    @ontology.Expr::LitBool(b) => @driver.SqlValue::Bool(b)
+    @ontology.Expr::LitNull => @driver.SqlValue::Null
+    @ontology.Expr::TargetCol(entity~, col~) =>
+      view.read_cell(entity, ctx.own_pk, col)
+    @ontology.Expr::CauseCol(entity~, col~) =>
+      view.read_cell(entity, ctx.cause_pk, col)
+    @ontology.Expr::EntityCol(entity~, row_id_expr~, col~) => {
+      let rid_v = eval_expr_checked(view, row_id_expr, ctx)
+      match sql_value_as_string(rid_v) {
+        Some(target_rid) => view.read_cell(entity, target_rid, col)
+        None => @driver.SqlValue::Null
+      }
+    }
+    @ontology.Expr::Param(name) =>
+      ctx.params.get(name).unwrap_or(@driver.SqlValue::Null)
+    @ontology.Expr::ArgField(name) =>
+      ctx.arg_fields.get(name).unwrap_or(@driver.SqlValue::Null)
+    @ontology.Expr::TargetPk => @driver.SqlValue::Text(ctx.own_pk)
+    @ontology.Expr::CausePk => @driver.SqlValue::Text(ctx.cause_pk)
+    @ontology.Expr::CallerId =>
+      match ctx.caller_id {
+        Some(c) => @driver.SqlValue::Text(c)
+        None => @driver.SqlValue::Null
+      }
+    @ontology.Expr::NowMs => @driver.SqlValue::Int(ctx.now_ms)
+    @ontology.Expr::Unary(op, inner) => {
+      let v = eval_expr_checked(view, inner, ctx)
+      eval_unary_op(op, v)
+    }
+    @ontology.Expr::Binary(op, lhs, rhs) =>
+      match op {
+        // Short-circuit evaluation matches Python `and`/`or` (required for Scenario 84!)
+        @ontology.BinaryOp::And => {
+          let lv = eval_expr_checked(view, lhs, ctx)
+          match sql_value_as_bool(lv) {
+            Some(false) => @driver.SqlValue::Bool(false)
+            Some(true) => {
+              let rv = eval_expr_checked(view, rhs, ctx)
+              match sql_value_as_bool(rv) {
+                Some(b) => @driver.SqlValue::Bool(b)
+                None => @driver.SqlValue::Null
+              }
+            }
+            None => @driver.SqlValue::Null
+          }
+        }
+        @ontology.BinaryOp::Or => {
+          let lv = eval_expr_checked(view, lhs, ctx)
+          match sql_value_as_bool(lv) {
+            Some(true) => @driver.SqlValue::Bool(true)
+            Some(false) => {
+              let rv = eval_expr_checked(view, rhs, ctx)
+              match sql_value_as_bool(rv) {
+                Some(b) => @driver.SqlValue::Bool(b)
+                None => @driver.SqlValue::Null
+              }
+            }
+            None => @driver.SqlValue::Null
+          }
+        }
+        @ontology.BinaryOp::Coalesce => {
+          let lv = eval_expr_checked(view, lhs, ctx)
+          if !lv.is_null() {
+            lv
+          } else {
+            eval_expr_checked(view, rhs, ctx)
+          }
+        }
+        _ => {
+          let lv = eval_expr_checked(view, lhs, ctx)
+          let rv = eval_expr_checked(view, rhs, ctx)
+          eval_binary_op(op, lv, rv)
+        }
+      }
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
+      let cv = eval_expr_checked(view, cond, ctx)
+      if sql_value_as_bool(cv) == Some(true) {
+        eval_expr_checked(view, then_expr, ctx)
+      } else {
+        eval_expr_checked(view, else_expr, ctx)
+      }
+    }
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
+      let cv = eval_expr_checked(view, col_expr, ctx)
+      if !cv.is_null() {
+        cv
+      } else {
+        eval_expr_checked(view, fallback, ctx)
+      }
+    }
+  }
+}
+
+///|
+priv enum PatchOpVal {
+  SetVal(@driver.SqlValue)
+  AddVal(@driver.SqlValue)
+}
+
+///|
+priv enum StmtEvalOutcome {
+  Skipped
+  Refused(code~ : String, branch_ordinal~ : Int32)
+  Applied(Array[(String, String, PatchOpVal)])
+}
+
+///|
+fn eval_stmt_checked(
+  view : CheckedView,
+  stmt : @ontology.TransitionStmt,
+  ctx : EvalCtx,
+  row_exists_in_cur : Bool,
+) -> StmtEvalOutcome raise EngineError {
+  match stmt {
+    @ontology.TransitionStmt::Skip => StmtEvalOutcome::Skipped
+    @ontology.TransitionStmt::Refuse(code~, branch_ordinal~) =>
+      StmtEvalOutcome::Refused(code~, branch_ordinal~)
+    @ontology.TransitionStmt::Patch(patches) => {
+      let out : Array[(String, String, PatchOpVal)] = []
+      for p in patches {
+        let val = match p.kind() {
+          @ontology.FieldPatchKind::Set(expr~, ..) =>
+            PatchOpVal::SetVal(eval_expr_checked(view, expr, ctx))
+          @ontology.FieldPatchKind::AddDelta(delta~) =>
+            PatchOpVal::AddVal(eval_expr_checked(view, delta, ctx))
+          @ontology.FieldPatchKind::SetState(state~) =>
+            PatchOpVal::SetVal(@driver.SqlValue::Text(state))
+        }
+        out.push((p.entity(), p.col(), val))
+      }
+      StmtEvalOutcome::Applied(out)
+    }
+    @ontology.TransitionStmt::Branch(cond~, then_branch~, else_branch~) => {
+      let cv = eval_expr_checked(view, cond, ctx)
+      if sql_value_as_bool(cv) == Some(true) {
+        eval_stmt_checked(view, then_branch, ctx, row_exists_in_cur)
+      } else {
+        eval_stmt_checked(view, else_branch, ctx, row_exists_in_cur)
+      }
+    }
+    @ontology.TransitionStmt::KeyOrBornBranch(on_born~, on_existing~) =>
+      if !row_exists_in_cur {
+        eval_stmt_checked(view, on_born, ctx, row_exists_in_cur)
+      } else {
+        eval_stmt_checked(view, on_existing, ctx, row_exists_in_cur)
+      }
+  }
+}

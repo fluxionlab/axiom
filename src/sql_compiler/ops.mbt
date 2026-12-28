@@ -1,0 +1,238 @@
+///|
+/// Closed algebraic data type of all physical PostgreSQL 18 SQL plan operations.
+/// Every constructor is verified 1-to-1 bijective with `PlanOpTag` and
+/// `all_sql_plan_op_variants_sample()` by `scripts/every-bound-is-needed.py`.
+#derive(Eq, Debug)
+pub(all) enum SqlPlanOp {
+  AdvisorySccGate(gate_ids~ : ReadOnlyArray[Int64], sql~ : String)
+  AdvisoryFairnessGate(bucket_key~ : Int64, exclusive~ : Bool, sql~ : String)
+  OrderedLateralLock(
+    entity~ : String,
+    ref_col~ : String,
+    for_share~ : Bool,
+    sql~ : String,
+  )
+  SetBirthWithChange(entity~ : String, sql~ : String)
+  SetUpdateWithChange(entity~ : String, sql~ : String)
+  CrossTableWarSiblingCte(entities~ : ReadOnlyArray[String], sql~ : String)
+  FoldReadLocked(entity~ : String, sql~ : String)
+  FoldWriteBackWithChange(entity~ : String, sql~ : String)
+  FoldStageUpsert(entity~ : String, sql~ : String)
+  MixedFoldSetSinglePublish(entity~ : String, sql~ : String)
+  IvmCountSumDelta(
+    host_entity~ : String,
+    derived_col~ : String,
+    source_entity~ : String,
+    child_fk_col~ : String,
+    parent_ref_col~ : String,
+    sql~ : String,
+  )
+  IvmSameRowScalarRefresh(
+    entity~ : String,
+    derived_cols~ : ReadOnlyArray[String],
+    sql~ : String,
+  )
+  IvmLookupRefresh(
+    host_entity~ : String,
+    derived_col~ : String,
+    target_entity~ : String,
+    child_fk_col~ : String,
+    parent_ref_col~ : String,
+    sql~ : String,
+  )
+  LayerEndGateCheck(
+    entity~ : String,
+    entered_state~ : String,
+    refusal_code~ : String,
+    decl_ordinal~ : Int32,
+    sql~ : String,
+  )
+  RecordReachedCause(sql~ : String)
+  CleanupDispatchReached(sql~ : String)
+  EnforceDeferredConstraints(sql~ : String)
+}
+
+///|
+/// Exhaustive 1-to-1 tag enum paired with `SqlPlanOp`.
+#derive(Eq, Hash, Compare, Debug)
+pub(all) enum PlanOpTag {
+  AdvisorySccGateTag
+  AdvisoryFairnessGateTag
+  OrderedLateralLockTag
+  SetBirthWithChangeTag
+  SetUpdateWithChangeTag
+  CrossTableWarSiblingCteTag
+  FoldReadLockedTag
+  FoldWriteBackWithChangeTag
+  FoldStageUpsertTag
+  MixedFoldSetSinglePublishTag
+  IvmCountSumDeltaTag
+  IvmSameRowScalarRefreshTag
+  IvmLookupRefreshTag
+  LayerEndGateCheckTag
+  RecordReachedCauseTag
+  CleanupDispatchReachedTag
+  EnforceDeferredConstraintsTag
+}
+
+///|
+/// Strict injective classifier from `SqlPlanOp` to `PlanOpTag` (zero wildcard arms).
+pub fn SqlPlanOp::op_tag(self : SqlPlanOp) -> PlanOpTag {
+  match self {
+    SqlPlanOp::AdvisorySccGate(..) => PlanOpTag::AdvisorySccGateTag
+    SqlPlanOp::AdvisoryFairnessGate(..) => PlanOpTag::AdvisoryFairnessGateTag
+    SqlPlanOp::OrderedLateralLock(..) => PlanOpTag::OrderedLateralLockTag
+    SqlPlanOp::SetBirthWithChange(..) => PlanOpTag::SetBirthWithChangeTag
+    SqlPlanOp::SetUpdateWithChange(..) => PlanOpTag::SetUpdateWithChangeTag
+    SqlPlanOp::CrossTableWarSiblingCte(..) =>
+      PlanOpTag::CrossTableWarSiblingCteTag
+    SqlPlanOp::FoldReadLocked(..) => PlanOpTag::FoldReadLockedTag
+    SqlPlanOp::FoldWriteBackWithChange(..) =>
+      PlanOpTag::FoldWriteBackWithChangeTag
+    SqlPlanOp::FoldStageUpsert(..) => PlanOpTag::FoldStageUpsertTag
+    SqlPlanOp::MixedFoldSetSinglePublish(..) =>
+      PlanOpTag::MixedFoldSetSinglePublishTag
+    SqlPlanOp::IvmCountSumDelta(..) => PlanOpTag::IvmCountSumDeltaTag
+    SqlPlanOp::IvmSameRowScalarRefresh(..) =>
+      PlanOpTag::IvmSameRowScalarRefreshTag
+    SqlPlanOp::IvmLookupRefresh(..) => PlanOpTag::IvmLookupRefreshTag
+    SqlPlanOp::LayerEndGateCheck(..) => PlanOpTag::LayerEndGateCheckTag
+    SqlPlanOp::RecordReachedCause(..) => PlanOpTag::RecordReachedCauseTag
+    SqlPlanOp::CleanupDispatchReached(..) =>
+      PlanOpTag::CleanupDispatchReachedTag
+    SqlPlanOp::EnforceDeferredConstraints(..) =>
+      PlanOpTag::EnforceDeferredConstraintsTag
+  }
+}
+
+///|
+/// Returns one sample instance of every constructor of `SqlPlanOp` for 1-to-1 bijection verification.
+pub fn all_sql_plan_op_variants_sample() -> ReadOnlyArray[SqlPlanOp] {
+  ReadOnlyArray::from_array([
+    SqlPlanOp::AdvisorySccGate(
+      gate_ids=ReadOnlyArray::from_array([10001L]),
+      sql="SELECT pg_advisory_xact_lock(g) FROM UNNEST($1::bigint[]) AS g",
+    ),
+    SqlPlanOp::AdvisoryFairnessGate(
+      bucket_key=1L,
+      exclusive=true,
+      sql="SELECT pg_advisory_xact_lock($1::bigint)",
+    ),
+    SqlPlanOp::OrderedLateralLock(
+      entity="sample",
+      ref_col="id",
+      for_share=false,
+      sql="SELECT l.\"id\" FROM (SELECT u.k COLLATE \"C\" AS k FROM UNNEST($1::text[]) AS u(k) GROUP BY u.k COLLATE \"C\" ORDER BY u.k COLLATE \"C\" ASC) AS keys CROSS JOIN LATERAL (SELECT \"id\" FROM \"sample\" WHERE \"id\" = keys.k ORDER BY \"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE) AS l",
+    ),
+    SqlPlanOp::SetBirthWithChange(
+      entity="sample",
+      sql="WITH ins AS (INSERT INTO \"sample\" (\"id\") VALUES ($1::text) RETURNING \"id\" AS _row_id) SELECT _row_id FROM ins",
+    ),
+    SqlPlanOp::SetUpdateWithChange(
+      entity="sample",
+      sql="WITH upd AS (UPDATE \"sample\" AS t SET \"_version\" = t.\"_version\" + 1 WHERE t.\"id\" = ANY($1::text[]) RETURNING OLD.\"id\" AS _row_id) SELECT _row_id FROM upd",
+    ),
+    SqlPlanOp::CrossTableWarSiblingCte(
+      entities=ReadOnlyArray::from_array(["a", "b"]),
+      sql="WITH upd_0 AS (UPDATE \"a\" SET \"_version\" = \"_version\" + 1 RETURNING OLD.\"id\"), upd_1 AS (UPDATE \"b\" SET \"_version\" = \"_version\" + 1 RETURNING OLD.\"id\") SELECT 1",
+    ),
+    SqlPlanOp::FoldReadLocked(
+      entity="sample",
+      sql="SELECT * FROM \"sample\" ORDER BY \"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE",
+    ),
+    SqlPlanOp::FoldWriteBackWithChange(
+      entity="sample",
+      sql="WITH upd AS (UPDATE \"sample\" AS t SET \"_version\" = t.\"_version\" + 1 WHERE t.\"id\" = ANY($1::text[]) RETURNING OLD.\"id\" AS _row_id) SELECT _row_id FROM upd",
+    ),
+    SqlPlanOp::FoldStageUpsert(
+      entity="sample",
+      sql="INSERT INTO \"_FoldStage_sample\" (\"tx_id\", \"row_id\", \"is_born\") SELECT $1::bigint, v.row_id, v.is_born FROM UNNEST($2::text[], $3::boolean[]) AS v(row_id, is_born) ON CONFLICT (\"tx_id\", \"row_id\") DO UPDATE SET \"is_born\" = EXCLUDED.\"is_born\"",
+    ),
+    SqlPlanOp::MixedFoldSetSinglePublish(
+      entity="sample",
+      sql="WITH clean_stage AS (DELETE FROM \"_FoldStage_sample\" WHERE \"tx_id\" = $1::bigint) SELECT 1",
+    ),
+    SqlPlanOp::IvmCountSumDelta(
+      host_entity="parent",
+      derived_col="taken",
+      source_entity="child",
+      child_fk_col="parent_id",
+      parent_ref_col="id",
+      sql="UPDATE \"parent\" AS h SET \"taken\" = \"taken\" + d.delta FROM UNNEST($1::text[], $2::bigint[]) AS d(ref_k, delta) WHERE h.\"id\" = d.ref_k AND h.\"id\" = ANY($1::text[])",
+    ),
+    SqlPlanOp::IvmSameRowScalarRefresh(
+      entity="sample",
+      derived_cols=ReadOnlyArray::from_array(["avail"]),
+      sql="UPDATE \"sample\" AS t SET \"avail\" = t.\"bal\" - 10 WHERE t.\"id\" = ANY($1::text[])",
+    ),
+    SqlPlanOp::IvmLookupRefresh(
+      host_entity="emp",
+      derived_col="mgr_name",
+      target_entity="emp",
+      child_fk_col="mgr_id",
+      parent_ref_col="id",
+      sql="WITH locked AS (SELECT h.\"id\" AS host_id, t.\"name\" AS new_val FROM \"emp\" AS h LEFT JOIN \"emp\" AS t ON h.\"mgr_id\" = t.\"id\" WHERE h.\"id\" = ANY($1::text[]) ORDER BY h.\"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE OF h) UPDATE \"emp\" AS host SET \"mgr_name\" = locked.new_val FROM locked WHERE host.\"id\" = locked.host_id",
+    ),
+    SqlPlanOp::LayerEndGateCheck(
+      entity="order",
+      entered_state="settled",
+      refusal_code="UNDERFUNDED",
+      decl_ordinal=0,
+      sql="SELECT t.\"id\" FROM \"order\" AS t WHERE t.\"id\" = ANY($1::text[]) AND (t.\"paid_sum\" >= t.\"price\") IS NOT TRUE ORDER BY t.\"id\" COLLATE \"C\" ASC LIMIT 1",
+    ),
+    SqlPlanOp::RecordReachedCause(
+      sql="INSERT INTO \"_DispatchReached_\" (\"tx_id\", \"transition_name\", \"entity\", \"row_id\", \"target_state\") VALUES ($1::bigint, $2::text, $3::text, $4::text, $5::text) ON CONFLICT DO NOTHING",
+    ),
+    SqlPlanOp::CleanupDispatchReached(
+      sql="DELETE FROM \"_DispatchReached_\" WHERE \"tx_id\" = $1::bigint",
+    ),
+    SqlPlanOp::EnforceDeferredConstraints(sql="SET CONSTRAINTS ALL IMMEDIATE"),
+  ])
+}
+
+///|
+/// Returns all `PlanOpTag` variants in canonical order.
+pub fn all_plan_op_tags() -> ReadOnlyArray[PlanOpTag] {
+  ReadOnlyArray::from_array([
+    PlanOpTag::AdvisorySccGateTag,
+    PlanOpTag::AdvisoryFairnessGateTag,
+    PlanOpTag::OrderedLateralLockTag,
+    PlanOpTag::SetBirthWithChangeTag,
+    PlanOpTag::SetUpdateWithChangeTag,
+    PlanOpTag::CrossTableWarSiblingCteTag,
+    PlanOpTag::FoldReadLockedTag,
+    PlanOpTag::FoldWriteBackWithChangeTag,
+    PlanOpTag::FoldStageUpsertTag,
+    PlanOpTag::MixedFoldSetSinglePublishTag,
+    PlanOpTag::IvmCountSumDeltaTag,
+    PlanOpTag::IvmSameRowScalarRefreshTag,
+    PlanOpTag::IvmLookupRefreshTag,
+    PlanOpTag::LayerEndGateCheckTag,
+    PlanOpTag::RecordReachedCauseTag,
+    PlanOpTag::CleanupDispatchReachedTag,
+    PlanOpTag::EnforceDeferredConstraintsTag,
+  ])
+}
+
+///|
+/// Compiled SQL bundle for a closed-world schema plan targeting PostgreSQL 18.
+#derive(Eq, Debug)
+pub(all) struct CompiledSqlBundle {
+  ddl_statements : ReadOnlyArray[String]
+  entity_fold_writeback_ops : ReadOnlyArray[(String, SqlPlanOp)]
+  entity_fold_stage_ops : ReadOnlyArray[(String, SqlPlanOp)]
+  ivm_ops : ReadOnlyArray[SqlPlanOp]
+  gate_ops : ReadOnlyArray[SqlPlanOp]
+  interaction_ops : ReadOnlyArray[(String, ReadOnlyArray[SqlPlanOp])]
+  has_deferred_constraints : Bool
+  internal_seal : Int32
+}
+
+///|
+/// Capability-gated constructor check ensuring downstream compiler consumers hold `@kernel.Cap`.
+pub fn sql_bundle_internal_seal(
+  _cap : @kernel.Cap,
+  bundle : CompiledSqlBundle,
+) -> Int32 {
+  bundle.internal_seal
+}

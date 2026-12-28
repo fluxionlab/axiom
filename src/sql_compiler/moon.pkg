@@ -1,0 +1,6 @@
+// Pure FFI-free PostgreSQL 18 SQL compiler (native, js, wasm-gc).
+import {
+  "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/ontology",
+  "fluxionlab/axiom/plan",
+}

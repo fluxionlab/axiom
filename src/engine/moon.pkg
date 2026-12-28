@@ -1,0 +1,15 @@
+// PostgreSQL 18 write-side execution engine (native + js).
+import {
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/ontology",
+  "fluxionlab/axiom/plan",
+  "fluxionlab/axiom/sql_compiler",
+  "moonbitlang/core/bigint",
+}
+
+import {
+  "moonbitlang/core/async",
+} for "test"
+
+supported_targets = "native+js"

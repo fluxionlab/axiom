@@ -287,6 +287,13 @@ fn validate_and_build_graph1(
             }
             // Grouping FK columns are unconditionally tracked in Graph 1 source dependencies (Scenario 71).
             add_col_if_new(seen, deps, src_fk)
+            if fk.parent_ref_col != "id" {
+              add_col_if_new(
+                seen,
+                deps,
+                @ontology.ColRef::new(d.entity(), fk.parent_ref_col),
+              )
+            }
           }
           match agg {
             @ontology.AggOp::Count => ()
@@ -335,6 +342,13 @@ fn validate_and_build_graph1(
               )
             }
             add_col_if_new(seen, deps, src_fk)
+            if fk.parent_ref_col != "id" {
+              add_col_if_new(
+                seen,
+                deps,
+                @ontology.ColRef::new(d.entity(), fk.parent_ref_col),
+              )
+            }
           }
           add_col_if_new(
             seen,

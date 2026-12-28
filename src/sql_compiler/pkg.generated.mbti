@@ -1,0 +1,162 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/sql_compiler"
+
+import {
+  "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/ontology",
+  "fluxionlab/axiom/plan",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn all_plan_op_tags() -> ReadOnlyArray[PlanOpTag]
+
+pub fn all_sql_plan_op_variants_sample() -> ReadOnlyArray[SqlPlanOp]
+
+pub fn build_same_row_scalar_subst_map(@plan.CompiledPlan, String, table_alias? : String) -> Map[String, String]
+
+pub fn compile_advisory_fairness_gate_op(Int64, exclusive~ : Bool) -> SqlPlanOp
+
+pub fn compile_advisory_scc_gate_op(ReadOnlyArray[Int64]) -> SqlPlanOp
+
+pub fn compile_all_ddl(@plan.CompiledPlan) -> ReadOnlyArray[String]
+
+pub fn compile_change_table_ddl() -> String
+
+pub fn compile_cleanup_dispatch_reached_op() -> SqlPlanOp
+
+pub fn compile_count_sum_delta_op(String, String, String, String, String, is_decimal? : Bool) -> SqlPlanOp
+
+pub fn compile_count_sum_recompute_sql(String, String, String, String, String, @ontology.AggOp, @ontology.Expr?, Map[@ontology.ColRef, @ontology.ColumnValueType], Map[String, String]) -> String
+
+pub fn compile_dispatch_reached_table_ddl() -> String
+
+pub fn compile_enforce_deferred_constraints_op() -> SqlPlanOp
+
+pub fn compile_entity_table_ddl(@ontology.EntitySpec, ReadOnlyArray[@plan.CompiledUniqueConstraint], Map[@ontology.ColRef, @ontology.ColumnValueType]) -> String
+
+pub fn compile_expr_sql(@ontology.Expr, table_alias? : String, col_types? : Map[@ontology.ColRef, @ontology.ColumnValueType], subst_map? : Map[String, String], param_slots? : Map[String, String]) -> String
+
+pub fn compile_fold_read_locked_op(@ontology.EntitySpec, where_clause? : String) -> SqlPlanOp
+
+pub fn compile_fold_stage_ddl(@ontology.EntitySpec) -> String
+
+pub fn compile_fold_stage_upsert_op(@ontology.EntitySpec) -> SqlPlanOp
+
+pub fn compile_fold_writeback_op(@ontology.EntitySpec) -> SqlPlanOp
+
+pub fn compile_index_ddl(@plan.CompiledIndexSpec, Map[@ontology.ColRef, @ontology.ColumnValueType]) -> String
+
+pub fn compile_layer_end_gate_op(@ontology.GateDecl, Map[@ontology.ColRef, @ontology.ColumnValueType], Map[String, String]) -> SqlPlanOp
+
+pub fn compile_lookup_refresh_op(String, String, String, String, String, String) -> SqlPlanOp
+
+pub fn compile_lookup_reverse_refresh_sql(String, String, String, String, String, String) -> String
+
+pub fn compile_mixed_fold_set_single_publish_op(@ontology.EntitySpec, ReadOnlyArray[SetBranchSpec]) -> SqlPlanOp
+
+pub fn compile_ordered_lateral_lock_op(String, ref_col? : String, for_share? : Bool) -> SqlPlanOp
+
+pub fn compile_plan(@plan.CompiledPlan) -> CompiledSqlBundle
+
+pub fn compile_record_reached_cause_change_sql() -> String
+
+pub fn compile_record_reached_op() -> SqlPlanOp
+
+pub fn compile_same_row_scalar_refresh_op(@plan.CompiledPlan, String) -> SqlPlanOp?
+
+pub fn compile_set_birth_with_change_op(@ontology.EntitySpec) -> SqlPlanOp
+
+pub fn compile_set_update_with_change_op(@ontology.EntitySpec, ReadOnlyArray[SetBranchSpec]) -> SqlPlanOp
+
+pub fn compile_symmetric_unique_ddl(@plan.CompiledUniqueConstraint) -> String
+
+pub fn compile_war_sibling_cte_op(ReadOnlyArray[WarCycleTableUpdate]) -> SqlPlanOp
+
+pub fn fold_stage_table_name(String) -> String
+
+pub fn non_derived_columns(@ontology.EntitySpec) -> ReadOnlyArray[@ontology.ColumnDecl]
+
+pub fn pg_array_type(@ontology.ColumnValueType) -> String
+
+pub fn pg_column_type(@ontology.ColumnValueType) -> String
+
+pub fn quote_pg_ident(String) -> String
+
+pub fn quote_pg_literal(String) -> String
+
+pub fn sql_bundle_internal_seal(@kernel.Cap, CompiledSqlBundle) -> Int32
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct CompiledSqlBundle {
+  ddl_statements : ReadOnlyArray[String]
+  entity_fold_writeback_ops : ReadOnlyArray[(String, SqlPlanOp)]
+  entity_fold_stage_ops : ReadOnlyArray[(String, SqlPlanOp)]
+  ivm_ops : ReadOnlyArray[SqlPlanOp]
+  gate_ops : ReadOnlyArray[SqlPlanOp]
+  interaction_ops : ReadOnlyArray[(String, ReadOnlyArray[SqlPlanOp])]
+  has_deferred_constraints : Bool
+  internal_seal : Int32
+}
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) enum PlanOpTag {
+  AdvisorySccGateTag
+  AdvisoryFairnessGateTag
+  OrderedLateralLockTag
+  SetBirthWithChangeTag
+  SetUpdateWithChangeTag
+  CrossTableWarSiblingCteTag
+  FoldReadLockedTag
+  FoldWriteBackWithChangeTag
+  FoldStageUpsertTag
+  MixedFoldSetSinglePublishTag
+  IvmCountSumDeltaTag
+  IvmSameRowScalarRefreshTag
+  IvmLookupRefreshTag
+  LayerEndGateCheckTag
+  RecordReachedCauseTag
+  CleanupDispatchReachedTag
+  EnforceDeferredConstraintsTag
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SetBranchSpec {
+  predicate_sql : String
+  col_assignments : ReadOnlyArray[(String, String)]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SqlPlanOp {
+  AdvisorySccGate(gate_ids~ : ReadOnlyArray[Int64], sql~ : String)
+  AdvisoryFairnessGate(bucket_key~ : Int64, exclusive~ : Bool, sql~ : String)
+  OrderedLateralLock(entity~ : String, ref_col~ : String, for_share~ : Bool, sql~ : String)
+  SetBirthWithChange(entity~ : String, sql~ : String)
+  SetUpdateWithChange(entity~ : String, sql~ : String)
+  CrossTableWarSiblingCte(entities~ : ReadOnlyArray[String], sql~ : String)
+  FoldReadLocked(entity~ : String, sql~ : String)
+  FoldWriteBackWithChange(entity~ : String, sql~ : String)
+  FoldStageUpsert(entity~ : String, sql~ : String)
+  MixedFoldSetSinglePublish(entity~ : String, sql~ : String)
+  IvmCountSumDelta(host_entity~ : String, derived_col~ : String, source_entity~ : String, child_fk_col~ : String, parent_ref_col~ : String, sql~ : String)
+  IvmSameRowScalarRefresh(entity~ : String, derived_cols~ : ReadOnlyArray[String], sql~ : String)
+  IvmLookupRefresh(host_entity~ : String, derived_col~ : String, target_entity~ : String, child_fk_col~ : String, parent_ref_col~ : String, sql~ : String)
+  LayerEndGateCheck(entity~ : String, entered_state~ : String, refusal_code~ : String, decl_ordinal~ : Int32, sql~ : String)
+  RecordReachedCause(sql~ : String)
+  CleanupDispatchReached(sql~ : String)
+  EnforceDeferredConstraints(sql~ : String)
+}
+pub fn SqlPlanOp::op_tag(Self) -> PlanOpTag
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WarCycleTableUpdate {
+  spec : @ontology.EntitySpec
+  branches : ReadOnlyArray[SetBranchSpec]
+}
+
+// Type aliases
+
+// Traits

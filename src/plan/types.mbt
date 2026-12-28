@@ -194,6 +194,12 @@ pub struct CompiledPlan {
   priv seal_version : Int32
   priv entities : ReadOnlyArray[@ontology.EntitySpec]
   priv cascade_rules : ReadOnlyArray[@ontology.CascadeRuleDecl]
+  priv interaction_decls : ReadOnlyArray[@ontology.InteractionDecl]
+  priv policies : ReadOnlyArray[@ontology.PolicySpec]
+  priv queries : ReadOnlyArray[@ontology.QuerySpec]
+  priv outboxes : ReadOnlyArray[@ontology.OutboxDecl]
+  priv timers : ReadOnlyArray[@ontology.TimerDecl]
+  priv external_processes : ReadOnlyArray[@ontology.ExternalProcessDecl]
   priv unique_constraints : ReadOnlyArray[CompiledUniqueConstraint]
   priv indexes : ReadOnlyArray[CompiledIndexSpec]
   priv derived_graph : DerivedGraphPlan
@@ -220,10 +226,78 @@ pub fn CompiledPlan::entities(
 }
 
 ///|
+pub fn CompiledPlan::entity(
+  self : CompiledPlan,
+  name : String,
+) -> @ontology.EntitySpec? {
+  for e in self.entities {
+    if e.name() == name {
+      return Some(e)
+    }
+  }
+  None
+}
+
+///|
 pub fn CompiledPlan::cascade_rules(
   self : CompiledPlan,
 ) -> ReadOnlyArray[@ontology.CascadeRuleDecl] {
   self.cascade_rules
+}
+
+///|
+pub fn CompiledPlan::interaction_decls(
+  self : CompiledPlan,
+) -> ReadOnlyArray[@ontology.InteractionDecl] {
+  self.interaction_decls
+}
+
+///|
+pub fn CompiledPlan::interaction_decl(
+  self : CompiledPlan,
+  name : String,
+) -> @ontology.InteractionDecl? {
+  for d in self.interaction_decls {
+    if d.name == name {
+      return Some(d)
+    }
+  }
+  None
+}
+
+///|
+pub fn CompiledPlan::policies(
+  self : CompiledPlan,
+) -> ReadOnlyArray[@ontology.PolicySpec] {
+  self.policies
+}
+
+///|
+pub fn CompiledPlan::queries(
+  self : CompiledPlan,
+) -> ReadOnlyArray[@ontology.QuerySpec] {
+  self.queries
+}
+
+///|
+pub fn CompiledPlan::outboxes(
+  self : CompiledPlan,
+) -> ReadOnlyArray[@ontology.OutboxDecl] {
+  self.outboxes
+}
+
+///|
+pub fn CompiledPlan::timers(
+  self : CompiledPlan,
+) -> ReadOnlyArray[@ontology.TimerDecl] {
+  self.timers
+}
+
+///|
+pub fn CompiledPlan::external_processes(
+  self : CompiledPlan,
+) -> ReadOnlyArray[@ontology.ExternalProcessDecl] {
+  self.external_processes
 }
 
 ///|

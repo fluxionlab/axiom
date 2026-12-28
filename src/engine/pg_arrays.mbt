@@ -1,0 +1,327 @@
+///|
+fn pg_escape_array_elem(s : String) -> String {
+  let buf = StringBuilder()
+  buf.write_char('"')
+  for ch in s {
+    if ch == '"' || ch == '\\' {
+      buf.write_char('\\')
+    }
+    buf.write_char(ch)
+  }
+  buf.write_char('"')
+  buf.to_string()
+}
+
+///|
+fn encode_pg_text_array(vals : Array[String]) -> String {
+  let buf = StringBuilder()
+  buf.write_char('{')
+  for i = 0; i < vals.length(); i = i + 1 {
+    if i > 0 {
+      buf.write_char(',')
+    }
+    buf.write_string(pg_escape_array_elem(vals[i]))
+  }
+  buf.write_char('}')
+  buf.to_string()
+}
+
+///|
+fn encode_pg_int64_array(vals : Array[Int64]) -> String {
+  let buf = StringBuilder()
+  buf.write_char('{')
+  for i = 0; i < vals.length(); i = i + 1 {
+    if i > 0 {
+      buf.write_char(',')
+    }
+    buf.write_string(vals[i].to_string())
+  }
+  buf.write_char('}')
+  buf.to_string()
+}
+
+///|
+fn encode_pg_bool_array(vals : Array[Bool]) -> String {
+  let buf = StringBuilder()
+  buf.write_char('{')
+  for i = 0; i < vals.length(); i = i + 1 {
+    if i > 0 {
+      buf.write_char(',')
+    }
+    buf.write_string(if vals[i] { "t" } else { "f" })
+  }
+  buf.write_char('}')
+  buf.to_string()
+}
+
+///|
+fn decimal_unscaled_to_pg_string(
+  unscaled : @bigint.BigInt,
+  scale : Int32,
+) -> String {
+  if scale <= 0 {
+    return unscaled.to_string()
+  }
+  let raw = unscaled.to_string()
+  let neg = raw.has_prefix("-")
+  let digits = if neg { raw.clamped_view(start=1).to_owned() } else { raw }
+  let buf = StringBuilder()
+  if neg {
+    buf.write_char('-')
+  }
+  let s = scale.to_int()
+  if digits.length() <= s {
+    buf.write_string("0.")
+    for _i = 0; _i < s - digits.length(); _i = _i + 1 {
+      buf.write_char('0')
+    }
+    buf.write_string(digits)
+  } else {
+    let split = digits.length() - s
+    buf.write_string(digits.clamped_view(end=split).to_owned())
+    buf.write_char('.')
+    buf.write_string(digits.clamped_view(start=split).to_owned())
+  }
+  buf.to_string()
+}
+
+///|
+fn encode_pg_sql_value_array(
+  vals : Array[@driver.SqlValue],
+  ty : @ontology.ColumnValueType,
+) -> String {
+  let buf = StringBuilder()
+  buf.write_char('{')
+  for i = 0; i < vals.length(); i = i + 1 {
+    if i > 0 {
+      buf.write_char(',')
+    }
+    let v = vals[i]
+    match v {
+      @driver.SqlValue::Null => buf.write_string("NULL")
+      @driver.SqlValue::Text(s) =>
+        match ty {
+          @ontology.ColumnValueType::Int64
+          | @ontology.ColumnValueType::TimestampMs
+          | @ontology.ColumnValueType::Decimal(..) => buf.write_string(s)
+          _ => buf.write_string(pg_escape_array_elem(s))
+        }
+      @driver.SqlValue::Int(n) =>
+        match ty {
+          @ontology.ColumnValueType::Text =>
+            buf.write_string(pg_escape_array_elem(n.to_string()))
+          _ => buf.write_string(n.to_string())
+        }
+      @driver.SqlValue::Bool(b) =>
+        match ty {
+          @ontology.ColumnValueType::Text =>
+            buf.write_string(
+              pg_escape_array_elem(if b { "true" } else { "false" }),
+            )
+          _ => buf.write_string(if b { "t" } else { "f" })
+        }
+      @driver.SqlValue::Float(f) => buf.write_string(f.to_string())
+      @driver.SqlValue::Bytes(bs) =>
+        buf.write_string(pg_escape_array_elem(bs.to_string()))
+      _ =>
+        match v.as_decimal_unscaled() {
+          Some((u, sc)) => {
+            let ds = decimal_unscaled_to_pg_string(u, sc)
+            match ty {
+              @ontology.ColumnValueType::Text =>
+                buf.write_string(pg_escape_array_elem(ds))
+              _ => buf.write_string(ds)
+            }
+          }
+          None => buf.write_string("NULL")
+        }
+    }
+  }
+  buf.write_char('}')
+  buf.to_string()
+}
+
+///|
+fn sql_value_as_string(v : @driver.SqlValue) -> String? {
+  match v {
+    @driver.SqlValue::Null => None
+    @driver.SqlValue::Text(s) => Some(s)
+    @driver.SqlValue::Int(n) => Some(n.to_string())
+    @driver.SqlValue::Bool(b) => Some(if b { "true" } else { "false" })
+    @driver.SqlValue::Float(f) => Some(f.to_string())
+    _ =>
+      match v.as_decimal_unscaled() {
+        Some((u, sc)) => Some(decimal_unscaled_to_pg_string(u, sc))
+        None => None
+      }
+  }
+}
+
+///|
+fn sql_value_as_int64(v : @driver.SqlValue) -> Int64? {
+  match v {
+    @driver.SqlValue::Int(n) => Some(n)
+    @driver.SqlValue::Text(s) => Some(parse_int64_simple(s))
+    _ =>
+      match v.as_decimal_unscaled() {
+        Some((u, sc)) =>
+          if sc == 0 {
+            Some(parse_int64_simple(u.to_string()))
+          } else {
+            None
+          }
+        None => None
+      }
+  }
+}
+
+///|
+fn sql_value_as_bool(v : @driver.SqlValue) -> Bool? {
+  match v {
+    @driver.SqlValue::Bool(b) => Some(b)
+    @driver.SqlValue::Text(s) =>
+      if s == "true" || s == "t" || s == "TRUE" {
+        Some(true)
+      } else if s == "false" || s == "f" || s == "FALSE" {
+        Some(false)
+      } else {
+        None
+      }
+    _ => None
+  }
+}
+
+///|
+fn sql_value_eq_semantic(a : @driver.SqlValue, b : @driver.SqlValue) -> Bool {
+  match (a, b) {
+    (@driver.SqlValue::Null, @driver.SqlValue::Null) => true
+    (@driver.SqlValue::Null, _) | (_, @driver.SqlValue::Null) => false
+    (@driver.SqlValue::Int(x), @driver.SqlValue::Int(y)) => x == y
+    (@driver.SqlValue::Bool(x), @driver.SqlValue::Bool(y)) => x == y
+    (@driver.SqlValue::Text(x), @driver.SqlValue::Text(y)) => x == y
+    (@driver.SqlValue::Float(x), @driver.SqlValue::Float(y)) => x == y
+    _ =>
+      match (a.as_decimal_unscaled(), b.as_decimal_unscaled()) {
+        (Some((ua, sa)), Some((ub, sb))) => decimal_compare(ua, sa, ub, sb) == 0
+        _ => a == b
+      }
+  }
+}
+
+///|
+fn pow10_bigint(exp : Int32) -> @bigint.BigInt {
+  let mut res = @bigint.BigInt::from_int(1)
+  let ten = @bigint.BigInt::from_int(10)
+  for _i = 0; _i < exp; _i = _i + 1 {
+    res = res * ten
+  }
+  res
+}
+
+///|
+fn decimal_compare(
+  ua : @bigint.BigInt,
+  sa : Int32,
+  ub : @bigint.BigInt,
+  sb : Int32,
+) -> Int32 {
+  if sa == sb {
+    ua.compare(ub)
+  } else if sa < sb {
+    (ua * pow10_bigint(sb - sa)).compare(ub)
+  } else {
+    ua.compare(ub * pow10_bigint(sa - sb))
+  }
+}
+
+///|
+fn decimal_add(
+  ua : @bigint.BigInt,
+  sa : Int32,
+  ub : @bigint.BigInt,
+  sb : Int32,
+) -> (@bigint.BigInt, Int32) {
+  if sa == sb {
+    (ua + ub, sa)
+  } else if sa < sb {
+    (ua * pow10_bigint(sb - sa) + ub, sb)
+  } else {
+    (ua + ub * pow10_bigint(sa - sb), sa)
+  }
+}
+
+///|
+fn decimal_sub(
+  ua : @bigint.BigInt,
+  sa : Int32,
+  ub : @bigint.BigInt,
+  sb : Int32,
+) -> (@bigint.BigInt, Int32) {
+  if sa == sb {
+    (ua - ub, sa)
+  } else if sa < sb {
+    (ua * pow10_bigint(sb - sa) - ub, sb)
+  } else {
+    (ua - ub * pow10_bigint(sa - sb), sa)
+  }
+}
+
+///|
+fn parse_decimal_bigint(unscaled_str : String) -> @bigint.BigInt {
+  let mut neg = false
+  let mut started = false
+  let mut acc = @bigint.BigInt::from_int(0)
+  let ten = @bigint.BigInt::from_int(10)
+  for ch in unscaled_str {
+    if !started && ch == '-' {
+      neg = true
+      started = true
+    } else if ch >= '0' && ch <= '9' {
+      started = true
+      acc = acc * ten + @bigint.BigInt::from_int(ch.to_int() - '0'.to_int())
+    }
+  }
+  if neg {
+    -acc
+  } else {
+    acc
+  }
+}
+
+///|
+/// Deterministic xorshift64* PRNG for shuffle-invariance testing.
+priv struct DetRng {
+  mut state : UInt64
+}
+
+///|
+fn DetRng::new(seed : Int64) -> DetRng {
+  let s = seed.reinterpret_as_uint64()
+  let init = if s == 0UL { 0x9E3779B97F4A7C15UL } else { s }
+  { state: init, }
+}
+
+///|
+fn DetRng::next_u64(self : DetRng) -> UInt64 {
+  let mut x = self.state
+  x = x ^ (x >> 12)
+  x = x ^ (x << 25)
+  x = x ^ (x >> 27)
+  self.state = x
+  x * 0x2545F4914F6CDD1DUL
+}
+
+///|
+fn[T] det_shuffle(arr : Array[T], seed : Int64) -> Unit {
+  let rng = DetRng::new(seed)
+  let n = arr.length()
+  if n <= 1 {
+    return
+  }
+  for i = n - 1; i > 0; i = i - 1 {
+    let j = (rng.next_u64() % (i + 1).to_uint64()).to_int()
+    let tmp = arr[i]
+    arr[i] = arr[j]
+    arr[j] = tmp
+  }
+}

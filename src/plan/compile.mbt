@@ -487,6 +487,10 @@ pub fn compile_modules(
   }
 
   let entity_specs_list : Array[@ontology.EntitySpec] = []
+  let all_policies : Array[@ontology.PolicySpec] = []
+  let all_outboxes : Array[@ontology.OutboxDecl] = []
+  let all_timers : Array[@ontology.TimerDecl] = []
+  let all_external_processes : Array[@ontology.ExternalProcessDecl] = []
 
   // Pass 0a: Register entities, reject duplicates, index columns, checks, and initial mutable sets.
   for m in modules {
@@ -594,6 +598,18 @@ pub fn compile_modules(
     }
     for q in m.queries {
       ctx.all_queries.push(q)
+    }
+    for pol in m.policies {
+      all_policies.push(pol)
+    }
+    for ob in m.outboxes {
+      all_outboxes.push(ob)
+    }
+    for tm in m.timers {
+      all_timers.push(tm)
+    }
+    for ep in m.external_processes {
+      all_external_processes.push(ep)
     }
   }
   ctx.entity_names.sort_by(String::lexical_compare)
@@ -916,6 +932,12 @@ pub fn compile_modules(
     seal_version: 1,
     entities: ReadOnlyArray::from_array(entity_specs_list),
     cascade_rules: ReadOnlyArray::from_array(ctx.all_rules),
+    interaction_decls: ReadOnlyArray::from_array(ctx.all_interactions),
+    policies: ReadOnlyArray::from_array(all_policies),
+    queries: ReadOnlyArray::from_array(ctx.all_queries),
+    outboxes: ReadOnlyArray::from_array(all_outboxes),
+    timers: ReadOnlyArray::from_array(all_timers),
+    external_processes: ReadOnlyArray::from_array(all_external_processes),
     unique_constraints: ReadOnlyArray::from_array(ctx.unique_constraints),
     indexes: ReadOnlyArray::from_array(indexes),
     derived_graph,

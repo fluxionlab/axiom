@@ -1,0 +1,325 @@
+///|
+/// Structured error type for the PostgreSQL 18 write-side execution engine.
+#derive(Eq, Debug)
+pub(all) suberror EngineError {
+  UnsupportedDialect(dialect~ : String)
+  UnsupportedServerVersion(version_num~ : Int32)
+  UnknownInteraction(name~ : String)
+  UnknownEntity(entity~ : String)
+  InvalidParam(name~ : String, reason~ : String)
+  Refused(code~ : String)
+  ConstraintRefused(
+    sqlstate~ : String?,
+    constraint~ : String?,
+    message~ : String,
+  )
+  RetryExhausted(attempts~ : Int32, last_sqlstate~ : String?, message~ : String)
+  ConnectionLost(message~ : String)
+  IndeterminateCommit(message~ : String)
+  SafetyViolation(kind~ : String, detail~ : String)
+  DriverFailure(message~ : String)
+}
+
+///|
+pub impl Show for EngineError with fn output(self, logger) {
+  match self {
+    UnsupportedDialect(dialect~) =>
+      logger.write_string("UnsupportedDialect(\{dialect})")
+    UnsupportedServerVersion(version_num~) =>
+      logger.write_string("UnsupportedServerVersion(\{version_num})")
+    UnknownInteraction(name~) =>
+      logger.write_string("UnknownInteraction(\{name})")
+    UnknownEntity(entity~) => logger.write_string("UnknownEntity(\{entity})")
+    InvalidParam(name~, reason~) =>
+      logger.write_string("InvalidParam(\{name}: \{reason})")
+    Refused(code~) => logger.write_string("Refused(\{code})")
+    ConstraintRefused(sqlstate~, constraint~, message~) => {
+      let s = sqlstate.unwrap_or("")
+      let c = constraint.unwrap_or("")
+      logger.write_string("ConstraintRefused(\{s}, \{c}): \{message}")
+    }
+    RetryExhausted(attempts~, last_sqlstate~, message~) => {
+      let s = last_sqlstate.unwrap_or("")
+      logger.write_string("RetryExhausted(\{attempts}, \{s}): \{message}")
+    }
+    ConnectionLost(message~) =>
+      logger.write_string("ConnectionLost(\{message})")
+    IndeterminateCommit(message~) =>
+      logger.write_string("IndeterminateCommit(\{message})")
+    SafetyViolation(kind~, detail~) =>
+      logger.write_string("SafetyViolation(\{kind}: \{detail})")
+    DriverFailure(message~) => logger.write_string("DriverFailure(\{message})")
+  }
+}
+
+///|
+/// Structured immutable outcome returned by `Engine::dispatch`.
+#derive(Eq, Debug)
+pub(all) enum DispatchOutcome {
+  Unit
+  CreatedIds(entity~ : String, ids~ : ReadOnlyArray[String])
+  UpdatedVersion(entity~ : String, version~ : Int64)
+  Projected(
+    entity~ : String,
+    rows~ : ReadOnlyArray[ReadOnlyArray[(String, @driver.SqlValue)]],
+  )
+}
+
+///|
+/// Occurrence-level Rule-6 cause provenance record.
+#derive(Eq, Compare, Debug)
+pub(all) struct ReachedCauseRecord {
+  transition_name : String
+  entity : String
+  row_id : String
+  target_state : String
+  cause_name : String
+  cause_ent : String
+  cause_pk : String
+  payload_index : Int32
+}
+
+///|
+/// Result of a committed `Engine::dispatch` execution.
+#derive(Eq, Debug)
+pub(all) struct DispatchResult {
+  tx_id : Int64
+  attempts : Int32
+  layers_executed : Int32
+  outcome : DispatchOutcome
+  reached_causes : ReadOnlyArray[ReachedCauseRecord]
+}
+
+///|
+/// Input payload for `Engine::dispatch`.
+pub struct DispatchInput {
+  params : Map[String, @driver.SqlValue]
+  batch_items : Map[String, Array[Map[String, @driver.SqlValue]]]
+  caller_id : String?
+  now_ms : Int64
+  shuffle_seed : Int64?
+}
+
+///|
+pub fn DispatchInput::new(
+  params~ : Map[String, @driver.SqlValue] = Map([]),
+  batch_items~ : Map[String, Array[Map[String, @driver.SqlValue]]] = Map([]),
+  caller_id~ : String? = None,
+  now_ms~ : Int64 = 0L,
+  shuffle_seed~ : Int64? = None,
+) -> DispatchInput {
+  { params, batch_items, caller_id, now_ms, shuffle_seed, }
+}
+
+///|
+/// PostgreSQL 18-only write-side execution engine.
+pub struct Engine {
+  priv driver : &@driver.DatabaseDriver
+  priv plan : @plan.CompiledPlan
+  priv compiled_sql : @sql_compiler.CompiledSqlBundle
+  priv max_retries : Int32
+  priv entity_map : Map[String, @ontology.EntitySpec]
+  priv col_types : Map[@ontology.ColRef, @ontology.ColumnValueType]
+  priv derived_defs : Map[@ontology.ColRef, @ontology.DerivedDef]
+  priv mutable_cols : Map[@ontology.ColRef, Bool]
+  priv entity_state_col : Map[String, String]
+}
+
+///|
+/// Constructs an `Engine` bound to a PostgreSQL driver and validated `CompiledPlan`.
+/// Fails closed with `EngineError::UnsupportedDialect` for any non-PostgreSQL driver.
+pub fn Engine::new(
+  driver : &@driver.DatabaseDriver,
+  plan : @plan.CompiledPlan,
+  max_retries~ : Int32 = 8,
+) -> Engine raise EngineError {
+  if !(driver.dialect() is @driver.Dialect::Postgres) {
+    let d_name = match driver.dialect() {
+      @driver.Dialect::Sqlite => "sqlite"
+      @driver.Dialect::Postgres => "postgres"
+    }
+    raise EngineError::UnsupportedDialect(dialect=d_name)
+  }
+  let compiled_sql = @sql_compiler.compile_plan(plan)
+  let entity_map : Map[String, @ontology.EntitySpec] = Map([])
+  let col_types : Map[@ontology.ColRef, @ontology.ColumnValueType] = Map([])
+  let derived_defs : Map[@ontology.ColRef, @ontology.DerivedDef] = Map([])
+  let mutable_cols : Map[@ontology.ColRef, Bool] = Map([])
+  let entity_state_col : Map[String, String] = Map([])
+
+  for ent in plan.entities() {
+    entity_map[ent.name()] = ent
+    for c in ent.columns() {
+      let cr = @ontology.ColRef::new(ent.name(), c.name)
+      col_types[cr] = c.value_type
+      match c.role {
+        @ontology.ColumnRoleKind::Registered => mutable_cols[cr] = true
+        @ontology.ColumnRoleKind::State(..) => {
+          mutable_cols[cr] = true
+          if !entity_state_col.contains(ent.name()) {
+            entity_state_col[ent.name()] = c.name
+          }
+        }
+        _ => ()
+      }
+    }
+    for d in ent.derived() {
+      derived_defs[@ontology.ColRef::new(d.entity(), d.col())] = d.def()
+    }
+  }
+
+  let eff_retries = if max_retries < 1 { 1 } else { max_retries }
+  {
+    driver,
+    plan,
+    compiled_sql,
+    max_retries: eff_retries,
+    entity_map,
+    col_types,
+    derived_defs,
+    mutable_cols,
+    entity_state_col,
+  }
+}
+
+///|
+/// Opens an `Engine`, verifies PostgreSQL 18+ (`server_version_num >= 180000`),
+/// and installs all compiled PostgreSQL 18 DDL tables and indexes.
+pub async fn Engine::open(
+  driver : &@driver.DatabaseDriver,
+  plan : @plan.CompiledPlan,
+  max_retries~ : Int32 = 8,
+) -> Engine raise EngineError {
+  let eng = Engine::new(driver, plan, max_retries~)
+  let rows = eng.driver.query("SHOW server_version_num", []) catch {
+    err => raise map_non_tx_driver_error(err)
+  }
+  if rows.length() > 0 {
+    match rows[0].get_at(0) {
+      Some(@driver.SqlValue::Text(s)) => {
+        let ver = parse_int32_simple(s)
+        if ver > 0 && ver < 180000 {
+          raise EngineError::UnsupportedServerVersion(version_num=ver)
+        }
+      }
+      Some(@driver.SqlValue::Int(n)) => {
+        let ver = n.to_int()
+        if ver > 0 && ver < 180000 {
+          raise EngineError::UnsupportedServerVersion(version_num=ver)
+        }
+      }
+      _ => ()
+    }
+  }
+  eng.install_schema()
+  eng
+}
+
+///|
+pub fn Engine::plan(self : Engine) -> @plan.CompiledPlan {
+  self.plan
+}
+
+///|
+pub fn Engine::compiled_sql(self : Engine) -> @sql_compiler.CompiledSqlBundle {
+  self.compiled_sql
+}
+
+///|
+fn parse_int32_simple(s : String) -> Int32 {
+  let mut acc : Int32 = 0
+  let mut neg = false
+  let mut started = false
+  for ch in s {
+    if !started && ch == '-' {
+      neg = true
+      started = true
+    } else if ch >= '0' && ch <= '9' {
+      started = true
+      acc = acc * 10 + (ch.to_int() - '0'.to_int())
+    } else if started {
+      break
+    }
+  }
+  if neg {
+    -acc
+  } else {
+    acc
+  }
+}
+
+///|
+fn parse_int64_simple(s : String) -> Int64 {
+  let mut acc : Int64 = 0L
+  let mut neg = false
+  let mut started = false
+  for ch in s {
+    if !started && ch == '-' {
+      neg = true
+      started = true
+    } else if ch >= '0' && ch <= '9' {
+      started = true
+      acc = acc * 10L + (ch.to_int() - '0'.to_int()).to_int64()
+    } else if started {
+      break
+    }
+  }
+  if neg {
+    -acc
+  } else {
+    acc
+  }
+}
+
+///|
+fn driver_error_message(err : @driver.DriverError) -> String {
+  match err {
+    @driver.DriverError::ConnectionFailed(m) => "ConnectionFailed: \{m}"
+    @driver.DriverError::QueryFailed(sqlstate~, message~) =>
+      match sqlstate {
+        Some(s) => "QueryFailed(\{s}): \{message}"
+        None => "QueryFailed: \{message}"
+      }
+    @driver.DriverError::UniqueViolation(constraint~, message~) =>
+      match constraint {
+        Some(c) => "UniqueViolation(\{c}): \{message}"
+        None => "UniqueViolation: \{message}"
+      }
+    @driver.DriverError::CheckViolation(constraint~, message~) =>
+      match constraint {
+        Some(c) => "CheckViolation(\{c}): \{message}"
+        None => "CheckViolation: \{message}"
+      }
+    @driver.DriverError::ForeignKeyViolation(message~) =>
+      "ForeignKeyViolation: \{message}"
+    @driver.DriverError::NotNullViolation(column~, message~) =>
+      match column {
+        Some(c) => "NotNullViolation(\{c}): \{message}"
+        None => "NotNullViolation: \{message}"
+      }
+    @driver.DriverError::RetryableConflict(sqlstate~, message~) =>
+      match sqlstate {
+        Some(s) => "RetryableConflict(\{s}): \{message}"
+        None => "RetryableConflict: \{message}"
+      }
+    @driver.DriverError::TransactionCapability(m) =>
+      "TransactionCapability: \{m}"
+    @driver.DriverError::ConnectionBusy(m) => "ConnectionBusy: \{m}"
+    @driver.DriverError::Closed => "Closed"
+    @driver.DriverError::Unsupported(m) => "Unsupported: \{m}"
+  }
+}
+
+///|
+fn map_non_tx_driver_error(err : @driver.DriverError) -> EngineError {
+  let msg = driver_error_message(err)
+  match err.classify(during_commit=false) {
+    @driver.DriverFailureKind::ConnectionLost =>
+      EngineError::ConnectionLost(message=msg)
+    @driver.DriverFailureKind::IndeterminateCommit =>
+      EngineError::IndeterminateCommit(message=msg)
+    @driver.DriverFailureKind::ConstraintRefused(sqlstate~, constraint~) =>
+      EngineError::ConstraintRefused(sqlstate~, constraint~, message=msg)
+    _ => EngineError::DriverFailure(message=msg)
+  }
+}

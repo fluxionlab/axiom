@@ -1,0 +1,2268 @@
+///|
+/// Installs all compiled PostgreSQL 18 DDL statements (entity tables, `_Change_`,
+/// `_DispatchReached_`, `_FoldStage_<Entity>`, symmetric unique indexes, and synthesized
+/// composite/vector indexes).
+pub async fn Engine::install_schema(self : Engine) -> Unit raise EngineError {
+  for stmt in self.compiled_sql.ddl_statements {
+    let _ = self.driver.execute(stmt, []) catch {
+      err => raise map_non_tx_driver_error(err)
+    }
+  }
+}
+
+///|
+/// Capability-gated test/fixture helper to seed initial rows directly into PostgreSQL 18
+/// and materialize their initial derived columns (`Count`/`Sum`/`SameRowScalar`/`Lookup`).
+pub async fn Engine::seed_rows(
+  self : Engine,
+  _cap : @kernel.Cap,
+  entity : String,
+  rows : Array[Array[(String, @driver.SqlValue)]],
+) -> Unit raise EngineError {
+  let spec = match self.entity_map.get(entity) {
+    Some(s) => s
+    None => raise EngineError::UnknownEntity(entity~)
+  }
+  if rows.length() == 0 {
+    return
+  }
+  let non_derived = @sql_compiler.non_derived_columns(spec)
+  let tbl = @sql_compiler.quote_pg_ident(entity)
+  let born_ids : Array[String] = []
+  let col_vals : Array[Array[@driver.SqlValue]] = Array::makei(
+    non_derived.length(),
+    fn(_) { [] },
+  )
+  for r in rows {
+    let rmap : Map[String, @driver.SqlValue] = Map([])
+    for pair in r {
+      rmap[pair.0] = pair.1
+    }
+    let pk = match rmap.get("id") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ =>
+        raise EngineError::InvalidParam(
+          name="id",
+          reason="seed_rows requires Text 'id' column on \{entity}",
+        )
+    }
+    born_ids.push(pk)
+    for i = 0; i < non_derived.length(); i = i + 1 {
+      let c = non_derived[i]
+      let v = rmap.get(c.name).unwrap_or(@driver.SqlValue::Null)
+      col_vals[i].push(v)
+    }
+  }
+
+  let buf = StringBuilder()
+  buf.write_string("INSERT INTO \{tbl} (\"id\"")
+  for c in non_derived {
+    buf.write_string(", ")
+    buf.write_string(@sql_compiler.quote_pg_ident(c.name))
+  }
+  buf.write_string(") SELECT b.row_id")
+  for i = 0; i < non_derived.length(); i = i + 1 {
+    buf.write_string(", b.c\{i}")
+  }
+  buf.write_string(" FROM UNNEST($1::text[]")
+  for i = 0; i < non_derived.length(); i = i + 1 {
+    let slot = 2 + i
+    let arr_ty = @sql_compiler.pg_array_type(non_derived[i].value_type)
+    buf.write_string(", $\{slot}::\{arr_ty}")
+  }
+  buf.write_string(") AS b(row_id")
+  for i = 0; i < non_derived.length(); i = i + 1 {
+    buf.write_string(", c\{i}")
+  }
+  buf.write_string(")")
+
+  let params : Array[@driver.SqlValue] = [
+    @driver.SqlValue::Text(encode_pg_text_array(born_ids)),
+  ]
+  for i = 0; i < non_derived.length(); i = i + 1 {
+    params.push(
+      @driver.SqlValue::Text(
+        encode_pg_sql_value_array(col_vals[i], non_derived[i].value_type),
+      ),
+    )
+  }
+
+  let _ = self.driver.execute(buf.to_string(), params) catch {
+    err => raise map_non_tx_driver_error(err)
+  }
+
+  // Refresh derived columns in topological order so seeded DB state is 100% materialized.
+  let tx = self.driver.begin_transaction(@driver.IsolationLevel::ReadCommitted) catch {
+    err => raise map_non_tx_driver_error(err)
+  }
+  let refresh_res : Result[Unit, EngineError] = try {
+    self.refresh_all_derived_in_tx(tx)
+    Ok(())
+  } catch {
+    err => Err(err)
+  }
+  match refresh_res {
+    Err(err) => {
+      self.driver.rollback(tx) catch {
+        _ => ()
+      }
+      raise err
+    }
+    Ok(_) =>
+      self.driver.commit(tx) catch {
+        err => raise map_non_tx_driver_error(err)
+      }
+  }
+}
+
+///|
+/// Reads all rows of an entity table ordered by `"id" COLLATE "C" ASC`.
+pub async fn Engine::read_table(
+  self : Engine,
+  entity : String,
+) -> Array[@driver.SqlRow] raise EngineError {
+  if !self.entity_map.contains(entity) {
+    raise EngineError::UnknownEntity(entity~)
+  }
+  let tbl = @sql_compiler.quote_pg_ident(entity)
+  self.driver.query("SELECT * FROM \{tbl} ORDER BY \"id\" COLLATE \"C\" ASC", []) catch {
+    err => raise map_non_tx_driver_error(err)
+  }
+}
+
+///|
+/// Reads all `_Change_` audit rows for a committed transaction ordered by `"seq" ASC`.
+pub async fn Engine::read_changes(
+  self : Engine,
+  tx_id : Int64,
+) -> Array[@driver.SqlRow] raise EngineError {
+  self.driver.query(
+    "SELECT \"seq\", \"tx_id\", \"layer\", \"entity\", \"row_id\", \"col_name\", \"old_val\", \"new_val\", \"cause_name\", \"cause_ent\", \"cause_pk\", \"payload_index\" FROM \"_Change_\" WHERE \"tx_id\" = $1::bigint ORDER BY \"seq\" ASC",
+    [@driver.SqlValue::Int(tx_id)],
+  ) catch {
+    err => raise map_non_tx_driver_error(err)
+  }
+}
+
+///|
+/// Acquires deduplicated, `COLLATE "C"` ascending `CROSS JOIN LATERAL` row locks on PG 18.
+pub async fn Engine::execute_ordered_lateral_lock(
+  self : Engine,
+  _cap : @kernel.Cap,
+  tx : &@driver.TransactionConn,
+  entity : String,
+  keys : Array[String],
+  ref_col~ : String = "id",
+  for_share~ : Bool = false,
+) -> Array[String] raise EngineError {
+  if !self.entity_map.contains(entity) {
+    raise EngineError::UnknownEntity(entity~)
+  }
+  let op = @sql_compiler.compile_ordered_lateral_lock_op(
+    entity,
+    ref_col~,
+    for_share~,
+  )
+  let sql = match op {
+    @sql_compiler.SqlPlanOp::OrderedLateralLock(sql~, ..) => sql
+    _ => ""
+  }
+  let rows = tx.query(sql, [@driver.SqlValue::Text(encode_pg_text_array(keys))]) catch {
+    err => raise map_tx_error(err, tx, during_commit=false)
+  }
+  let locked_ids : Array[String] = []
+  for r in rows {
+    match r.get_at(0) {
+      Some(@driver.SqlValue::Text(s)) => locked_ids.push(s)
+      _ => ()
+    }
+  }
+  locked_ids
+}
+
+///|
+/// Acquires a reader/writer fairness advisory lock gate inside an active PG 18 transaction (D-06.1).
+pub async fn Engine::acquire_fairness_gate(
+  _self : Engine,
+  _cap : @kernel.Cap,
+  tx : &@driver.TransactionConn,
+  bucket_key : Int64,
+  exclusive~ : Bool,
+) -> Unit raise EngineError {
+  let op = @sql_compiler.compile_advisory_fairness_gate_op(
+    bucket_key,
+    exclusive~,
+  )
+  let sql = match op {
+    @sql_compiler.SqlPlanOp::AdvisoryFairnessGate(sql~, ..) => sql
+    _ => ""
+  }
+  let _ = tx.query(sql, [@driver.SqlValue::Int(bucket_key)]) catch {
+    err => raise map_tx_error(err, tx, during_commit=false)
+  }
+}
+
+///|
+fn map_tx_error(
+  err : @driver.DriverError,
+  tx : &@driver.TransactionConn,
+  during_commit~ : Bool,
+) -> EngineError {
+  let hint = tx.last_constraint_name()
+  let msg = driver_error_message(err)
+  match err.classify(during_commit~, constraint_hint=hint) {
+    @driver.DriverFailureKind::ConnectionLost =>
+      EngineError::ConnectionLost(message=msg)
+    @driver.DriverFailureKind::IndeterminateCommit =>
+      EngineError::IndeterminateCommit(message=msg)
+    @driver.DriverFailureKind::ConstraintRefused(sqlstate~, constraint~) => {
+      // Map PostgreSQL primary key uniqueness conflict `<Entity>_pkey` directly to `DUPLICATE_PRIMARY_KEY:<Entity>`.
+      if sqlstate == Some("23505") {
+        match constraint {
+          Some(cname) =>
+            if cname.has_suffix("_pkey") && cname.length() > 5 {
+              let ent = cname.clamped_view(end=cname.length() - 5).to_owned()
+              return EngineError::Refused(code="DUPLICATE_PRIMARY_KEY:\{ent}")
+            }
+          None => ()
+        }
+      }
+      EngineError::ConstraintRefused(sqlstate~, constraint~, message=msg)
+    }
+    @driver.DriverFailureKind::RetryableConflict =>
+      EngineError::DriverFailure(message="RETRYABLE:\{msg}")
+    @driver.DriverFailureKind::Other => EngineError::DriverFailure(message=msg)
+  }
+}
+
+///|
+fn is_retryable_driver_error(
+  err : @driver.DriverError,
+  tx : &@driver.TransactionConn,
+  during_commit~ : Bool,
+) -> Bool {
+  match
+    err.classify(during_commit~, constraint_hint=tx.last_constraint_name()) {
+    @driver.DriverFailureKind::RetryableConflict => true
+    _ => false
+  }
+}
+
+///|
+fn extract_sqlstate_from_driver_error(err : @driver.DriverError) -> String? {
+  match err {
+    @driver.DriverError::RetryableConflict(sqlstate~, ..) => sqlstate
+    @driver.DriverError::QueryFailed(sqlstate~, ..) => sqlstate
+    _ => None
+  }
+}
+
+///|
+/// Refreshes all materialized derived columns (`SameRowScalar`, single-FK `Count/Sum`,
+/// `Lookup`) in `DerivedGraphPlan::topo_order` on the live PostgreSQL 18 transaction.
+async fn Engine::refresh_all_derived_in_tx(
+  self : Engine,
+  tx : &@driver.TransactionConn,
+) -> Unit raise EngineError {
+  let scalar_done : Map[String, Bool] = Map([])
+  for d_cr in self.plan.derived_graph().topo_order {
+    match self.derived_defs.get(d_cr) {
+      None => ()
+      Some(@ontology.DerivedDef::SameRowScalar(..)) =>
+        if !scalar_done.contains(d_cr.entity) {
+          scalar_done[d_cr.entity] = true
+          match
+            @sql_compiler.compile_same_row_scalar_refresh_op(
+              self.plan,
+              d_cr.entity,
+            ) {
+            Some(@sql_compiler.SqlPlanOp::IvmSameRowScalarRefresh(sql~, ..)) => {
+              let tbl = @sql_compiler.quote_pg_ident(d_cr.entity)
+              let id_rows = tx.query("SELECT \"id\" FROM \{tbl}", []) catch {
+                err => raise map_tx_error(err, tx, during_commit=false)
+              }
+              let ids : Array[String] = []
+              for r in id_rows {
+                match r.get_at(0) {
+                  Some(@driver.SqlValue::Text(s)) => ids.push(s)
+                  _ => ()
+                }
+              }
+              if ids.length() > 0 {
+                let _ = tx.execute(sql, [
+                  @driver.SqlValue::Text(encode_pg_text_array(ids)),
+                ]) catch {
+                  err => raise map_tx_error(err, tx, during_commit=false)
+                }
+              }
+            }
+            _ => ()
+          }
+        }
+      Some(
+        @ontology.DerivedDef::GroupAggregate(
+          source_entity~,
+          group_by_fks~,
+          agg~,
+          filter~,
+        ),
+      ) =>
+        if group_by_fks.length() == 1 {
+          let src_subst = @sql_compiler.build_same_row_scalar_subst_map(
+            self.plan,
+            source_entity,
+            table_alias="s",
+          )
+          let sql = @sql_compiler.compile_count_sum_recompute_sql(
+            d_cr.entity,
+            d_cr.col,
+            source_entity,
+            group_by_fks[0].child_fk_col,
+            group_by_fks[0].parent_ref_col,
+            agg,
+            filter,
+            self.col_types,
+            src_subst,
+          )
+          let host_tbl = @sql_compiler.quote_pg_ident(d_cr.entity)
+          let id_rows = tx.query("SELECT \"id\" FROM \{host_tbl}", []) catch {
+            err => raise map_tx_error(err, tx, during_commit=false)
+          }
+          let ids : Array[String] = []
+          for r in id_rows {
+            match r.get_at(0) {
+              Some(@driver.SqlValue::Text(s)) => ids.push(s)
+              _ => ()
+            }
+          }
+          if ids.length() > 0 {
+            let _ = tx.execute(sql, [
+              @driver.SqlValue::Text(encode_pg_text_array(ids)),
+            ]) catch {
+              err => raise map_tx_error(err, tx, during_commit=false)
+            }
+          }
+        }
+      Some(
+        @ontology.DerivedDef::Lookup(pointer_fk~, target_entity~, target_col~),
+      ) => {
+        let op = @sql_compiler.compile_lookup_refresh_op(
+          d_cr.entity,
+          d_cr.col,
+          target_entity,
+          pointer_fk.child_fk_col,
+          pointer_fk.parent_ref_col,
+          target_col,
+        )
+        let sql = match op {
+          @sql_compiler.SqlPlanOp::IvmLookupRefresh(sql~, ..) => sql
+          _ => ""
+        }
+        let host_tbl = @sql_compiler.quote_pg_ident(d_cr.entity)
+        let id_rows = tx.query("SELECT \"id\" FROM \{host_tbl}", []) catch {
+          err => raise map_tx_error(err, tx, during_commit=false)
+        }
+        let ids : Array[String] = []
+        for r in id_rows {
+          match r.get_at(0) {
+            Some(@driver.SqlValue::Text(s)) => ids.push(s)
+            _ => ()
+          }
+        }
+        if ids.length() > 0 {
+          let _ = tx.execute(sql, [
+            @driver.SqlValue::Text(encode_pg_text_array(ids)),
+          ]) catch {
+            err => raise map_tx_error(err, tx, during_commit=false)
+          }
+        }
+      }
+      _ => ()
+    }
+  }
+}
+
+///|
+/// Performs targeted PostgreSQL 18 IVM refresh after a layer's writes commit into the tx:
+/// - `SameRowScalar`: topological symbol-substituted `UPDATE` on affected rows
+/// - Single-FK `Count` / `Sum`: delta `UPDATE` (`UNNEST + ANY` on `parent_ref_col`) for
+///   existing host rows + indexed recompute for newly born host rows
+/// - `Lookup`: ordered-lock host refresh for pointer changes + reverse refresh for target changes
+async fn Engine::refresh_layer_ivm_in_tx(
+  self : Engine,
+  tx : &@driver.TransactionConn,
+  s0 : MemState,
+  nxt : MemState,
+  net_births : Map[String, Array[(String, Map[String, @driver.SqlValue])]],
+  net_updates : Map[String, Array[(String, Map[String, @driver.SqlValue])]],
+) -> Unit raise EngineError {
+  // Collect touched columns and touched row IDs per entity
+  let touched_ent_rows : Map[String, Map[String, Bool]] = Map([])
+  let touched_cols : Map[@ontology.ColRef, Bool] = Map([])
+
+  for ent, births in net_births {
+    let rm = match touched_ent_rows.get(ent) {
+      Some(m) => m
+      None => {
+        let m : Map[String, Bool] = Map([])
+        touched_ent_rows[ent] = m
+        m
+      }
+    }
+    for b in births {
+      rm[b.0] = true
+      for col, _ in b.1 {
+        touched_cols[@ontology.ColRef::new(ent, col)] = true
+      }
+    }
+  }
+  for ent, upds in net_updates {
+    let rm = match touched_ent_rows.get(ent) {
+      Some(m) => m
+      None => {
+        let m : Map[String, Bool] = Map([])
+        touched_ent_rows[ent] = m
+        m
+      }
+    }
+    for u in upds {
+      rm[u.0] = true
+      for col, _ in u.1 {
+        touched_cols[@ontology.ColRef::new(ent, col)] = true
+      }
+    }
+  }
+
+  // Compute affected derived columns via transitive closure
+  let affected_derived : Map[@ontology.ColRef, Bool] = Map([])
+  for cr, _ in touched_cols {
+    for dcr in self.plan.derived_graph().closure_of(cr) {
+      affected_derived[dcr] = true
+    }
+  }
+  // Also refresh derived columns on newly born host rows!
+  for ent, births in net_births {
+    if births.length() > 0 {
+      match self.entity_map.get(ent) {
+        Some(spec) =>
+          for d in spec.derived() {
+            affected_derived[@ontology.ColRef::new(d.entity(), d.col())] = true
+          }
+        None => ()
+      }
+    }
+  }
+
+  if affected_derived.length() == 0 {
+    return
+  }
+
+  let scalar_refreshed_rows : Map[String, Map[String, Bool]] = Map([])
+
+  for d_cr in self.plan.derived_graph().topo_order {
+    if !affected_derived.contains(d_cr) {
+      continue
+    }
+    match self.derived_defs.get(d_cr) {
+      None => ()
+      Some(@ontology.DerivedDef::SameRowScalar(..)) => {
+        let row_set : Map[String, Bool] = Map([])
+        match touched_ent_rows.get(d_cr.entity) {
+          Some(rm) =>
+            for rid, _ in rm {
+              row_set[rid] = true
+            }
+          None => ()
+        }
+        match scalar_refreshed_rows.get(d_cr.entity) {
+          Some(rm) =>
+            for rid, _ in rm {
+              row_set[rid] = true
+            }
+          None => ()
+        }
+        if row_set.length() > 0 {
+          match
+            @sql_compiler.compile_same_row_scalar_refresh_op(
+              self.plan,
+              d_cr.entity,
+            ) {
+            Some(@sql_compiler.SqlPlanOp::IvmSameRowScalarRefresh(sql~, ..)) => {
+              let ids : Array[String] = []
+              for rid, _ in row_set {
+                ids.push(rid)
+              }
+              ids.sort_by(String::lexical_compare)
+              let _ = tx.execute(sql, [
+                @driver.SqlValue::Text(encode_pg_text_array(ids)),
+              ]) catch {
+                err => raise map_tx_error(err, tx, during_commit=false)
+              }
+              // Keep in-memory `nxt` synchronized for any downstream same-tx readers
+              for rid in ids {
+                let v = eval_cell_on_state(
+                  self,
+                  nxt,
+                  d_cr.entity,
+                  rid,
+                  d_cr.col,
+                )
+                match nxt.get_row(d_cr.entity, rid) {
+                  Some(r) => r[d_cr.col] = v
+                  None => ()
+                }
+              }
+            }
+            _ => ()
+          }
+        }
+      }
+      Some(
+        @ontology.DerivedDef::GroupAggregate(
+          source_entity~,
+          group_by_fks~,
+          agg~,
+          filter~,
+        ),
+      ) =>
+        if group_by_fks.length() == 1 {
+          let fk_col = group_by_fks[0].child_fk_col
+          let pref_col = group_by_fks[0].parent_ref_col
+          let is_dec = match self.col_types.get(d_cr) {
+            Some(@ontology.ColumnValueType::Decimal(..)) => true
+            _ => false
+          }
+
+          // Track newly born hosts separately (they need indexed recompute, not delta)
+          let born_host_set : Map[String, Bool] = Map([])
+          let born_host_ids : Array[String] = []
+          match net_births.get(d_cr.entity) {
+            Some(bs) =>
+              for b in bs {
+                born_host_set[b.0] = true
+                born_host_ids.push(b.0)
+              }
+            None => ()
+          }
+
+          // Compute exact per-parent-ref-key delta from touched source rows (`s0` vs `nxt`)
+          let touched_src : Array[String] = []
+          match touched_ent_rows.get(source_entity) {
+            Some(rm) =>
+              for rid, _ in rm {
+                touched_src.push(rid)
+              }
+            None => ()
+          }
+          touched_src.sort_by(String::lexical_compare)
+
+          let int_deltas : Map[String, Int64] = Map([])
+          let dec_deltas : Map[String, (@bigint.BigInt, Int32)] = Map([])
+
+          fn eval_src_contrib(
+            st : MemState,
+            srid : String,
+          ) -> (String?, @driver.SqlValue?) raise EngineError {
+            if st.get_row(source_entity, srid) is None {
+              return (None, None)
+            }
+            let fk_v = eval_cell_on_state(self, st, source_entity, srid, fk_col)
+            let fk_s = match sql_value_as_string(fk_v) {
+              Some(s) => s
+              None => return (None, None)
+            }
+            match filter {
+              Some(f) => {
+                let fv = eval_expr_on_single_state(
+                  self, st, f, source_entity, srid,
+                )
+                if sql_value_as_bool(fv) != Some(true) {
+                  return (None, None)
+                }
+              }
+              None => ()
+            }
+            match agg {
+              @ontology.AggOp::Count =>
+                (Some(fk_s), Some(@driver.SqlValue::Int(1L)))
+              @ontology.AggOp::Sum(expr) => {
+                let ev = eval_expr_on_single_state(
+                  self, st, expr, source_entity, srid,
+                )
+                if ev.is_null() {
+                  (None, None)
+                } else {
+                  (Some(fk_s), Some(ev))
+                }
+              }
+              _ => (None, None)
+            }
+          }
+
+          fn add_delta_key(
+            k : String,
+            v : @driver.SqlValue,
+            sign : Int64,
+          ) -> Unit {
+            if is_dec {
+              match v.as_decimal_unscaled() {
+                Some((u, sc)) => {
+                  let signed_u = if sign < 0L { -u } else { u }
+                  match dec_deltas.get(k) {
+                    None => dec_deltas[k] = (signed_u, sc)
+                    Some((au, asc)) =>
+                      dec_deltas[k] = decimal_add(au, asc, signed_u, sc)
+                  }
+                }
+                None => ()
+              }
+            } else {
+              let n = sql_value_as_int64(v).unwrap_or(0L) * sign
+              int_deltas[k] = int_deltas.get(k).unwrap_or(0L) + n
+            }
+          }
+
+          for srid in touched_src {
+            let (old_k, old_v) = eval_src_contrib(s0, srid)
+            let (new_k, new_v) = eval_src_contrib(nxt, srid)
+            match (old_k, old_v) {
+              (Some(k), Some(v)) => add_delta_key(k, v, -1L)
+              _ => ()
+            }
+            match (new_k, new_v) {
+              (Some(k), Some(v)) => add_delta_key(k, v, 1L)
+              _ => ()
+            }
+          }
+
+          // Exclude newly born hosts' ref keys from delta (they get exact recompute below)
+          let born_ref_keys : Map[String, Bool] = Map([])
+          for hid in born_host_ids {
+            if pref_col == "id" {
+              born_ref_keys[hid] = true
+            } else {
+              let pv = eval_cell_on_state(self, nxt, d_cr.entity, hid, pref_col)
+              match sql_value_as_string(pv) {
+                Some(s) => born_ref_keys[s] = true
+                None => ()
+              }
+            }
+          }
+
+          // 1. Delta UPDATE on existing host rows (`IvmCountSumDelta`)
+          let delta_keys : Array[String] = []
+          let delta_int_vals : Array[Int64] = []
+          let delta_dec_vals : Array[@driver.SqlValue] = []
+          if is_dec {
+            for k, pair in dec_deltas {
+              if !born_ref_keys.contains(k) &&
+                pair.0 != @bigint.BigInt::from_int(0) {
+                delta_keys.push(k)
+              }
+            }
+            delta_keys.sort_by(String::lexical_compare)
+            for k in delta_keys {
+              let p = dec_deltas[k]
+              delta_dec_vals.push(
+                @driver.SqlValue::decimal_from_unscaled(p.0, scale=p.1),
+              )
+            }
+          } else {
+            for k, d in int_deltas {
+              if !born_ref_keys.contains(k) && d != 0L {
+                delta_keys.push(k)
+              }
+            }
+            delta_keys.sort_by(String::lexical_compare)
+            for k in delta_keys {
+              delta_int_vals.push(int_deltas[k])
+            }
+          }
+
+          if delta_keys.length() > 0 {
+            let op = @sql_compiler.compile_count_sum_delta_op(
+              d_cr.entity,
+              d_cr.col,
+              source_entity,
+              fk_col,
+              pref_col,
+              is_decimal=is_dec,
+            )
+            let sql = match op {
+              @sql_compiler.SqlPlanOp::IvmCountSumDelta(sql~, ..) => sql
+              _ => ""
+            }
+            let delta_param = if is_dec {
+              @driver.SqlValue::Text(
+                encode_pg_sql_value_array(
+                  delta_dec_vals,
+                  @ontology.ColumnValueType::Decimal(precision=18, scale=0),
+                ),
+              )
+            } else {
+              @driver.SqlValue::Text(encode_pg_int64_array(delta_int_vals))
+            }
+            let _ = tx.execute(sql, [
+              @driver.SqlValue::Text(encode_pg_text_array(delta_keys)),
+              delta_param,
+            ]) catch {
+              err => raise map_tx_error(err, tx, during_commit=false)
+            }
+            // Mark affected host rows for downstream SameRowScalar refresh (e.g. Scenario 39, 87)
+            let hr_map = match scalar_refreshed_rows.get(d_cr.entity) {
+              Some(m) => m
+              None => {
+                let m : Map[String, Bool] = Map([])
+                scalar_refreshed_rows[d_cr.entity] = m
+                m
+              }
+            }
+            for h_rid in nxt.sorted_row_ids(d_cr.entity) {
+              let pv = if pref_col == "id" {
+                Some(h_rid)
+              } else {
+                sql_value_as_string(
+                  eval_cell_on_state(self, nxt, d_cr.entity, h_rid, pref_col),
+                )
+              }
+              match pv {
+                Some(ps) =>
+                  for dk in delta_keys {
+                    if ps == dk {
+                      hr_map[h_rid] = true
+                      let new_val = eval_cell_on_state(
+                        self,
+                        nxt,
+                        d_cr.entity,
+                        h_rid,
+                        d_cr.col,
+                      )
+                      match nxt.get_row(d_cr.entity, h_rid) {
+                        Some(r) => r[d_cr.col] = new_val
+                        None => ()
+                      }
+                    }
+                  }
+                None => ()
+              }
+            }
+          }
+
+          // 2. Indexed recompute for newly born host rows (D-05.1)
+          if born_host_ids.length() > 0 {
+            born_host_ids.sort_by(String::lexical_compare)
+            let src_subst = @sql_compiler.build_same_row_scalar_subst_map(
+              self.plan,
+              source_entity,
+              table_alias="s",
+            )
+            let sql = @sql_compiler.compile_count_sum_recompute_sql(
+              d_cr.entity,
+              d_cr.col,
+              source_entity,
+              fk_col,
+              pref_col,
+              agg,
+              filter,
+              self.col_types,
+              src_subst,
+            )
+            let _ = tx.execute(sql, [
+              @driver.SqlValue::Text(encode_pg_text_array(born_host_ids)),
+            ]) catch {
+              err => raise map_tx_error(err, tx, during_commit=false)
+            }
+            let hr_map = match scalar_refreshed_rows.get(d_cr.entity) {
+              Some(m) => m
+              None => {
+                let m : Map[String, Bool] = Map([])
+                scalar_refreshed_rows[d_cr.entity] = m
+                m
+              }
+            }
+            for hid in born_host_ids {
+              hr_map[hid] = true
+              let new_val = eval_cell_on_state(
+                self,
+                nxt,
+                d_cr.entity,
+                hid,
+                d_cr.col,
+              )
+              match nxt.get_row(d_cr.entity, hid) {
+                Some(r) => r[d_cr.col] = new_val
+                None => ()
+              }
+            }
+          }
+          let _ = born_host_set
+        }
+      Some(
+        @ontology.DerivedDef::Lookup(pointer_fk~, target_entity~, target_col~),
+      ) => {
+        // Direct refresh for touched host rows
+        let host_ids : Array[String] = []
+        match touched_ent_rows.get(d_cr.entity) {
+          Some(rm) =>
+            for rid, _ in rm {
+              host_ids.push(rid)
+            }
+          None => ()
+        }
+        if host_ids.length() > 0 {
+          host_ids.sort_by(String::lexical_compare)
+          let op = @sql_compiler.compile_lookup_refresh_op(
+            d_cr.entity,
+            d_cr.col,
+            target_entity,
+            pointer_fk.child_fk_col,
+            pointer_fk.parent_ref_col,
+            target_col,
+          )
+          let sql = match op {
+            @sql_compiler.SqlPlanOp::IvmLookupRefresh(sql~, ..) => sql
+            _ => ""
+          }
+          let _ = tx.execute(sql, [
+            @driver.SqlValue::Text(encode_pg_text_array(host_ids)),
+          ]) catch {
+            err => raise map_tx_error(err, tx, during_commit=false)
+          }
+        }
+        // Reverse refresh for hosts pointing to touched target rows
+        let target_ids : Array[String] = []
+        match touched_ent_rows.get(target_entity) {
+          Some(rm) =>
+            for rid, _ in rm {
+              target_ids.push(rid)
+            }
+          None => ()
+        }
+        if target_ids.length() > 0 {
+          target_ids.sort_by(String::lexical_compare)
+          let rev_sql = @sql_compiler.compile_lookup_reverse_refresh_sql(
+            d_cr.entity,
+            d_cr.col,
+            target_entity,
+            pointer_fk.child_fk_col,
+            pointer_fk.parent_ref_col,
+            target_col,
+          )
+          let _ = tx.execute(rev_sql, [
+            @driver.SqlValue::Text(encode_pg_text_array(target_ids)),
+          ]) catch {
+            err => raise map_tx_error(err, tx, during_commit=false)
+          }
+          let hr_map = match scalar_refreshed_rows.get(d_cr.entity) {
+            Some(m) => m
+            None => {
+              let m : Map[String, Bool] = Map([])
+              scalar_refreshed_rows[d_cr.entity] = m
+              m
+            }
+          }
+          for h_rid in nxt.sorted_row_ids(d_cr.entity) {
+            hr_map[h_rid] = true
+            let new_val = eval_cell_on_state(
+              self,
+              nxt,
+              d_cr.entity,
+              h_rid,
+              d_cr.col,
+            )
+            match nxt.get_row(d_cr.entity, h_rid) {
+              Some(r) => r[d_cr.col] = new_val
+              None => ()
+            }
+          }
+        }
+      }
+      _ => ()
+    }
+  }
+}
+
+///|
+/// Flushes net births and net updates for one entity to PostgreSQL 18 using the compiled
+/// single-statement constant-parameter `FoldWriteBackWithChange` (`UNNEST + ANY($upd_ids::text[])`)
+/// with complete non-derived column `OLD IS DISTINCT FROM NEW` `_Change_` auditing.
+async fn Engine::flush_entity_fold_writeback_in_tx(
+  self : Engine,
+  tx : &@driver.TransactionConn,
+  entity : String,
+  layer : Int32,
+  births : Array[(String, Map[String, @driver.SqlValue])],
+  updates : Array[(String, Map[String, @driver.SqlValue])],
+) -> Unit raise EngineError {
+  if births.length() == 0 && updates.length() == 0 {
+    return
+  }
+  let spec = self.entity_map[entity]
+  let cols = @sql_compiler.non_derived_columns(spec)
+  let k = cols.length()
+  let op = @sql_compiler.compile_fold_writeback_op(spec)
+  let sql = match op {
+    @sql_compiler.SqlPlanOp::FoldWriteBackWithChange(sql~, ..) => sql
+    _ => ""
+  }
+
+  let born_ids : Array[String] = []
+  let born_cols : Array[Array[@driver.SqlValue]] = Array::makei(k, fn(_) { [] })
+  for b in births {
+    born_ids.push(b.0)
+    for i = 0; i < k; i = i + 1 {
+      born_cols[i].push(b.1.get(cols[i].name).unwrap_or(@driver.SqlValue::Null))
+    }
+  }
+
+  let upd_ids : Array[String] = []
+  let upd_has : Array[Array[Bool]] = Array::makei(k, fn(_) { [] })
+  let upd_vals : Array[Array[@driver.SqlValue]] = Array::makei(k, fn(_) { [] })
+  for u in updates {
+    upd_ids.push(u.0)
+    for i = 0; i < k; i = i + 1 {
+      let cname = cols[i].name
+      match u.1.get(cname) {
+        Some(v) => {
+          upd_has[i].push(true)
+          upd_vals[i].push(v)
+        }
+        None => {
+          upd_has[i].push(false)
+          upd_vals[i].push(@driver.SqlValue::Null)
+        }
+      }
+    }
+  }
+
+  let params : Array[@driver.SqlValue] = [
+    @driver.SqlValue::Int(tx.tx_id()),
+    @driver.SqlValue::Int(layer.to_int64()),
+    @driver.SqlValue::Text(encode_pg_text_array(born_ids)),
+  ]
+  for i = 0; i < k; i = i + 1 {
+    params.push(
+      @driver.SqlValue::Text(
+        encode_pg_sql_value_array(born_cols[i], cols[i].value_type),
+      ),
+    )
+  }
+  params.push(@driver.SqlValue::Text(encode_pg_text_array(upd_ids)))
+  for i = 0; i < k; i = i + 1 {
+    params.push(@driver.SqlValue::Text(encode_pg_bool_array(upd_has[i])))
+    params.push(
+      @driver.SqlValue::Text(
+        encode_pg_sql_value_array(upd_vals[i], cols[i].value_type),
+      ),
+    )
+  }
+
+  let _ = tx.query(sql, params) catch {
+    err => raise map_tx_error(err, tx, during_commit=false)
+  }
+}
+
+///|
+/// Executes the 2-statement mixed fold + set single-publish protocol (`FoldStageUpsert` +
+/// `MixedFoldSetSinglePublish`) on PostgreSQL 18 (D-04.4):
+/// - Unconditionally executes both statements even when `births` and `updates` are empty (`M == 0`)
+///   so `sql_count`, `bound_param_count`, and normalized SQL templates remain 100% constant across
+///   `M in {0, 1, 20, 1000}`.
+/// - Projects EVERY non-derived column of `entity` into `_Change_` with `OLD IS DISTINCT FROM NEW`.
+pub async fn Engine::execute_mixed_fold_set_publish_in_tx(
+  self : Engine,
+  _cap : @kernel.Cap,
+  tx : &@driver.TransactionConn,
+  entity : String,
+  layer : Int32,
+  fold_births : Array[(String, Map[String, @driver.SqlValue])],
+  fold_updates : Array[(String, Map[String, @driver.SqlValue])],
+  set_branches : ReadOnlyArray[@sql_compiler.SetBranchSpec],
+  extra_set_params~ : Array[@driver.SqlValue] = [],
+) -> Array[(String, String)] raise EngineError {
+  let spec = match self.entity_map.get(entity) {
+    Some(s) => s
+    None => raise EngineError::UnknownEntity(entity~)
+  }
+  let cols = @sql_compiler.non_derived_columns(spec)
+  let k = cols.length()
+
+  // Statement 1: FoldStageUpsert (executed unconditionally even for M == 0)
+  let stage_op = @sql_compiler.compile_fold_stage_upsert_op(spec)
+  let stage_sql = match stage_op {
+    @sql_compiler.SqlPlanOp::FoldStageUpsert(sql~, ..) => sql
+    _ => ""
+  }
+  let row_ids : Array[String] = []
+  let is_born_arr : Array[Bool] = []
+  let has_cols : Array[Array[Bool]] = Array::makei(k, fn(_) { [] })
+  let val_cols : Array[Array[@driver.SqlValue]] = Array::makei(k, fn(_) { [] })
+  let fold_upd_ids : Array[String] = []
+
+  for b in fold_births {
+    row_ids.push(b.0)
+    is_born_arr.push(true)
+    for i = 0; i < k; i = i + 1 {
+      let cname = cols[i].name
+      match b.1.get(cname) {
+        Some(v) => {
+          has_cols[i].push(true)
+          val_cols[i].push(v)
+        }
+        None => {
+          has_cols[i].push(false)
+          val_cols[i].push(@driver.SqlValue::Null)
+        }
+      }
+    }
+  }
+  for u in fold_updates {
+    row_ids.push(u.0)
+    fold_upd_ids.push(u.0)
+    is_born_arr.push(false)
+    for i = 0; i < k; i = i + 1 {
+      let cname = cols[i].name
+      match u.1.get(cname) {
+        Some(v) => {
+          has_cols[i].push(true)
+          val_cols[i].push(v)
+        }
+        None => {
+          has_cols[i].push(false)
+          val_cols[i].push(@driver.SqlValue::Null)
+        }
+      }
+    }
+  }
+
+  let stage_params : Array[@driver.SqlValue] = [
+    @driver.SqlValue::Int(tx.tx_id()),
+    @driver.SqlValue::Text(encode_pg_text_array(row_ids)),
+    @driver.SqlValue::Text(encode_pg_bool_array(is_born_arr)),
+  ]
+  for i = 0; i < k; i = i + 1 {
+    stage_params.push(@driver.SqlValue::Text(encode_pg_bool_array(has_cols[i])))
+    stage_params.push(
+      @driver.SqlValue::Text(
+        encode_pg_sql_value_array(val_cols[i], cols[i].value_type),
+      ),
+    )
+  }
+  let _ = tx.execute(stage_sql, stage_params) catch {
+    err => raise map_tx_error(err, tx, during_commit=false)
+  }
+
+  // Statement 2: MixedFoldSetSinglePublish
+  let pub_op = @sql_compiler.compile_mixed_fold_set_single_publish_op(
+    spec, set_branches,
+  )
+  let pub_sql = match pub_op {
+    @sql_compiler.SqlPlanOp::MixedFoldSetSinglePublish(sql~, ..) => sql
+    _ => ""
+  }
+  let pub_params : Array[@driver.SqlValue] = [
+    @driver.SqlValue::Int(tx.tx_id()),
+    @driver.SqlValue::Text(encode_pg_text_array(fold_upd_ids)),
+    @driver.SqlValue::Int(layer.to_int64()),
+  ]
+  for p in extra_set_params {
+    pub_params.push(p)
+  }
+  let rows = tx.query(pub_sql, pub_params) catch {
+    err => raise map_tx_error(err, tx, during_commit=false)
+  }
+  let out : Array[(String, String)] = []
+  for r in rows {
+    match (r.get_at(0), r.get_at(1)) {
+      (Some(@driver.SqlValue::Text(rid)), Some(@driver.SqlValue::Text(kind))) =>
+        out.push((rid, kind))
+      _ => ()
+    }
+  }
+  out
+}
+
+///|
+/// Loads a PostgreSQL snapshot of the required entities in `G_tbl` `entity_lock_order`
+/// using `ORDER BY "id" COLLATE "C" ASC FOR NO KEY UPDATE`.
+async fn Engine::load_s0_snapshot_in_tx(
+  self : Engine,
+  tx : &@driver.TransactionConn,
+  entities_needed : Array[String],
+) -> MemState raise EngineError {
+  let lock_ord : Map[String, Int32] = Map([])
+  for pair in self.plan.table_write_graph().entity_lock_order {
+    lock_ord[pair.0] = pair.1
+  }
+  entities_needed.sort_by(fn(a, b) {
+    let oa = lock_ord.get(a).unwrap_or(999999)
+    let ob = lock_ord.get(b).unwrap_or(999999)
+    let c = oa.compare(ob)
+    if c != 0 {
+      c
+    } else {
+      a.lexical_compare(b)
+    }
+  })
+  let st = MemState::new()
+  for ent in entities_needed {
+    let spec = match self.entity_map.get(ent) {
+      Some(s) => s
+      None => continue
+    }
+    let op = @sql_compiler.compile_fold_read_locked_op(spec)
+    let sql = match op {
+      @sql_compiler.SqlPlanOp::FoldReadLocked(sql~, ..) => sql
+      _ => ""
+    }
+    let rows = tx.query(sql, []) catch {
+      err => raise map_tx_error(err, tx, during_commit=false)
+    }
+    let ent_map : Map[String, Map[String, @driver.SqlValue]] = Map([])
+    for row in rows {
+      let pk = match row.get("id") {
+        Some(@driver.SqlValue::Text(s)) => s
+        _ => continue
+      }
+      let rmap : Map[String, @driver.SqlValue] = Map([])
+      for i = 0; i < row.columns.length(); i = i + 1 {
+        rmap[row.columns[i]] = row.values[i]
+      }
+      ent_map[pk] = rmap
+    }
+    st.tables[ent] = ent_map
+  }
+  st
+}
+
+///|
+/// Checks whether a layer's active declarations can execute via the zero-row-pull
+/// PostgreSQL 18 cross-table `WAR` cycle sibling CTE fast path (D-04.2, Scenario 17).
+fn try_compile_war_sibling_cte_layer(
+  engine : Engine,
+  active_decls : Array[RuntimeDecl],
+  input : DispatchInput,
+) -> (@sql_compiler.SqlPlanOp, Array[(String, String)])? {
+  // Require all active decls to be simple non-born, non-batch, non-refusing, non-reached
+  // `MatchConst` updates without `KeyOrBornBranch` so sibling CTEs share PG 18 `s0`.
+  if active_decls.length() < 2 {
+    return None
+  }
+  let by_ent : Map[String, Array[RuntimeDecl]] = Map([])
+  let ent_list : Array[String] = []
+  for d in active_decls {
+    if d.pure_born ||
+      d.key_or_born ||
+      d.is_batch ||
+      d.transition_tag is Some(_) ||
+      d.reached_state is Some(_) {
+      return None
+    }
+    match d.match_spec {
+      @ontology.MatchSpec::MatchConst(..) => ()
+      _ => return None
+    }
+    if stmt_has_refuse_or_key_or_born(d.body) {
+      return None
+    }
+    match by_ent.get(d.target_ent) {
+      Some(arr) => arr.push(d)
+      None => {
+        by_ent[d.target_ent] = [d]
+        ent_list.push(d.target_ent)
+      }
+    }
+  }
+  if ent_list.length() < 2 {
+    return None
+  }
+  ent_list.sort_by(String::lexical_compare)
+  let members : Array[@sql_compiler.WarCycleTableUpdate] = []
+  let expected_targets : Array[(String, String)] = []
+  let param_slots : Map[String, String] = Map([])
+  for pname, pval in input.params {
+    match pval {
+      @driver.SqlValue::Text(s) =>
+        param_slots[pname] = @sql_compiler.quote_pg_literal(s)
+      @driver.SqlValue::Int(n) => param_slots[pname] = "\{n}::bigint"
+      @driver.SqlValue::Bool(b) =>
+        param_slots[pname] = if b { "TRUE" } else { "FALSE" }
+      @driver.SqlValue::Null => param_slots[pname] = "NULL"
+      _ => return None
+    }
+  }
+
+  for ent in ent_list {
+    let spec = match engine.entity_map.get(ent) {
+      Some(s) => s
+      None => return None
+    }
+    let subst_map = @sql_compiler.build_same_row_scalar_subst_map(
+      engine.plan,
+      ent,
+      table_alias="t",
+    )
+    let branches : Array[@sql_compiler.SetBranchSpec] = []
+    for d in by_ent[ent] {
+      let pk = match d.match_spec {
+        @ontology.MatchSpec::MatchConst(const_pk~) => const_pk
+        _ => return None
+      }
+      expected_targets.push((ent, pk))
+      let base_pred = "t.\"id\" = \{@sql_compiler.quote_pg_literal(pk)}"
+      let pred_with_from = match d.from_states {
+        Some(fs) => {
+          let sc = @sql_compiler.quote_pg_ident(
+            entity_state_col_name(engine, ent),
+          )
+          let in_buf = StringBuilder()
+          for i = 0; i < fs.length(); i = i + 1 {
+            if i > 0 {
+              in_buf.write_string(", ")
+            }
+            in_buf.write_string(@sql_compiler.quote_pg_literal(fs[i]))
+          }
+          "(\{base_pred} AND t.\{sc} IN (\{in_buf.to_string()}))"
+        }
+        None => base_pred
+      }
+      let compiled_brs = compile_simple_stmt_to_branches(
+        d.body,
+        pred_with_from,
+        engine.col_types,
+        subst_map,
+        param_slots,
+      )
+      match compiled_brs {
+        None => return None
+        Some(brs) =>
+          for br in brs {
+            branches.push(br)
+          }
+      }
+    }
+    members.push({ spec, branches: ReadOnlyArray::from_array(branches), })
+  }
+  Some(
+    (
+      @sql_compiler.compile_war_sibling_cte_op(
+        ReadOnlyArray::from_array(members),
+      ),
+      expected_targets,
+    ),
+  )
+}
+
+///|
+fn stmt_has_refuse_or_key_or_born(stmt : @ontology.TransitionStmt) -> Bool {
+  match stmt {
+    @ontology.TransitionStmt::Skip | @ontology.TransitionStmt::Patch(_) => false
+    @ontology.TransitionStmt::Refuse(..)
+    | @ontology.TransitionStmt::KeyOrBornBranch(..) => true
+    @ontology.TransitionStmt::Branch(then_branch~, else_branch~, ..) =>
+      stmt_has_refuse_or_key_or_born(then_branch) ||
+      stmt_has_refuse_or_key_or_born(else_branch)
+  }
+}
+
+///|
+fn compile_simple_stmt_to_branches(
+  stmt : @ontology.TransitionStmt,
+  guard_sql : String,
+  col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
+  subst_map : Map[String, String],
+  param_slots : Map[String, String],
+) -> Array[@sql_compiler.SetBranchSpec]? {
+  match stmt {
+    @ontology.TransitionStmt::Skip => Some([])
+    @ontology.TransitionStmt::Refuse(..)
+    | @ontology.TransitionStmt::KeyOrBornBranch(..) => None
+    @ontology.TransitionStmt::Patch(patches) => {
+      let assigns : Array[(String, String)] = []
+      for p in patches {
+        let rhs = match p.kind() {
+          @ontology.FieldPatchKind::Set(expr~, ..) =>
+            @sql_compiler.compile_expr_sql(
+              expr,
+              table_alias="t",
+              col_types~,
+              subst_map~,
+              param_slots~,
+            )
+          @ontology.FieldPatchKind::AddDelta(delta~) => {
+            let d = @sql_compiler.compile_expr_sql(
+              delta,
+              table_alias="t",
+              col_types~,
+              subst_map~,
+              param_slots~,
+            )
+            "(t.\{@sql_compiler.quote_pg_ident(p.col())} + (\{d}))"
+          }
+          @ontology.FieldPatchKind::SetState(state~) =>
+            @sql_compiler.quote_pg_literal(state)
+        }
+        assigns.push((p.col(), rhs))
+      }
+      Some([
+        {
+          predicate_sql: guard_sql,
+          col_assignments: ReadOnlyArray::from_array(assigns),
+        },
+      ])
+    }
+    @ontology.TransitionStmt::Branch(cond~, then_branch~, else_branch~) => {
+      let c_sql = @sql_compiler.compile_expr_sql(
+        cond,
+        table_alias="t",
+        col_types~,
+        subst_map~,
+        param_slots~,
+      )
+      let then_brs = match
+        compile_simple_stmt_to_branches(
+          then_branch,
+          "((\{guard_sql}) AND ((\{c_sql}) IS TRUE))",
+          col_types,
+          subst_map,
+          param_slots,
+        ) {
+        Some(xs) => xs
+        None => return None
+      }
+      let else_brs = match
+        compile_simple_stmt_to_branches(
+          else_branch,
+          "((\{guard_sql}) AND ((\{c_sql}) IS NOT TRUE))",
+          col_types,
+          subst_map,
+          param_slots,
+        ) {
+        Some(xs) => xs
+        None => return None
+      }
+      let out : Array[@sql_compiler.SetBranchSpec] = []
+      for b in then_brs {
+        out.push(b)
+      }
+      for b in else_brs {
+        out.push(b)
+      }
+      Some(out)
+    }
+  }
+}
+
+///|
+/// Attempts to execute a Layer-0 mixed fold+set single-entity interaction via the
+/// constant-SQL `_FoldStage_<Entity>` single-publish protocol (D-04.4):
+/// 1. Indexed PK-scoped locked read `WHERE "id" = ANY($1::text[])` (always 1 stmt even for M=0)
+/// 2. `FoldStageUpsert` into `"_FoldStage_<Entity>"` (always 1 stmt even for M=0)
+/// 3. `MixedFoldSetSinglePublish` (single zero-self-join `UPDATE` + `born_ins` + full `_Change_` + `clean_stage`)
+async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
+  self : Engine,
+  tx : &@driver.TransactionConn,
+  lp : @plan.CompiledLayerPlan,
+  root_decls : Array[RuntimeDecl],
+  input : DispatchInput,
+  created_ids_by_ent : Map[String, Array[String]],
+) -> Bool raise EngineError {
+  if lp.mixed_fold_set_entities.length() != 1 {
+    return false
+  }
+  let mixed_ent = lp.mixed_fold_set_entities[0]
+  let spec = match self.entity_map.get(mixed_ent) {
+    Some(s) => s
+    None => return false
+  }
+  for d in root_decls {
+    if d.target_ent != mixed_ent {
+      return false
+    }
+  }
+  let fold_names : Map[String, Bool] = Map([])
+  for cg in lp.collision_groups {
+    if cg.requires_fold {
+      for nm in cg.decl_names {
+        fold_names[nm] = true
+      }
+    }
+  }
+  let fold_decls : Array[RuntimeDecl] = []
+  let set_decls : Array[RuntimeDecl] = []
+  for d in root_decls {
+    if fold_names.contains(d.name) {
+      fold_decls.push(d)
+    } else {
+      set_decls.push(d)
+    }
+  }
+  if fold_decls.length() == 0 || set_decls.length() == 0 {
+    return false
+  }
+
+  // Compile all set_decls to pure SQL `SetBranchSpec`s
+  let param_slots : Map[String, String] = Map([])
+  for pname, pval in input.params {
+    match pval {
+      @driver.SqlValue::Text(s) =>
+        param_slots[pname] = @sql_compiler.quote_pg_literal(s)
+      @driver.SqlValue::Int(n) => param_slots[pname] = "\{n}::bigint"
+      @driver.SqlValue::Bool(b) =>
+        param_slots[pname] = if b { "TRUE" } else { "FALSE" }
+      @driver.SqlValue::Null => param_slots[pname] = "NULL"
+      _ => return false
+    }
+  }
+  let subst_map = @sql_compiler.build_same_row_scalar_subst_map(
+    self.plan,
+    mixed_ent,
+    table_alias="t",
+  )
+  let set_branches : Array[@sql_compiler.SetBranchSpec] = []
+  for sd in set_decls {
+    if sd.pure_born ||
+      sd.key_or_born ||
+      sd.is_batch ||
+      sd.transition_tag is Some(_) ||
+      sd.reached_state is Some(_) ||
+      stmt_has_refuse_or_key_or_born(sd.body) {
+      return false
+    }
+    let base_pred = match sd.match_spec {
+      @ontology.MatchSpec::MatchConst(const_pk~) =>
+        "t.\"id\" = \{@sql_compiler.quote_pg_literal(const_pk)}"
+      @ontology.MatchSpec::MatchByColEq(target_col~, scalar~, extra_filter~) => {
+        let sc_sql = match scalar {
+          @ontology.ScalarRef::ConstScalar(c) =>
+            @sql_compiler.quote_pg_literal(c)
+          @ontology.ScalarRef::ParamScalar(p) =>
+            match param_slots.get(p) {
+              Some(s) => s
+              None => return false
+            }
+          @ontology.ScalarRef::CausePkScalar => return false
+        }
+        let col_q = @sql_compiler.quote_pg_ident(target_col)
+        let p0 = "t.\{col_q} = \{sc_sql}"
+        match extra_filter {
+          Some(ef) => {
+            let ef_sql = @sql_compiler.compile_expr_sql(
+              ef,
+              table_alias="t",
+              col_types=self.col_types,
+              subst_map~,
+              param_slots~,
+            )
+            "(\{p0} AND (\{ef_sql}))"
+          }
+          None => p0
+        }
+      }
+      _ => return false
+    }
+    let pred_with_from = match sd.from_states {
+      Some(fs) => {
+        let sc = @sql_compiler.quote_pg_ident(
+          entity_state_col_name(self, mixed_ent),
+        )
+        let in_buf = StringBuilder()
+        for i = 0; i < fs.length(); i = i + 1 {
+          if i > 0 {
+            in_buf.write_string(", ")
+          }
+          in_buf.write_string(@sql_compiler.quote_pg_literal(fs[i]))
+        }
+        "(\{base_pred} AND t.\{sc} IN (\{in_buf.to_string()}))"
+      }
+      None => base_pred
+    }
+    match
+      compile_simple_stmt_to_branches(
+        sd.body,
+        pred_with_from,
+        self.col_types,
+        subst_map,
+        param_slots,
+      ) {
+      None => return false
+      Some(brs) =>
+        for br in brs {
+          set_branches.push(br)
+        }
+    }
+  }
+
+  // Extract indexed WHERE predicates for fold_decls (supports both PK-scoped and MatchByColEq
+  // indexed predicates so 20k+ row tables stay `0 Seq Scan`!)
+  let pk_seen : Map[String, Bool] = Map([])
+  let fold_pks : Array[String] = []
+  let fold_extra_where : Array[String] = []
+  let empty_state = MemState::new()
+  let empty_view : CheckedView = {
+    engine: self,
+    s0: empty_state,
+    base_cur: empty_state,
+    derived_cur: empty_state,
+    live_base_cells: Map([]),
+    live_derived_cells: Map([]),
+    allowed_reads: None,
+    obs_derived_reads: Map([]),
+    obs_base_reads: Map([]),
+  }
+
+  for fd in fold_decls {
+    let items : Array[Map[String, @driver.SqlValue]] = if fd.is_batch {
+      input.batch_items.get(fd.name).unwrap_or([])
+    } else {
+      match input.batch_items.get(fd.name) {
+        Some(arr) => if arr.length() > 0 { [arr[0]] } else { [Map([])] }
+        None => [Map([])]
+      }
+    }
+    for item in items {
+      let ectx : EvalCtx = {
+        own_pk: "",
+        cause_pk: "",
+        params: input.params,
+        arg_fields: item,
+        caller_id: input.caller_id,
+        now_ms: input.now_ms,
+      }
+      match fd.match_spec {
+        @ontology.MatchSpec::MatchConst(const_pk~) =>
+          if !pk_seen.contains(const_pk) {
+            pk_seen[const_pk] = true
+            fold_pks.push(const_pk)
+          }
+        @ontology.MatchSpec::MatchBorn(id_expr~)
+        | @ontology.MatchSpec::MatchKeyOrBorn(id_expr~) => {
+          let v = eval_expr_checked(empty_view, id_expr, ectx)
+          match sql_value_as_string(v) {
+            Some(pk) =>
+              if !pk_seen.contains(pk) {
+                pk_seen[pk] = true
+                fold_pks.push(pk)
+              }
+            None => return false
+          }
+        }
+        @ontology.MatchSpec::MatchByColEq(target_col="id", scalar~, ..) => {
+          let v = match scalar {
+            @ontology.ScalarRef::ConstScalar(c) => @driver.SqlValue::Text(c)
+            @ontology.ScalarRef::ParamScalar(p) =>
+              input.params.get(p).unwrap_or(@driver.SqlValue::Null)
+            @ontology.ScalarRef::CausePkScalar => return false
+          }
+          match sql_value_as_string(v) {
+            Some(pk) =>
+              if !pk_seen.contains(pk) {
+                pk_seen[pk] = true
+                fold_pks.push(pk)
+              }
+            None => ()
+          }
+        }
+        @ontology.MatchSpec::MatchByColEq(target_col~, scalar~, ..) => {
+          let sc_sql = match scalar {
+            @ontology.ScalarRef::ConstScalar(c) =>
+              @sql_compiler.quote_pg_literal(c)
+            @ontology.ScalarRef::ParamScalar(p) =>
+              match param_slots.get(p) {
+                Some(s) => s
+                None => return false
+              }
+            @ontology.ScalarRef::CausePkScalar => return false
+          }
+          let pred = "\{@sql_compiler.quote_pg_ident(target_col)} = \{sc_sql}"
+          let mut already = false
+          for ew in fold_extra_where {
+            if ew == pred {
+              already = true
+              break
+            }
+          }
+          if !already {
+            fold_extra_where.push(pred)
+          }
+        }
+        _ => return false
+      }
+    }
+  }
+  fold_pks.sort_by(String::lexical_compare)
+
+  // Statement 1: Indexed locked read (always executed even when M == 0)
+  let where_buf = StringBuilder()
+  where_buf.write_string("\"id\" = ANY($1::text[])")
+  for ew in fold_extra_where {
+    where_buf.write_string(" OR (\{ew})")
+  }
+  let read_op = @sql_compiler.compile_fold_read_locked_op(
+    spec,
+    where_clause=where_buf.to_string(),
+  )
+  let read_sql = match read_op {
+    @sql_compiler.SqlPlanOp::FoldReadLocked(sql~, ..) => sql
+    _ => ""
+  }
+  let rows = tx.query(read_sql, [
+    @driver.SqlValue::Text(encode_pg_text_array(fold_pks)),
+  ]) catch {
+    err => raise map_tx_error(err, tx, during_commit=false)
+  }
+  let s0 = MemState::new()
+  let ent_map : Map[String, Map[String, @driver.SqlValue]] = Map([])
+  for row in rows {
+    let pk = match row.get("id") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => continue
+    }
+    let rmap : Map[String, @driver.SqlValue] = Map([])
+    for i = 0; i < row.columns.length(); i = i + 1 {
+      rmap[row.columns[i]] = row.values[i]
+    }
+    ent_map[pk] = rmap
+  }
+  s0.tables[mixed_ent] = ent_map
+
+  // Run non-speculative `FoldOp` for fold_decls
+  let reached : Map[ReachedKey, Array[ReachedCauseRecord]] = Map([])
+  let invs : Array[Invocation] = []
+  for fd in fold_decls {
+    if fd.is_batch {
+      let items = input.batch_items.get(fd.name).unwrap_or([])
+      for p_idx = 0; p_idx < items.length(); p_idx = p_idx + 1 {
+        let insts = instantiate_decl_against_s0(
+          self,
+          s0,
+          reached,
+          fd,
+          "root",
+          "",
+          p_idx,
+          items[p_idx],
+          input,
+        )
+        for inv in insts {
+          invs.push(inv)
+        }
+      }
+    } else {
+      let single_args = match input.batch_items.get(fd.name) {
+        Some(arr) => if arr.length() > 0 { arr[0] } else { Map([]) }
+        None => Map([])
+      }
+      let insts = instantiate_decl_against_s0(
+        self, s0, reached, fd, "root", "", 0, single_args, input,
+      )
+      for inv in insts {
+        invs.push(inv)
+      }
+    }
+  }
+  let fold_res = execute_layer_fold(self, s0, reached, invs, input, 0)
+  let births = fold_res.net_births.get(mixed_ent).unwrap_or([])
+  let upds = fold_res.net_updates.get(mixed_ent).unwrap_or([])
+  for b in births {
+    match created_ids_by_ent.get(mixed_ent) {
+      Some(arr) => arr.push(b.0)
+      None => created_ids_by_ent[mixed_ent] = [b.0]
+    }
+  }
+
+  // Statements 2 & 3: FoldStageUpsert + MixedFoldSetSinglePublish
+  let _ = self.execute_mixed_fold_set_publish_in_tx(
+    @kernel.Cap::mint(),
+    tx,
+    mixed_ent,
+    0,
+    births,
+    upds,
+    ReadOnlyArray::from_array(set_branches),
+  )
+  true
+}
+
+///|
+/// Dispatches an interaction against PostgreSQL 18 inside a single transaction (with
+/// bounded retries on `40001` / `40P01` / `55P03` `RetryableConflict`), enforcing:
+/// - `G_tbl` SCC advisory lock gates (`pg_advisory_xact_lock`)
+/// - Non-speculative canonical-order `FoldOp` + PG 18 `UNNEST + ANY` writeback with `_Change_`
+/// - Cross-table `WAR` cycle sibling CTEs sharing PG 18 `s0` snapshot (Scenario 17)
+/// - PostgreSQL 18 IVM refresh (`Count`/`Sum` with `parent_ref_col`, `SameRowScalar`, `Lookup`)
+/// - Rule-6 `_DispatchReached_` & occurrence-level `_reached_cause` provenance
+/// - Fail-Closed `IS NOT TRUE` layer-end `GateDecl` checks
+/// - Pre-commit `SET CONSTRAINTS ALL IMMEDIATE` deferred FK/UNIQUE enforcement
+pub async fn Engine::dispatch(
+  self : Engine,
+  interaction_name : String,
+  input~ : DispatchInput = DispatchInput::new(),
+) -> DispatchResult raise EngineError {
+  let compiled_inter = match self.plan.interaction(interaction_name) {
+    Some(ip) => ip
+    None => raise EngineError::UnknownInteraction(name=interaction_name)
+  }
+  let inter_decl = match self.plan.interaction_decl(interaction_name) {
+    Some(d) => d
+    None => raise EngineError::UnknownInteraction(name=interaction_name)
+  }
+
+  // Validate required interaction parameters
+  for p in inter_decl.params {
+    if p.required {
+      match input.params.get(p.name) {
+        None | Some(@driver.SqlValue::Null) =>
+          raise EngineError::InvalidParam(
+            name=p.name,
+            reason="required parameter missing or null",
+          )
+        _ => ()
+      }
+    }
+  }
+
+  // Build normalized runtime declarations for root actions and cascade rules
+  let root_decls : Array[RuntimeDecl] = []
+  for a_idx = 0; a_idx < inter_decl.actions.length(); a_idx = a_idx + 1 {
+    let a = inter_decl.actions[a_idx]
+    root_decls.push(
+      build_runtime_decl(
+        self,
+        "act:\{a_idx}:\{a.name()}",
+        a.name(),
+        true,
+        "",
+        "",
+        false,
+        a.owner_id(),
+        a.target_ent(),
+        a.match_spec(),
+        a.from_states(),
+        a.valid_from_states(),
+        a.transition_tag(),
+        a.reached_state(),
+        a.shared_transition(),
+        a.order(),
+        a.binding_ordinal(),
+        a.decl_ordinal(),
+        a.is_batch(),
+        a.param_expr(),
+        a.body(),
+      ),
+    )
+  }
+  let rule_decls : Array[RuntimeDecl] = []
+  let all_rules = self.plan.cascade_rules()
+  for r_idx = 0; r_idx < all_rules.length(); r_idx = r_idx + 1 {
+    let r = all_rules[r_idx]
+    rule_decls.push(
+      build_runtime_decl(
+        self,
+        "rule:\{r_idx}:\{r.name()}",
+        r.name(),
+        false,
+        r.cause_ent(),
+        r.cause_state(),
+        r.cause_on_born(),
+        r.owner_id(),
+        r.target_ent(),
+        r.match_spec(),
+        r.from_states(),
+        r.valid_from_states(),
+        r.transition_tag(),
+        r.reached_state(),
+        r.shared_transition(),
+        r.order(),
+        r.binding_ordinal(),
+        r.decl_ordinal(),
+        false,
+        r.param_expr(),
+        r.body(),
+      ),
+    )
+  }
+
+  let drv_iso = match compiled_inter.isolation {
+    @plan.IsolationLevel::ReadCommitted => @driver.IsolationLevel::ReadCommitted
+    @plan.IsolationLevel::Serializable => @driver.IsolationLevel::Serializable
+  }
+
+  let mut last_retry_sqlstate : String? = None
+  let mut last_retry_msg : String = ""
+
+  for attempt = 1; attempt <= self.max_retries; attempt = attempt + 1 {
+    let tx = self.driver.begin_transaction(drv_iso) catch {
+      err =>
+        match err.classify(during_commit=false) {
+          @driver.DriverFailureKind::RetryableConflict => {
+            last_retry_sqlstate = extract_sqlstate_from_driver_error(err)
+            last_retry_msg = driver_error_message(err)
+            if attempt < self.max_retries {
+              continue
+            }
+            raise EngineError::RetryExhausted(
+              attempts=attempt,
+              last_sqlstate=last_retry_sqlstate,
+              message=last_retry_msg,
+            )
+          }
+          _ => raise map_non_tx_driver_error(err)
+        }
+    }
+
+    let attempt_res : Result[
+      DispatchResult,
+      (EngineError, Bool, String?, String),
+    ] = try {
+      let res = self.execute_dispatch_body_in_tx(
+        tx, compiled_inter, inter_decl, root_decls, rule_decls, input, attempt,
+      )
+      Ok(res)
+    } catch {
+      EngineError::DriverFailure(message~) =>
+        if message.has_prefix("RETRYABLE:") {
+          Err((EngineError::DriverFailure(message~), true, None, message))
+        } else {
+          Err((EngineError::DriverFailure(message~), false, None, message))
+        }
+      err => Err((err, false, None, ""))
+    }
+
+    match attempt_res {
+      Err((err, should_retry, sqlstate_opt, msg)) => {
+        self.driver.rollback(tx) catch {
+          _ => ()
+        }
+        if should_retry {
+          last_retry_sqlstate = sqlstate_opt
+          last_retry_msg = msg
+          if attempt < self.max_retries {
+            continue
+          }
+          raise EngineError::RetryExhausted(
+            attempts=attempt,
+            last_sqlstate=last_retry_sqlstate,
+            message=last_retry_msg,
+          )
+        }
+        raise err
+      }
+      Ok(res) => {
+        // Commit transaction; classify commit failures with `during_commit=true`!
+        let commit_res : Result[Unit, @driver.DriverError] = try {
+          self.driver.commit(tx)
+          Ok(())
+        } catch {
+          err => Err(err)
+        }
+        match commit_res {
+          Ok(_) => return res
+          Err(cerr) => {
+            if is_retryable_driver_error(cerr, tx, during_commit=true) {
+              last_retry_sqlstate = extract_sqlstate_from_driver_error(cerr)
+              last_retry_msg = driver_error_message(cerr)
+              if attempt < self.max_retries {
+                continue
+              }
+              raise EngineError::RetryExhausted(
+                attempts=attempt,
+                last_sqlstate=last_retry_sqlstate,
+                message=last_retry_msg,
+              )
+            }
+            raise map_tx_error(cerr, tx, during_commit=true)
+          }
+        }
+      }
+    }
+  }
+
+  raise EngineError::RetryExhausted(
+    attempts=self.max_retries,
+    last_sqlstate=last_retry_sqlstate,
+    message=last_retry_msg,
+  )
+}
+
+///|
+async fn Engine::execute_dispatch_body_in_tx(
+  self : Engine,
+  tx : &@driver.TransactionConn,
+  compiled_inter : @plan.CompiledInteractionPlan,
+  inter_decl : @ontology.InteractionDecl,
+  root_decls : Array[RuntimeDecl],
+  rule_decls : Array[RuntimeDecl],
+  input : DispatchInput,
+  attempt : Int32,
+) -> DispatchResult raise EngineError {
+  // 1. Acquire `G_tbl` SCC advisory lock gates (`scc_gate_id ASC`) before any row lock (D-06.1)
+  if compiled_inter.required_scc_gates.length() > 0 {
+    let gate_arr : Array[Int64] = []
+    for gid in compiled_inter.required_scc_gates {
+      gate_arr.push(gid)
+    }
+    let gate_op = @sql_compiler.compile_advisory_scc_gate_op(
+      compiled_inter.required_scc_gates,
+    )
+    let sql = match gate_op {
+      @sql_compiler.SqlPlanOp::AdvisorySccGate(sql~, ..) => sql
+      _ => ""
+    }
+    let _ = tx.query(sql, [
+      @driver.SqlValue::Text(encode_pg_int64_array(gate_arr)),
+    ]) catch {
+      err => raise map_tx_error(err, tx, during_commit=false)
+    }
+  }
+
+  let reached : Map[ReachedKey, Array[ReachedCauseRecord]] = Map([])
+  let all_reached_causes : Array[ReachedCauseRecord] = []
+  let created_ids_by_ent : Map[String, Array[String]] = Map([])
+  let mut used_dispatch_reached = false
+  let mut pending_triggers : Array[EmittedTrigger]? = None
+  let mut layer : Int32 = 0
+  let mut layers_executed : Int32 = 0
+
+  // All entities in schema for full s0 snapshot consistency across derived dependencies
+  let all_ent_names : Array[String] = []
+  for ent in self.plan.entities() {
+    all_ent_names.push(ent.name())
+  }
+
+  // Collect all entity gates in deterministic `decl_ordinal` order
+  let all_gates : Array[@ontology.GateDecl] = []
+  for ent in self.plan.entities() {
+    for g in ent.gates() {
+      all_gates.push(g)
+    }
+  }
+  all_gates.sort_by(fn(a, b) {
+    let c = a.decl_ordinal().compare(b.decl_ordinal())
+    if c != 0 {
+      c
+    } else {
+      a.name().lexical_compare(b.name())
+    }
+  })
+
+  while true {
+    // Fast path for Layer 0 cross-table `WAR` cycle (Scenario 17): single PG 18 sibling CTE statement!
+    if pending_triggers is None &&
+      compiled_inter.layers.length() > 0 &&
+      compiled_inter.layers[0].has_cross_table_war_cycle &&
+      compiled_inter.layers[0].fold_entities.length() == 0 &&
+      rule_decls.length() == 0 &&
+      all_gates.length() == 0 &&
+      self.plan.derived_graph().topo_order.length() == 0 {
+      match try_compile_war_sibling_cte_layer(self, root_decls, input) {
+        Some((@sql_compiler.SqlPlanOp::CrossTableWarSiblingCte(sql~, ..), _)) => {
+          let _ = tx.query(sql, [
+            @driver.SqlValue::Int(tx.tx_id()),
+            @driver.SqlValue::Int(0L),
+          ]) catch {
+            err => raise map_tx_error(err, tx, during_commit=false)
+          }
+          layers_executed = 1
+          break
+        }
+        _ => ()
+      }
+    }
+
+    // Fast path for Layer 0 mixed fold+set single-entity publish via `_FoldStage_<Entity>` (D-04.4)
+    if pending_triggers is None &&
+      compiled_inter.layers.length() > 0 &&
+      compiled_inter.layers[0].mixed_fold_set_entities.length() == 1 &&
+      rule_decls.length() == 0 &&
+      all_gates.length() == 0 &&
+      self.plan.derived_graph().topo_order.length() == 0 {
+      if self.try_execute_mixed_fold_set_layer0_in_tx(
+          tx,
+          compiled_inter.layers[0],
+          root_decls,
+          input,
+          created_ids_by_ent,
+        ) {
+        layers_executed = 1
+        break
+      }
+    }
+
+    // Load locked `s0` snapshot from PostgreSQL 18 in `G_tbl` lock order
+    let s0 = self.load_s0_snapshot_in_tx(tx, all_ent_names)
+
+    let invs : Array[Invocation] = []
+    match pending_triggers {
+      None =>
+        for act in root_decls {
+          if act.is_batch {
+            let items = input.batch_items.get(act.name).unwrap_or([])
+            for p_idx = 0; p_idx < items.length(); p_idx = p_idx + 1 {
+              let insts = instantiate_decl_against_s0(
+                self,
+                s0,
+                reached,
+                act,
+                "root",
+                "",
+                p_idx,
+                items[p_idx],
+                input,
+              )
+              for inv in insts {
+                invs.push(inv)
+              }
+            }
+          } else {
+            let single_args = match input.batch_items.get(act.name) {
+              Some(arr) => if arr.length() > 0 { arr[0] } else { Map([]) }
+              None => Map([])
+            }
+            let insts = instantiate_decl_against_s0(
+              self, s0, reached, act, "root", "", 0, single_args, input,
+            )
+            for inv in insts {
+              invs.push(inv)
+            }
+          }
+        }
+      Some(trigs) => {
+        if trigs.length() == 0 {
+          break
+        }
+        for trig in trigs {
+          for r in rule_decls {
+            let matches_trig = if r.cause_on_born {
+              trig.is_born && trig.entity == r.cause_ent
+            } else {
+              !trig.is_born &&
+              trig.entity == r.cause_ent &&
+              trig.state == r.cause_state
+            }
+            if matches_trig {
+              let insts = instantiate_decl_against_s0(
+                self,
+                s0,
+                reached,
+                r,
+                trig.entity,
+                trig.row_id,
+                0,
+                Map([]),
+                input,
+              )
+              for inv in insts {
+                invs.push(inv)
+              }
+            }
+          }
+        }
+      }
+    }
+
+    if invs.length() == 0 {
+      break
+    }
+
+    // Execute non-speculative canonical-order `FoldOp` for this layer
+    let fold_res = execute_layer_fold(self, s0, reached, invs, input, layer)
+    layers_executed = layers_executed + 1
+
+    // Flush net births and net updates to PostgreSQL 18 with full `_Change_` audit projection
+    for ent in fold_res.touched_entities {
+      let births = fold_res.net_births.get(ent).unwrap_or([])
+      let upds = fold_res.net_updates.get(ent).unwrap_or([])
+      for b in births {
+        match created_ids_by_ent.get(ent) {
+          Some(arr) => arr.push(b.0)
+          None => created_ids_by_ent[ent] = [b.0]
+        }
+      }
+      self.flush_entity_fold_writeback_in_tx(tx, ent, layer, births, upds)
+    }
+
+    // Persist Rule-6 `_DispatchReached_` keys & occurrence-level `_reached_cause` `_Change_` rows
+    if fold_res.new_reached_keys.length() > 0 {
+      used_dispatch_reached = true
+      let op = @sql_compiler.compile_record_reached_op()
+      let sql = match op {
+        @sql_compiler.SqlPlanOp::RecordReachedCause(sql~) => sql
+        _ => ""
+      }
+      for rkey in fold_res.new_reached_keys {
+        let _ = tx.execute(sql, [
+          @driver.SqlValue::Int(tx.tx_id()),
+          @driver.SqlValue::Text(rkey.transition_tag),
+          @driver.SqlValue::Text(rkey.entity),
+          @driver.SqlValue::Text(rkey.row_id),
+          @driver.SqlValue::Text(rkey.target_state),
+        ]) catch {
+          err => raise map_tx_error(err, tx, during_commit=false)
+        }
+      }
+    }
+    if fold_res.new_reached_causes.length() > 0 {
+      let cause_sql = @sql_compiler.compile_record_reached_cause_change_sql()
+      for rec in fold_res.new_reached_causes {
+        all_reached_causes.push(rec)
+        let _ = tx.execute(cause_sql, [
+          @driver.SqlValue::Int(tx.tx_id()),
+          @driver.SqlValue::Int(layer.to_int64()),
+          @driver.SqlValue::Text(rec.entity),
+          @driver.SqlValue::Text(rec.row_id),
+          @driver.SqlValue::Text(rec.target_state),
+          @driver.SqlValue::Text(rec.cause_name),
+          @driver.SqlValue::Text(rec.cause_ent),
+          @driver.SqlValue::Text(rec.cause_pk),
+          @driver.SqlValue::Int(rec.payload_index.to_int64()),
+        ]) catch {
+          err => raise map_tx_error(err, tx, during_commit=false)
+        }
+      }
+    }
+
+    // Refresh PostgreSQL 18 IVM derived columns (`Count`/`Sum`, `SameRowScalar`, `Lookup`)
+    self.refresh_layer_ivm_in_tx(
+      tx,
+      s0,
+      fold_res.nxt,
+      fold_res.net_births,
+      fold_res.net_updates,
+    )
+
+    // Evaluate layer-end Fail-Closed `IS NOT TRUE` `GateDecl` checks on PostgreSQL 18
+    for g in all_gates {
+      let entered_ids : Array[String] = []
+      for est in fold_res.entered_states {
+        if est.0 == g.entity() && est.1 == g.entered_state() {
+          entered_ids.push(est.2)
+        }
+      }
+      if entered_ids.length() > 0 {
+        let subst_map = @sql_compiler.build_same_row_scalar_subst_map(
+          self.plan,
+          g.entity(),
+          table_alias="t",
+        )
+        let gate_op = @sql_compiler.compile_layer_end_gate_op(
+          g,
+          self.col_types,
+          subst_map,
+        )
+        let sql = match gate_op {
+          @sql_compiler.SqlPlanOp::LayerEndGateCheck(sql~, ..) => sql
+          _ => ""
+        }
+        let failed_rows = tx.query(sql, [
+          @driver.SqlValue::Text(encode_pg_text_array(entered_ids)),
+        ]) catch {
+          err => raise map_tx_error(err, tx, during_commit=false)
+        }
+        if failed_rows.length() > 0 {
+          raise EngineError::Refused(code=g.refusal_code())
+        }
+      }
+    }
+
+    if pending_triggers is None {
+      layer = 1
+    } else if fold_res.emitted_triggers.length() > 0 {
+      layer = layer + 1
+    }
+    if layer > compiled_inter.max_layers {
+      raise EngineError::SafetyViolation(
+        kind="CASCADE_BOUND_EXCEEDED",
+        detail="layer \{layer} > max_layers \{compiled_inter.max_layers}",
+      )
+    }
+    pending_triggers = Some(fold_res.emitted_triggers)
+    if fold_res.emitted_triggers.length() == 0 {
+      break
+    }
+  }
+
+  // Enforce deferred FK / UNIQUE constraints before commit so constraint names are captured
+  if self.compiled_sql.has_deferred_constraints {
+    let op = @sql_compiler.compile_enforce_deferred_constraints_op()
+    let sql = match op {
+      @sql_compiler.SqlPlanOp::EnforceDeferredConstraints(sql~) => sql
+      _ => "SET CONSTRAINTS ALL IMMEDIATE"
+    }
+    let _ = tx.execute(sql, []) catch {
+      err => raise map_tx_error(err, tx, during_commit=false)
+    }
+  }
+
+  // Cleanup `_DispatchReached_` for this transaction (fixed 1 statement when used)
+  if used_dispatch_reached {
+    let op = @sql_compiler.compile_cleanup_dispatch_reached_op()
+    let sql = match op {
+      @sql_compiler.SqlPlanOp::CleanupDispatchReached(sql~) => sql
+      _ => ""
+    }
+    let _ = tx.execute(sql, [@driver.SqlValue::Int(tx.tx_id())]) catch {
+      err => raise map_tx_error(err, tx, during_commit=false)
+    }
+  }
+
+  // Materialize declared `OutcomeSpec`
+  let outcome : DispatchOutcome = match inter_decl.outcome {
+    @ontology.OutcomeSpec::Unit => DispatchOutcome::Unit
+    @ontology.OutcomeSpec::CreatedIds(entity~) => {
+      let ids = created_ids_by_ent.get(entity).unwrap_or([])
+      ids.sort_by(String::lexical_compare)
+      DispatchOutcome::CreatedIds(entity~, ids=ReadOnlyArray::from_array(ids))
+    }
+    @ontology.OutcomeSpec::UpdatedVersion(entity~) => {
+      let tbl = @sql_compiler.quote_pg_ident(entity)
+      let rows = tx.query("SELECT COALESCE(MAX(\"_version\"), 0) FROM \{tbl}", []) catch {
+        err => raise map_tx_error(err, tx, during_commit=false)
+      }
+      let ver = if rows.length() > 0 {
+        sql_value_as_int64(
+          rows[0].get_at(0).unwrap_or(@driver.SqlValue::Int(0L)),
+        ).unwrap_or(0L)
+      } else {
+        0L
+      }
+      DispatchOutcome::UpdatedVersion(entity~, version=ver)
+    }
+    @ontology.OutcomeSpec::Projected(entity~, cols~) => {
+      let tbl = @sql_compiler.quote_pg_ident(entity)
+      let col_buf = StringBuilder()
+      col_buf.write_string("\"id\"")
+      for c in cols {
+        col_buf.write_string(", ")
+        col_buf.write_string(@sql_compiler.quote_pg_ident(c.col()))
+      }
+      let rows = tx.query(
+        "SELECT \{col_buf.to_string()} FROM \{tbl} ORDER BY \"id\" COLLATE \"C\" ASC",
+        [],
+      ) catch {
+        err => raise map_tx_error(err, tx, during_commit=false)
+      }
+      let out_rows : Array[ReadOnlyArray[(String, @driver.SqlValue)]] = []
+      for r in rows {
+        let pairs : Array[(String, @driver.SqlValue)] = []
+        for i = 0; i < r.columns.length(); i = i + 1 {
+          pairs.push((r.columns[i], r.values[i]))
+        }
+        out_rows.push(ReadOnlyArray::from_array(pairs))
+      }
+      DispatchOutcome::Projected(
+        entity~,
+        rows=ReadOnlyArray::from_array(out_rows),
+      )
+    }
+  }
+
+  all_reached_causes.sort()
+  {
+    tx_id: tx.tx_id(),
+    attempts: attempt,
+    layers_executed,
+    outcome,
+    reached_causes: ReadOnlyArray::from_array(all_reached_causes),
+  }
+}

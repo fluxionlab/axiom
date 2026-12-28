@@ -112,12 +112,20 @@ pub fn CompiledPlan::cascade_graph(Self) -> CascadeGraphPlan
 pub fn CompiledPlan::cascade_rules(Self) -> ReadOnlyArray[@ontology.CascadeRuleDecl]
 pub fn CompiledPlan::derived_graph(Self) -> DerivedGraphPlan
 pub fn CompiledPlan::entities(Self) -> ReadOnlyArray[@ontology.EntitySpec]
+pub fn CompiledPlan::entity(Self, String) -> @ontology.EntitySpec?
+pub fn CompiledPlan::external_processes(Self) -> ReadOnlyArray[@ontology.ExternalProcessDecl]
 pub fn CompiledPlan::indexes(Self) -> ReadOnlyArray[CompiledIndexSpec]
 pub fn CompiledPlan::interaction(Self, String) -> CompiledInteractionPlan?
+pub fn CompiledPlan::interaction_decl(Self, String) -> @ontology.InteractionDecl?
+pub fn CompiledPlan::interaction_decls(Self) -> ReadOnlyArray[@ontology.InteractionDecl]
 pub fn CompiledPlan::interactions(Self) -> ReadOnlyArray[CompiledInteractionPlan]
 pub fn CompiledPlan::listing(Self) -> String
 pub fn CompiledPlan::listing_items(Self) -> ReadOnlyArray[ListingItem]
+pub fn CompiledPlan::outboxes(Self) -> ReadOnlyArray[@ontology.OutboxDecl]
+pub fn CompiledPlan::policies(Self) -> ReadOnlyArray[@ontology.PolicySpec]
+pub fn CompiledPlan::queries(Self) -> ReadOnlyArray[@ontology.QuerySpec]
 pub fn CompiledPlan::table_write_graph(Self) -> TableWriteGraphPlan
+pub fn CompiledPlan::timers(Self) -> ReadOnlyArray[@ontology.TimerDecl]
 pub fn CompiledPlan::unique_constraints(Self) -> ReadOnlyArray[CompiledUniqueConstraint]
 
 #derive(Eq, @debug.Debug)
