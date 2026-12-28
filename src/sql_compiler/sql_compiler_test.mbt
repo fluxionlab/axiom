@@ -2373,3 +2373,25 @@ test "m04_s41 sql_compiler: policy-aware VisibleOr (non-COALESCE), real IsLive E
     }
   }
 }
+
+///|
+test "def_c43_01 sql_compiler: idx__Idempotency__subject_refs partial GIN index declares WITH (fastupdate = off)" {
+  let (auth_u, _, _) = @ontology.define_entity(ScS41User::Witness, "sc_c43_u", fn(
+    m,
+  ) {
+    m.registered_string("label")
+  })
+  let plan = @plan.compile_modules([
+    @ontology.SchemaModule::new("m_sc_c43", entities=[auth_u.build_spec()]),
+  ])
+  let mut found = false
+  for stmt in @sql_compiler.compile_all_ddl(plan) {
+    if stmt.contains("idx__Idempotency__subject_refs") {
+      assert_true(stmt.contains("USING GIN (\"subject_refs\")"))
+      assert_true(stmt.contains("WITH (fastupdate = off)"))
+      assert_true(stmt.contains("WHERE cardinality(\"subject_refs\") > 0"))
+      found = true
+    }
+  }
+  assert_true(found)
+}

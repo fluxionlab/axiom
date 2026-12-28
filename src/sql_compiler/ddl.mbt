@@ -900,7 +900,7 @@ pub fn compile_all_ddl(plan : @plan.CompiledPlan) -> ReadOnlyArray[String] {
   stmts.push(compile_group_anchor_table_ddl())
   stmts.push(compile_idempotency_table_ddl())
   stmts.push(
-    "CREATE INDEX IF NOT EXISTS \"idx__Idempotency__subject_refs\" ON \"_Idempotency_\" USING GIN (\"subject_refs\") WHERE cardinality(\"subject_refs\") > 0",
+    "CREATE INDEX IF NOT EXISTS \"idx__Idempotency__subject_refs\" ON \"_Idempotency_\" USING GIN (\"subject_refs\") WITH (fastupdate = off) WHERE cardinality(\"subject_refs\") > 0",
   )
   stmts.push(compile_causal_root_table_ddl())
   stmts.push(compile_external_receipt_sequence_ddl())

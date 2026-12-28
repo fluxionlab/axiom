@@ -7014,3 +7014,144 @@ test "m04_s41 plan: Q11 L_pc non-interference lattice, O1 derived sensitivity in
   assert_eq(ep.targets.length(), 1)
   assert_true(p_erasure.listing().contains("sensitivity_unmarked"))
 }
+
+///|
+test "def_c43_02 plan: zero-policy public root & LEFT JOIN VisibleOr allowed while Secret/CountOnly/OnlyToExclude stay rejected" {
+  let (auth_pj, ent_pj, _) = @ontology.define_entity(
+    M04PlanUser::Witness,
+    "c43p_pub_join",
+    fn(m) {
+      let nm = m.registered_string("name")
+      let sc = m.registered_secret_string("sec_note")
+      (nm, sc)
+    },
+  )
+  let (auth_pr, _, (pr_title, _, _)) = @ontology.define_entity(
+    M04PlanProj::Witness,
+    "c43p_pub_root",
+    fn(m) {
+      let tt = m.registered_string("title")
+      let sc = m.registered_secret_string("sec_tok")
+      let pid = m.fact_ref(ent_pj, "partner_id", nullable=true)
+      (tt, sc, pid)
+    },
+  )
+
+  // Zero-policy public root + zero-policy LEFT JOIN VisibleOr must compile cleanly
+  let plan_ok = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "m_c43p_ok",
+      entities=[auth_pj.build_spec(), auth_pr.build_spec()],
+      queries=[
+        @ontology.QuerySpec::new(
+          name="q_pub_vo",
+          entity="c43p_pub_root",
+          joins=[
+            @ontology.QueryJoinHop::new(
+              join_alias="jp",
+              from_fk_col="partner_id",
+              target_entity="c43p_pub_join",
+            ),
+          ],
+          projections=[@ontology.project_field(pr_title)],
+          computed_projections=[
+            (
+              "root_vo",
+              @ontology.Expr::VisibleOr(
+                col_expr=@ontology.Expr::TargetCol(
+                  entity="c43p_pub_root",
+                  col="title",
+                ),
+                fallback=@ontology.Expr::LitString("ROOT_FB"),
+              ),
+            ),
+            (
+              "join_vo",
+              @ontology.Expr::VisibleOr(
+                col_expr=@ontology.Expr::JoinCol(join_alias="jp", col="name"),
+                fallback=@ontology.Expr::LitString("JOIN_FB"),
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  ])
+  assert_eq(plan_ok.queries().length(), 1)
+
+  // Secret on zero-policy entity still rejected inside VisibleOr
+  let r_sec : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_c43p_sec",
+        entities=[auth_pj.build_spec(), auth_pr.build_spec()],
+        queries=[
+          @ontology.QuerySpec::new(
+            name="q_pub_sec_vo",
+            entity="c43p_pub_root",
+            joins=[
+              @ontology.QueryJoinHop::new(
+                join_alias="jp",
+                from_fk_col="partner_id",
+                target_entity="c43p_pub_join",
+              ),
+            ],
+            computed_projections=[
+              (
+                "jsec",
+                @ontology.Expr::VisibleOr(
+                  col_expr=@ontology.Expr::JoinCol(
+                    join_alias="jp",
+                    col="sec_note",
+                  ),
+                  fallback=@ontology.Expr::LitString("FB"),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(
+    r_sec is Err(@plan.PlanError::SecretColumnProjectionForbidden(..)),
+  )
+
+  // CountOnly entity still rejected inside VisibleOr
+  let r_co : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_c43p_co",
+        entities=[auth_pj.build_spec()],
+        policies=[
+          @ontology.PolicySpec::new(
+            name="pol_co",
+            entity="c43p_pub_join",
+            mode=@ontology.PolicyMode::CountOnly,
+            shows_cols=[],
+            predicate=@ontology.PolicyExpr::AllowAll,
+          ),
+        ],
+        queries=[
+          @ontology.QuerySpec::new(name="q_co_vo", entity="c43p_pub_join", computed_projections=[
+            (
+              "co_vo",
+              @ontology.Expr::VisibleOr(
+                col_expr=@ontology.Expr::TargetCol(
+                  entity="c43p_pub_join",
+                  col="name",
+                ),
+                fallback=@ontology.Expr::LitString("FB"),
+              ),
+            ),
+          ]),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(r_co is Err(@plan.PlanError::CountOnlyViolation(..)))
+}

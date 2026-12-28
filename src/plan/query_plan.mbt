@@ -364,22 +364,30 @@ fn compute_entity_visible_cols(
 ///|
 /// Computes the union of `shows_cols` across all allow/only_by policies on `entity`
 /// (used to validate `Expr::VisibleOr` partial-branch visibility, `D-09.2` Q2).
-/// Returns `None` if at least one allow policy is unrestricted (`shows_cols.length() == 0`).
+/// Returns `None` if `entity` has zero `PolicySpec`s (public unrestricted, aligned with
+/// `compute_entity_visible_cols` and `build_visible_or_conds`) or if at least one allow/only_by
+/// policy is unrestricted (`shows_cols.length() == 0`). Returns Fail-Closed `Some(Map([]))`
+/// when `CountOnly` or `OnlyToExclude`-without-`Allow`/`OnlyBy` policies exist on `entity`.
 fn compute_entity_any_branch_visible_cols(
   policies : Array[@ontology.PolicySpec],
   entity : String,
 ) -> Map[String, Bool]? {
   let allow_policies : Array[@ontology.PolicySpec] = []
+  let mut has_any_policy = false
   for p in policies {
     if p.entity != entity {
       continue
     }
+    has_any_policy = true
     match p.mode {
       @ontology.PolicyMode::Allow | @ontology.PolicyMode::OnlyBy(..) =>
         allow_policies.push(p)
       @ontology.PolicyMode::CountOnly | @ontology.PolicyMode::OnlyToExclude =>
         ()
     }
+  }
+  if !has_any_policy {
+    return None
   }
   if allow_policies.length() == 0 {
     return Some(Map([]))
