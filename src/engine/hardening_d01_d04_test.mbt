@@ -1166,6 +1166,269 @@ async test "hardening_d03: KeysetCursor strict token decode & query-plan/type/mo
 }
 
 ///|
+async test "hardening_d03_def_c11_01: KeysetCursor PG boundary validation for Json escaped NUL, Vector float4 range, and Decimal digit/scale bounds" {
+  // Build a 132,000-digit decimal string (exceeds PG numeric 131,072-digit limit -> PG 22003)
+  let huge_buf = StringBuilder()
+  for _i = 0; _i < 132000; _i = _i + 1 {
+    huge_buf.write_char('9')
+  }
+  let huge_dec_str = huge_buf.to_string()
+  let over_1000_buf = StringBuilder()
+  for _i = 0; _i < 1001; _i = _i + 1 {
+    over_1000_buf.write_char('9')
+  }
+  let over_1000_dec_str = over_1000_buf.to_string()
+
+  let failures : Array[String] = []
+  // 1. decode_token MUST reject overlong Decimal unscaled strings (both 132,000 and 1,001 digits)
+  for dec_s in [huge_dec_str, over_1000_dec_str] {
+    let tok = "{\"anchor_id\":\"a\",\"anchor_only\":false,\"values\":[{\"c\":\"price\",\"val\":{\"t\":\"dec\",\"u\":\"\{dec_s}\",\"s\":0}}]}"
+    let dec_r : Result[@engine.KeysetCursor, @engine.EngineError] = Ok(
+      @engine.KeysetCursor::decode_token(tok),
+    ) catch {
+      err => Err(err)
+    }
+    match dec_r {
+      Err(@engine.EngineError::InvalidCursor(..)) => ()
+      Ok(_) =>
+        failures.push(
+          "decode_token(\{dec_s.length()}-digit dec): expected InvalidCursor, got Ok",
+        )
+      Err(_) =>
+        failures.push(
+          "decode_token(\{dec_s.length()}-digit dec): expected InvalidCursor, got unexpected error",
+        )
+    }
+  }
+
+  @driver.with_isolated_pg_db("hardening_def_c11_01", async fn(pg) {
+    let (auth_row, _, (r_price, r_meta, _r_emb)) = @ontology.define_entity(
+      D03EngRow::Witness,
+      "d03_c11_row",
+      fn(m) {
+        let price = m.registered_decimal(
+          "price",
+          precision=18,
+          scale=2,
+          nullable=true,
+        )
+        let meta = m.registered_json("meta", nullable=true)
+        let emb = m.registered_vector("emb", dims=4, nullable=false)
+        (price, meta, emb)
+      },
+    )
+    let _ = r_meta
+    let q_json = @ontology.QuerySpec::new(
+      name="q_json",
+      entity="d03_c11_row",
+      projections=[@ontology.project_field(r_price)],
+      order_by=[("meta", @ontology.SortDir::AscNullsFirst)],
+      limit=Some(2),
+    )
+    let q_vec = @ontology.QuerySpec::new(
+      name="q_vec",
+      entity="d03_c11_row",
+      projections=[@ontology.project_field(r_price)],
+      order_by=[("emb", @ontology.SortDir::AscNullsFirst)],
+      limit=Some(2),
+    )
+    let q_dec = @ontology.QuerySpec::new(
+      name="q_dec",
+      entity="d03_c11_row",
+      projections=[@ontology.project_field(r_price)],
+      order_by=[("price", @ontology.SortDir::AscNullsFirst)],
+      limit=Some(2),
+    )
+    let plan = @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_def_c11_01",
+        entities=[auth_row.build_spec()],
+        queries=[q_json, q_vec, q_dec],
+      ),
+    ])
+    let cnt = @driver.CountingDriver::new(pg)
+    let eng = @engine.Engine::open(cnt, plan)
+    let d100 = @driver.SqlValue::decimal_from_unscaled(
+      @bigint.BigInt::from_int(10000),
+      scale=2,
+    )
+    eng.seed_rows(@kernel.Cap::mint(), "d03_c11_row", [
+      [
+        ("id", @driver.SqlValue::Text("r1")),
+        ("price", d100),
+        ("meta", @driver.SqlValue::Text("{\"k\":1}")),
+        ("emb", @driver.SqlValue::Text("[1,0,0,0]")),
+      ],
+    ])
+
+    async fn expect_invalid(
+      qname : String,
+      cur : @engine.KeysetCursor,
+      label : String,
+    ) -> Unit {
+      cnt.reset()
+      let res : Result[@engine.QueryResult, @engine.EngineError] = Ok(
+        eng.query(qname, input=@engine.QueryInput::new(cursor=Some(cur))),
+      ) catch {
+        err => Err(err)
+      }
+      match res {
+        Err(@engine.EngineError::InvalidCursor(..)) =>
+          if cnt.sql_count() != 0 {
+            failures.push(
+              "[\{label}]: InvalidCursor had sql_count=\{cnt.sql_count()} (expected 0)",
+            )
+          }
+        Ok(_) => failures.push("[\{label}]: expected InvalidCursor, got Ok")
+        Err(@engine.EngineError::DriverFailure(message~)) =>
+          failures.push(
+            "[\{label}]: expected InvalidCursor, got DriverFailure: \{message}",
+          )
+        Err(_) =>
+          failures.push(
+            "[\{label}]: expected InvalidCursor, got unexpected error",
+          )
+      }
+    }
+
+    // 2. Json escaped \u0000 in value, key, deeply nested array/object, & overflowing JSON number
+    let bad_jsons : Array[(String, String)] = [
+      ("json_escaped_nul_val", "{\"a\":\"\\u0000\"}"),
+      ("json_escaped_nul_key", "{\"\\u0000\":1}"),
+      ("json_escaped_nul_nested", "{\"x\":[{\"y\":\"ok\\u0000z\"}]}"),
+      ("json_escaped_nul_nested_key", "{\"x\":[{\"k\\u0000\":true}]}"),
+      ("json_overflow_num", "{\"n\":1e131072}"),
+    ]
+    for pair in bad_jsons {
+      let (lbl, jtxt) = pair
+      let tok = @engine.KeysetCursor::{
+        values: ReadOnlyArray::from_array([
+          ("meta", @driver.SqlValue::Text(jtxt)),
+        ]),
+        anchor_id: "r1",
+        anchor_only: false,
+      }.encode_token()
+      let dec = @engine.KeysetCursor::decode_token(tok)
+      expect_invalid("q_json", dec, lbl)
+    }
+
+    // 3. Vector(4) float4 overflow (> 3.4028234663852886e+38)
+    let bad_vecs : Array[(String, String)] = [
+      ("vec_f4_pos_overflow", "[3.5e38,0,0,0]"),
+      ("vec_f4_neg_overflow", "[-3.5e38,0,0,0]"),
+      ("vec_f4_huge_overflow", "[1e100,0,0,0]"),
+    ]
+    for pair in bad_vecs {
+      let (lbl, vtxt) = pair
+      let tok = @engine.KeysetCursor::{
+        values: ReadOnlyArray::from_array([
+          ("emb", @driver.SqlValue::Text(vtxt)),
+        ]),
+        anchor_id: "r1",
+        anchor_only: false,
+      }.encode_token()
+      let dec = @engine.KeysetCursor::decode_token(tok)
+      expect_invalid("q_vec", dec, lbl)
+    }
+    // Positive Vector(4) check: valid float4 boundaries [3.4e38, 1e-38, 0, -1.5] MUST succeed!
+    let ok_vec_cur : @engine.KeysetCursor = {
+      values: ReadOnlyArray::from_array([
+        ("emb", @driver.SqlValue::Text("[3.4e38,1e-38,0,-1.5]")),
+      ]),
+      anchor_id: "r1",
+      anchor_only: false,
+    }
+    let _ = eng.query(
+      "q_vec",
+      input=@engine.QueryInput::new(cursor=Some(ok_vec_cur)),
+    )
+
+    // 4. Directly constructed KeysetCursor with overlong Decimal or out-of-range scale
+    fn d03_pow10_minus1(n : Int32) -> @bigint.BigInt {
+      let mut res = @bigint.BigInt::from_int(1)
+      let mut base = @bigint.BigInt::from_int(10)
+      let mut exp = n
+      while exp > 0 {
+        if exp % 2 == 1 {
+          res = res * base
+        }
+        exp = exp / 2
+        if exp > 0 {
+          base = base * base
+        }
+      }
+      res - @bigint.BigInt::from_int(1)
+    }
+    let huge_bi = d03_pow10_minus1(132000)
+    let over_1000_bi = d03_pow10_minus1(1001)
+    let bad_decs : Array[(String, @driver.SqlValue)] = [
+      (
+        "dec_direct_132k_digits",
+        @driver.SqlValue::decimal_from_unscaled(huge_bi, scale=0),
+      ),
+      (
+        "dec_direct_1001_digits",
+        @driver.SqlValue::decimal_from_unscaled(over_1000_bi, scale=0),
+      ),
+      (
+        "dec_direct_scale_20k",
+        @driver.SqlValue::decimal_from_unscaled(
+          @bigint.BigInt::from_int(123),
+          scale=20000,
+        ),
+      ),
+      (
+        "dec_direct_huge_scale",
+        @driver.SqlValue::decimal_from_unscaled(
+          @bigint.BigInt::from_int(123),
+          scale=101,
+        ),
+      ),
+    ]
+    for pair in bad_decs {
+      let (lbl, dval) = pair
+      expect_invalid(
+        "q_dec",
+        {
+          values: ReadOnlyArray::from_array([("price", dval)]),
+          anchor_id: "r1",
+          anchor_only: false,
+        },
+        lbl,
+      )
+    }
+    // Positive Decimal check: valid 18-digit Decimal(18, 2) MUST succeed!
+    let ok_dec_cur : @engine.KeysetCursor = {
+      values: ReadOnlyArray::from_array([
+        (
+          "price",
+          @driver.SqlValue::decimal_from_unscaled(
+            @bigint.BigInt::from_int64(999999999999999999L),
+            scale=2,
+          ),
+        ),
+      ]),
+      anchor_id: "r1",
+      anchor_only: false,
+    }
+    let _ = eng.query(
+      "q_dec",
+      input=@engine.QueryInput::new(cursor=Some(ok_dec_cur)),
+    )
+    if failures.length() > 0 {
+      let msg = StringBuilder()
+      msg.write_string("DEF-C11-01 failures (\{failures.length()}):\n")
+      for f in failures {
+        msg.write_string("  - ")
+        msg.write_string(f)
+        msg.write_char('\n')
+      }
+      fail(msg.to_string())
+    }
+  })
+}
+
+///|
 async test "hardening_d04: ExternalProcess fail (uncertain=false) and reclaim reset dispatch_started_at_ms on Pending while preserving on AwaitingReconciliation and DeadLetter" {
   @driver.with_isolated_pg_db("hardening_d04_ep_reset", async fn(pg) {
     let (auth_job, _, (j_st, j_note)) = @ontology.define_entity(

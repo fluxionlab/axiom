@@ -87,9 +87,14 @@ fn parse_decimal_bigint_strict(s : String) -> @bigint.BigInt raise EngineError {
   if s.length() == 0 {
     raise EngineError::InvalidCursor(reason="empty decimal cursor value")
   }
+  if s.length() > 1001 {
+    raise EngineError::InvalidCursor(
+      reason="decimal cursor unscaled integer exceeds max 1000 digits",
+    )
+  }
   let mut neg = false
   let mut idx = 0
-  let mut has_digit = false
+  let mut digits = 0
   let mut acc = @bigint.BigInt::from_int(0)
   let ten = @bigint.BigInt::from_int(10)
   for ch in s {
@@ -103,11 +108,16 @@ fn parse_decimal_bigint_strict(s : String) -> @bigint.BigInt raise EngineError {
         reason="invalid decimal cursor unscaled integer: '\{s}'",
       )
     }
-    has_digit = true
+    digits = digits + 1
+    if digits > 1000 {
+      raise EngineError::InvalidCursor(
+        reason="decimal cursor unscaled integer exceeds max 1000 digits",
+      )
+    }
     acc = acc * ten + @bigint.BigInt::from_int(ch.to_int() - '0'.to_int())
     idx = idx + 1
   }
-  if !has_digit {
+  if digits == 0 {
     raise EngineError::InvalidCursor(
       reason="decimal cursor value has no digits: '\{s}'",
     )
@@ -143,7 +153,10 @@ fn validate_cursor_vector_text(s : String, dims : Int32) -> Bool {
       for item in arr {
         match item {
           @json.Json::Number(f, ..) =>
-            if f.is_nan() || f.is_inf() {
+            if f.is_nan() ||
+              f.is_inf() ||
+              f < -3.4028234663852886e+38 ||
+              f > 3.4028234663852886e+38 {
               return false
             }
           _ => return false
@@ -163,6 +176,31 @@ fn string_contains_nul(s : String) -> Bool {
     }
   }
   false
+}
+
+///|
+fn json_has_invalid_pg_jsonb(j : @json.Json) -> Bool {
+  match j {
+    @json.Json::String(s) => string_contains_nul(s)
+    @json.Json::Number(f, ..) => f.is_nan() || f.is_inf()
+    @json.Json::Array(arr) => {
+      for item in arr {
+        if json_has_invalid_pg_jsonb(item) {
+          return true
+        }
+      }
+      false
+    }
+    @json.Json::Object(obj) => {
+      for k, v in obj {
+        if string_contains_nul(k) || json_has_invalid_pg_jsonb(v) {
+          return true
+        }
+      }
+      false
+    }
+    @json.Json::Null | @json.Json::True | @json.Json::False => false
+  }
 }
 
 ///|
@@ -194,7 +232,30 @@ fn validate_cursor_value_matches_type(
         ) => ()
         (@ontology.ColumnValueType::Bool, @driver.SqlValue::Bool(_)) => ()
         (@ontology.ColumnValueType::Decimal(..), @driver.SqlValue::Decimal(_)) =>
-          ()
+          match val.as_decimal_unscaled() {
+            None =>
+              raise EngineError::InvalidCursor(
+                reason="invalid decimal cursor value for column '\{col_name}'",
+              )
+            Some((unscaled, scale)) => {
+              if scale < 0 || scale > 100 {
+                raise EngineError::InvalidCursor(
+                  reason="decimal cursor scale \{scale} out of range [0, 100] for column '\{col_name}'",
+                )
+              }
+              let u_str = unscaled.to_string()
+              let digits = if u_str.has_prefix("-") {
+                u_str.length() - 1
+              } else {
+                u_str.length()
+              }
+              if digits > 1000 {
+                raise EngineError::InvalidCursor(
+                  reason="decimal cursor unscaled digits (\{digits}) exceeds max 1000 for column '\{col_name}'",
+                )
+              }
+            }
+          }
         (@ontology.ColumnValueType::Bytes, @driver.SqlValue::Bytes(_)) => ()
         (@ontology.ColumnValueType::Json, @driver.SqlValue::Text(s)) => {
           if string_contains_nul(s) {
@@ -202,11 +263,16 @@ fn validate_cursor_value_matches_type(
               reason="NUL byte not allowed in JSON cursor value for column '\{col_name}'",
             )
           }
-          let _ = @text.parse_json_strict(s) catch {
+          let parsed_json = @text.parse_json_strict(s) catch {
             err =>
               raise EngineError::InvalidCursor(
                 reason="invalid JSON cursor value for column '\{col_name}': \{err.to_string()}",
               )
+          }
+          if json_has_invalid_pg_jsonb(parsed_json) {
+            raise EngineError::InvalidCursor(
+              reason="JSON cursor value contains NUL escape or non-finite number forbidden by PostgreSQL jsonb for column '\{col_name}'",
+            )
           }
         }
         (@ontology.ColumnValueType::Vector(dims~), @driver.SqlValue::Text(s)) =>
