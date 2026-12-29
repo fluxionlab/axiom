@@ -505,11 +505,19 @@ fn validate_visible_or_inner_expr(
     | @ontology.Expr::LitString(_)
     | @ontology.Expr::LitBool(_)
     | @ontology.Expr::LitNull
-    | @ontology.Expr::ArgField(_)
     | @ontology.Expr::TargetPk
-    | @ontology.Expr::CausePk
     | @ontology.Expr::CallerId
     | @ontology.Expr::NowMs => ()
+    @ontology.Expr::CausePk =>
+      raise PlanError::InvalidQuerySpec(
+        query=query_name,
+        reason="CausePk is a write-side cascade expression and is forbidden in read queries",
+      )
+    @ontology.Expr::ArgField(f) =>
+      raise PlanError::InvalidQuerySpec(
+        query=query_name,
+        reason="ArgField('\{f}') is a write-side batch expression and is forbidden in read queries",
+      )
     @ontology.Expr::Param(p) =>
       match param_types.get(p) {
         Some(ty) if is_array_param_type(ty) =>
@@ -861,11 +869,19 @@ fn validate_query_expr(
     | @ontology.Expr::LitString(_)
     | @ontology.Expr::LitBool(_)
     | @ontology.Expr::LitNull
-    | @ontology.Expr::ArgField(_)
     | @ontology.Expr::TargetPk
-    | @ontology.Expr::CausePk
     | @ontology.Expr::CallerId
     | @ontology.Expr::NowMs => ()
+    @ontology.Expr::CausePk =>
+      raise PlanError::InvalidQuerySpec(
+        query=query_name,
+        reason="CausePk is a write-side cascade expression and is forbidden in read queries",
+      )
+    @ontology.Expr::ArgField(f) =>
+      raise PlanError::InvalidQuerySpec(
+        query=query_name,
+        reason="ArgField('\{f}') is a write-side batch expression and is forbidden in read queries",
+      )
     @ontology.Expr::Param(p) =>
       match param_types.get(p) {
         Some(ty) if is_array_param_type(ty) =>
@@ -2249,6 +2265,24 @@ fn validate_and_compile_queries(
         param_types=Some(q_param_types),
       )
     }
+    // `R3-A-05`: Validate PolicySpec parameters on all `q.joins` target entities as well.
+    let validated_join_pol_ents : Map[String, Bool] = Map([])
+    for hop in q.joins {
+      if !validated_join_pol_ents.contains(hop.target_entity) {
+        validated_join_pol_ents[hop.target_entity] = true
+        for pol in all_policies {
+          if pol.entity == hop.target_entity {
+            validate_policy_expr_ast(
+              ctx,
+              "query_join_policy:\{q.name}:\{hop.join_alias}:\{pol.name}",
+              Some(hop.target_entity),
+              pol.predicate,
+              param_types=Some(q_param_types),
+            )
+          }
+        }
+      }
+    }
 
     // Q2/Q3: Validate computed projection expressions (e.g. `VisibleOr` or computed fields)
     for cp in q.computed_projections {
@@ -2335,6 +2369,18 @@ fn validate_and_compile_queries(
         t_fk,
         rel_vis,
       )
+      // `R3-A-05`: Validate PolicySpec parameters on every `q.rel_filters` target entity.
+      for pol in all_policies {
+        if pol.entity == t_ent {
+          validate_policy_expr_ast(
+            ctx,
+            "query_rel_filter_policy:\{q.name}:\{t_ent}:\{pol.name}",
+            Some(t_ent),
+            pol.predicate,
+            param_types=Some(q_param_types),
+          )
+        }
+      }
       match pred_opt {
         Some(pred) =>
           validate_query_expr(

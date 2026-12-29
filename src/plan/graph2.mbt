@@ -41,14 +41,22 @@ fn compute_entity_non_reentrant_states(
   let state_edges : Map[(String, String), Map[String, Array[String]]] = Map([])
 
   for d in all_decls {
-    if d.to_states.length() == 0 || d.pure_born() {
+    // `R3-A-08`: For `MatchKeyOrBorn`, only `existing_to_states` can execute on an already-existing
+    // row; `KeyOrBornBranch.on_born` initializes newly born rows and cannot create existing-row
+    // reentrancy back-edges.
+    let eff_to_states = if d.key_or_born() {
+      d.existing_to_states
+    } else {
+      d.to_states
+    }
+    if eff_to_states.length() == 0 || d.pure_born() {
       continue
     }
     let ent = d.target_ent
-    // Partition `d.to_states` by each target state's owning `StateRole` column.
+    // Partition `eff_to_states` by each target state's owning `StateRole` column.
     let to_by_col : Map[String, Array[String]] = Map([])
     let dst_cols_order : Array[String] = []
-    for ts in d.to_states {
+    for ts in eff_to_states {
       match ctx.state_col_by_state.get((ent, ts)) {
         Some(dst_col) =>
           match to_by_col.get(dst_col) {
@@ -509,7 +517,7 @@ fn build_and_validate_graph2(
     if r.pure_born() || r.key_or_born() {
       let b_node = TriggerNode::Born(entity=r.target_ent)
       edges.push({ src: u, dst: b_node, hop, dst_non_reentrant: false, })
-      for ts in r.to_states {
+      for ts in r.born_to_states {
         let v = TriggerNode::Enters(entity=r.target_ent, state=ts)
         let nr = match ctx.state_col_by_state.get((r.target_ent, ts)) {
           Some(scol) =>
@@ -522,7 +530,15 @@ fn build_and_validate_graph2(
           hop: CascadeHop::SelfHop,
           dst_non_reentrant: nr,
         })
-        if r.key_or_born() {
+      }
+      if r.key_or_born() {
+        for ts in r.existing_to_states {
+          let v = TriggerNode::Enters(entity=r.target_ent, state=ts)
+          let nr = match ctx.state_col_by_state.get((r.target_ent, ts)) {
+            Some(scol) =>
+              non_reentrant.get((r.target_ent, scol, ts)).unwrap_or(true)
+            None => true
+          }
           edges.push({ src: u, dst: v, hop, dst_non_reentrant: nr, })
         }
       }

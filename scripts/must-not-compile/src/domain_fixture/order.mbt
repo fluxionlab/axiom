@@ -45,6 +45,24 @@ pub struct OrderCols {
     @ontology.FactRole,
     @ontology.SecretVis,
   ]
+  secret_pin : @ontology.Field[
+    Order,
+    Int64,
+    @ontology.FactRole,
+    @ontology.SecretVis,
+  ]
+  secret_meta : @ontology.Field[
+    Order,
+    @ontology.JsonVal,
+    @ontology.RegisteredRole,
+    @ontology.SecretVis,
+  ]
+  derived_secret_digest : @ontology.Field[
+    Order,
+    Bytes,
+    @ontology.DerivedRole,
+    @ontology.SecretVis,
+  ]
   state : @ontology.Field[
     Order,
     String,
@@ -70,6 +88,9 @@ let order_bundle : (
       subject_entity="Order",
       subject_path=["id"],
     ),
+    secret_pin: m.fact_secret_int("secret_pin"),
+    secret_meta: m.registered_secret_json("secret_meta"),
+    derived_secret_digest: m.derived_secret_bytes("derived_secret_digest"),
     state: m.typed_state_col(
       Open,
       "state",

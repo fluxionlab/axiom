@@ -40,6 +40,8 @@ priv struct NormDecl {
   valid_from_states : ReadOnlyArray[String]?
   valid_from_state_col : String?
   to_states : ReadOnlyArray[String]
+  born_to_states : ReadOnlyArray[String]
+  existing_to_states : ReadOnlyArray[String]
   shared_transition : @ontology.SharedTransitionSpec?
   w_cols : ReadOnlyArray[@ontology.ColRef]
   fact_init_cols : ReadOnlyArray[@ontology.ColRef]
@@ -245,6 +247,7 @@ fn is_immediate_immutable_superkey(
 
 ///|
 fn validate_derived_expr_purity(
+  ctx : CompileCtx,
   expr : @ontology.Expr,
   expected_entity : String,
 ) -> String? {
@@ -288,28 +291,29 @@ fn validate_derived_expr_purity(
         "derived expression cannot read query JoinCol('\{join_alias}.\{col}')",
       )
     @ontology.Expr::Unary(_, inner) =>
-      validate_derived_expr_purity(inner, expected_entity)
+      validate_derived_expr_purity(ctx, inner, expected_entity)
     @ontology.Expr::Binary(_, lhs, rhs) =>
-      match validate_derived_expr_purity(lhs, expected_entity) {
+      match validate_derived_expr_purity(ctx, lhs, expected_entity) {
         Some(err) => Some(err)
-        None => validate_derived_expr_purity(rhs, expected_entity)
+        None => validate_derived_expr_purity(ctx, rhs, expected_entity)
       }
     @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) =>
-      match validate_derived_expr_purity(cond, expected_entity) {
+      match validate_derived_expr_purity(ctx, cond, expected_entity) {
         Some(err) => Some(err)
         None =>
-          match validate_derived_expr_purity(then_expr, expected_entity) {
+          match validate_derived_expr_purity(ctx, then_expr, expected_entity) {
             Some(err) => Some(err)
-            None => validate_derived_expr_purity(else_expr, expected_entity)
+            None =>
+              validate_derived_expr_purity(ctx, else_expr, expected_entity)
           }
       }
     @ontology.Expr::RoundDiv(lhs~, rhs~, out_scale~, ..) =>
       match check_round_div_scale(out_scale) {
         Some(err) => Some(err)
         None =>
-          match validate_derived_expr_purity(lhs, expected_entity) {
+          match validate_derived_expr_purity(ctx, lhs, expected_entity) {
             Some(err) => Some(err)
-            None => validate_derived_expr_purity(rhs, expected_entity)
+            None => validate_derived_expr_purity(ctx, rhs, expected_entity)
           }
       }
     @ontology.Expr::JsonObject(fields~) =>
@@ -317,7 +321,7 @@ fn validate_derived_expr_purity(
         Some(err) => Some(err)
         None => {
           for kv in fields {
-            match validate_derived_expr_purity(kv.1, expected_entity) {
+            match validate_derived_expr_purity(ctx, kv.1, expected_entity) {
               Some(err) => return Some(err)
               None => ()
             }
@@ -329,9 +333,13 @@ fn validate_derived_expr_purity(
     | @ontology.Expr::NotInParam(param~, ..) =>
       Some("derived expression cannot reference array parameter '\{param}'")
     @ontology.Expr::StartsWith(expr~, prefix~) =>
-      match validate_derived_expr_purity(expr, expected_entity) {
+      match validate_derived_expr_purity(ctx, expr, expected_entity) {
         Some(err) => Some(err)
-        None => validate_derived_expr_purity(prefix, expected_entity)
+        None =>
+          match validate_derived_expr_purity(ctx, prefix, expected_entity) {
+            Some(err) => Some(err)
+            None => check_starts_with_types(ctx, expr, prefix, Map([]), Map([]))
+          }
       }
   }
 }
@@ -406,6 +414,26 @@ fn expr_trivially_fd_by_keys_rec(
       expr_trivially_fd_by_keys_rec(
         ctx, source_ent, else_expr, key_set, visiting,
       )
+    @ontology.Expr::RoundDiv(lhs~, rhs~, ..) =>
+      expr_trivially_fd_by_keys_rec(ctx, source_ent, lhs, key_set, visiting) &&
+      expr_trivially_fd_by_keys_rec(ctx, source_ent, rhs, key_set, visiting)
+    @ontology.Expr::JsonObject(fields~) => {
+      for kv in fields {
+        if !expr_trivially_fd_by_keys_rec(
+            ctx,
+            source_ent,
+            kv.1,
+            key_set,
+            visiting,
+          ) {
+          return false
+        }
+      }
+      true
+    }
+    @ontology.Expr::StartsWith(expr=inner, prefix~) =>
+      expr_trivially_fd_by_keys_rec(ctx, source_ent, inner, key_set, visiting) &&
+      expr_trivially_fd_by_keys_rec(ctx, source_ent, prefix, key_set, visiting)
     _ => false
   }
 }
@@ -949,7 +977,7 @@ fn validate_kp_source_stream(
     }
   }
   // Validate value_expr has no cross-row/cross-entity reads, external inputs, or runtime context
-  match validate_derived_expr_purity(value_expr, source_entity) {
+  match validate_derived_expr_purity(ctx, value_expr, source_entity) {
     Some(reason) =>
       raise PlanError::KeyedProjectionFdViolation(
         entity=host_ent,
@@ -967,7 +995,7 @@ fn validate_kp_source_stream(
   }
   match filter {
     Some(f) => {
-      match validate_derived_expr_purity(f, source_entity) {
+      match validate_derived_expr_purity(ctx, f, source_entity) {
         Some(reason) =>
           raise PlanError::KeyedProjectionFdViolation(
             entity=host_ent,
@@ -989,7 +1017,7 @@ fn validate_kp_source_stream(
   match reducer {
     Some(@ontology.ProjectionReducer::Count) => ()
     Some(@ontology.ProjectionReducer::Sum(e)) => {
-      match validate_derived_expr_purity(e, source_entity) {
+      match validate_derived_expr_purity(ctx, e, source_entity) {
         Some(reason) =>
           raise PlanError::KeyedProjectionFdViolation(
             entity=host_ent,
@@ -1096,7 +1124,7 @@ fn validate_and_build_graph1(
       let val_deps : Map[@ontology.ColRef, Bool] = Map([])
       match d.def() {
         @ontology.DerivedDef::SameRowScalar(expr~) => {
-          match validate_derived_expr_purity(expr, d.entity()) {
+          match validate_derived_expr_purity(ctx, expr, d.entity()) {
             Some(reason) =>
               raise PlanError::SameRowScalarViolation(
                 entity=d.entity(),
@@ -1169,7 +1197,7 @@ fn validate_and_build_graph1(
             | @ontology.AggOp::Average(expr=e, ..)
             | @ontology.AggOp::Any(e)
             | @ontology.AggOp::Every(e) => {
-              match validate_derived_expr_purity(e, source_entity) {
+              match validate_derived_expr_purity(ctx, e, source_entity) {
                 Some(reason) =>
                   raise PlanError::SameRowScalarViolation(
                     entity=d.entity(),
@@ -1191,7 +1219,7 @@ fn validate_and_build_graph1(
               }
             }
             @ontology.AggOp::WeightedSum(value~, weight~) => {
-              match validate_derived_expr_purity(value, source_entity) {
+              match validate_derived_expr_purity(ctx, value, source_entity) {
                 Some(reason) =>
                   raise PlanError::SameRowScalarViolation(
                     entity=d.entity(),
@@ -1200,7 +1228,7 @@ fn validate_and_build_graph1(
                   )
                 None => ()
               }
-              match validate_derived_expr_purity(weight, source_entity) {
+              match validate_derived_expr_purity(ctx, weight, source_entity) {
                 Some(reason) =>
                   raise PlanError::SameRowScalarViolation(
                     entity=d.entity(),
@@ -1228,7 +1256,7 @@ fn validate_and_build_graph1(
           }
           match filter {
             Some(f) => {
-              match validate_derived_expr_purity(f, source_entity) {
+              match validate_derived_expr_purity(ctx, f, source_entity) {
                 Some(reason) =>
                   raise PlanError::SameRowScalarViolation(
                     entity=d.entity(),
@@ -1304,7 +1332,7 @@ fn validate_and_build_graph1(
           val_deps[val_cr] = true
           match filter {
             Some(f) => {
-              match validate_derived_expr_purity(f, source_entity) {
+              match validate_derived_expr_purity(ctx, f, source_entity) {
                 Some(reason) =>
                   raise PlanError::SameRowScalarViolation(
                     entity=d.entity(),

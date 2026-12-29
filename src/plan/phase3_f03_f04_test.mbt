@@ -913,18 +913,15 @@ test "phase3_f04: SecretPersonal compile-time rejections (PartialUnique, Query, 
   ])
   assert_true(err_b2 is Some(@plan.PlanError::InvalidPersonalSubjectPath(..)))
 
-  // 8) is_blob_ref=true on Personal Int64 -> InvalidPersonalSubjectPath
+  // 8) is_blob_ref=true on Secret Fact Text -> InvalidPersonalSubjectPath
+  // (R3-D-03 removed the compile-rejected `is_blob_ref?` parameter from `*_int` minters;
+  // compile.mbt:2094-2110 keeps defensive Text+Personal/SecretPersonal enforcement.)
   let (auth_b3, _, _) = @ontology.define_entity(
     F04Host::Witness,
-    "f04n_blob_int",
+    "f04n_blob_fact_sec",
     fn(m) {
       let _ = m.fact_ref(ent_u, "user_id")
-      m.fact_personal_int(
-        "bad_blob_int",
-        subject_entity="f04n_user",
-        subject_path=["user_id"],
-        is_blob_ref=true,
-      )
+      m.fact_secret_string("bad_blob_fact_sec", is_blob_ref=true)
     },
   )
   let err_b3 = f03_try_compile_err([

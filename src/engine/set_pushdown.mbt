@@ -4480,7 +4480,27 @@ fn prepare_flat_birth_plan(
       encode_pg_sql_value_array(born_cols[i], cols[i].value_type),
     )
   }
-  let state_col_idx = entity_state_col_index(engine, spec)
+  // Resolve the exact state column being written on multi-StateRole entities (`R3-A-06`).
+  let ent_scs = engine.entity_state_cols.get(entity).unwrap_or([])
+  let mut written_sc_opt : String? = None
+  for ad in ads {
+    for sc in ent_scs {
+      if ad.decl.w_cols.contains(@ontology.ColRef::new(entity, sc)) {
+        match written_sc_opt {
+          None => written_sc_opt = Some(sc)
+          Some(prev_sc) =>
+            if prev_sc != sc {
+              // Multiple distinct StateRole columns written in one layer -> fall back cleanly to Mode D.
+              return None
+            }
+        }
+      }
+    }
+  }
+  let state_col_idx = match written_sc_opt {
+    Some(wsc) => entity_non_derived_col_index(spec, wsc)
+    None => entity_state_col_index(engine, spec)
+  }
   let ivm_host_col_idx : Int32? = if ivm_res.ivm_host_entities.length() == 0 &&
     ivm_res.kp_host_entities.length() == 0 {
     None
@@ -4939,9 +4959,7 @@ fn prepare_flat_delete_plan(
 
       let pred_with_from = match d.from_states {
         Some(fs) => {
-          let sc = @sql_compiler.quote_pg_ident(
-            entity_state_col_name(engine, entity),
-          )
+          let sc = @sql_compiler.quote_pg_ident(d.from_state_col)
           let in_buf = StringBuilder()
           for i = 0; i < fs.length(); i = i + 1 {
             if i > 0 {
@@ -5560,9 +5578,7 @@ fn prepare_flat_update_plan(
 
       let pred_with_from = match d.from_states {
         Some(fs) => {
-          let sc = @sql_compiler.quote_pg_ident(
-            entity_state_col_name(engine, entity),
-          )
+          let sc = @sql_compiler.quote_pg_ident(d.from_state_col)
           let in_buf = StringBuilder()
           for i = 0; i < fs.length(); i = i + 1 {
             if i > 0 {
@@ -5597,7 +5613,8 @@ fn prepare_flat_update_plan(
 
       match d.reached_state {
         Some(rs) if only_patch_cols is None => {
-          let sc_idx = match entity_state_col_index(engine, spec) {
+          let sc_idx = match
+            entity_non_derived_col_index(spec, d.reached_state_col) {
             Some(i) => i
             None => return None
           }
@@ -5714,7 +5731,27 @@ fn prepare_flat_update_plan(
     }
   }
 
-  let state_col_idx = entity_state_col_index(engine, spec)
+  // Resolve the exact state column being written on multi-StateRole entities (`R3-A-06`).
+  let ent_scs = engine.entity_state_cols.get(entity).unwrap_or([])
+  let mut written_sc_opt : String? = None
+  for ad in ads {
+    for sc in ent_scs {
+      if ad.decl.w_cols.contains(@ontology.ColRef::new(entity, sc)) {
+        match written_sc_opt {
+          None => written_sc_opt = Some(sc)
+          Some(prev_sc) =>
+            if prev_sc != sc {
+              // Multiple distinct StateRole columns written in one layer -> fall back cleanly to Mode D.
+              return None
+            }
+        }
+      }
+    }
+  }
+  let state_col_idx = match written_sc_opt {
+    Some(wsc) => entity_non_derived_col_index(spec, wsc)
+    None => entity_state_col_index(engine, spec)
+  }
   let ivm_host_col_idx : Int32? = if ivm_res.ivm_host_entities.length() == 0 &&
     ext_key_tags.length() == 0 &&
     ivm_res.kp_host_entities.length() == 0 {

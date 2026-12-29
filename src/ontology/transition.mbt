@@ -191,6 +191,8 @@ pub(all) struct BodyEffects {
   fact_writes_on_existing : ReadOnlyArray[ColRef]
   r_cols : ReadOnlyArray[ColRef]
   to_states : ReadOnlyArray[String]
+  born_to_states : ReadOnlyArray[String]
+  existing_to_states : ReadOnlyArray[String]
   pure_add : Bool
   writes_state : Bool
   has_dynamic_state_write : Bool
@@ -211,6 +213,10 @@ priv struct EffectAcc {
   r_list : Array[ColRef]
   s_seen : Map[String, Bool]
   s_list : Array[String]
+  born_s_seen : Map[String, Bool]
+  born_s_list : Array[String]
+  existing_s_seen : Map[String, Bool]
+  existing_s_list : Array[String]
   mut saw_patch : Bool
   mut all_pure_add : Bool
   mut writes_state : Bool
@@ -257,6 +263,27 @@ fn is_state_col_name(col : String, state_cols : Array[String]) -> Bool {
 }
 
 ///|
+fn EffectAcc::record_to_state(
+  self : EffectAcc,
+  st : String,
+  can_run_on_born : Bool,
+  can_run_on_existing : Bool,
+) -> Unit {
+  if !self.s_seen.contains(st) {
+    self.s_seen[st] = true
+    self.s_list.push(st)
+  }
+  if can_run_on_born && !self.born_s_seen.contains(st) {
+    self.born_s_seen[st] = true
+    self.born_s_list.push(st)
+  }
+  if can_run_on_existing && !self.existing_s_seen.contains(st) {
+    self.existing_s_seen[st] = true
+    self.existing_s_list.push(st)
+  }
+}
+
+///|
 fn EffectAcc::walk(
   self : EffectAcc,
   expected_owner_id : Int32,
@@ -264,6 +291,8 @@ fn EffectAcc::walk(
   stmt : TransitionStmt,
   is_pure_born : Bool,
   allow_fact_init : Bool,
+  can_run_on_born : Bool,
+  can_run_on_existing : Bool,
   state_cols : Array[String],
 ) -> Unit {
   match stmt {
@@ -302,10 +331,7 @@ fn EffectAcc::walk(
               self.writes_state = true
               match expr {
                 Expr::LitString(st) =>
-                  if !self.s_seen.contains(st) {
-                    self.s_seen[st] = true
-                    self.s_list.push(st)
-                  }
+                  self.record_to_state(st, can_run_on_born, can_run_on_existing)
                 _ => self.has_dynamic_state_write = true
               }
             }
@@ -328,10 +354,7 @@ fn EffectAcc::walk(
               self.w_seen[col_ref] = true
               self.w_list.push(col_ref)
             }
-            if !self.s_seen.contains(state) {
-              self.s_seen[state] = true
-              self.s_list.push(state)
-            }
+            self.record_to_state(state, can_run_on_born, can_run_on_existing)
           }
         }
       }
@@ -346,20 +369,21 @@ fn EffectAcc::walk(
       self.add_read_expr(target_ent, cond)
       self.walk(
         expected_owner_id, target_ent, then_branch, is_pure_born, allow_fact_init,
-        state_cols,
+        can_run_on_born, can_run_on_existing, state_cols,
       )
       self.walk(
         expected_owner_id, target_ent, else_branch, is_pure_born, allow_fact_init,
-        state_cols,
+        can_run_on_born, can_run_on_existing, state_cols,
       )
     }
     KeyOrBornBranch(on_born~, on_existing~) => {
       self.all_pure_add = false
       self.walk(
-        expected_owner_id, target_ent, on_born, is_pure_born, true, state_cols,
+        expected_owner_id, target_ent, on_born, is_pure_born, true, true, false,
+        state_cols,
       )
       self.walk(
-        expected_owner_id, target_ent, on_existing, false, false, state_cols,
+        expected_owner_id, target_ent, on_existing, false, false, false, true, state_cols,
       )
     }
   }
@@ -373,6 +397,7 @@ pub fn extract_body_effects(
   target_ent : String,
   stmt : TransitionStmt,
   is_pure_born~ : Bool = false,
+  is_key_or_born~ : Bool = false,
   state_cols~ : Array[String] = ["state"],
 ) -> BodyEffects {
   let acc : EffectAcc = {
@@ -386,6 +411,10 @@ pub fn extract_body_effects(
     r_list: [],
     s_seen: Map([]),
     s_list: [],
+    born_s_seen: Map([]),
+    born_s_list: [],
+    existing_s_seen: Map([]),
+    existing_s_list: [],
     saw_patch: false,
     all_pure_add: true,
     writes_state: false,
@@ -395,19 +424,30 @@ pub fn extract_body_effects(
     uses_external_input: false,
   }
   acc.walk(
-    expected_owner_id, target_ent, stmt, is_pure_born, is_pure_born, state_cols,
+    expected_owner_id,
+    target_ent,
+    stmt,
+    is_pure_born,
+    is_pure_born,
+    is_pure_born || is_key_or_born,
+    !is_pure_born,
+    state_cols,
   )
   acc.w_list.sort()
   acc.f_list.sort()
   acc.bad_f_list.sort()
   acc.r_list.sort()
   acc.s_list.sort_by(String::lexical_compare)
+  acc.born_s_list.sort_by(String::lexical_compare)
+  acc.existing_s_list.sort_by(String::lexical_compare)
   {
     w_cols: ReadOnlyArray::from_array(acc.w_list),
     fact_init_cols: ReadOnlyArray::from_array(acc.f_list),
     fact_writes_on_existing: ReadOnlyArray::from_array(acc.bad_f_list),
     r_cols: ReadOnlyArray::from_array(acc.r_list),
     to_states: ReadOnlyArray::from_array(acc.s_list),
+    born_to_states: ReadOnlyArray::from_array(acc.born_s_list),
+    existing_to_states: ReadOnlyArray::from_array(acc.existing_s_list),
     pure_add: acc.saw_patch && acc.all_pure_add,
     writes_state: acc.writes_state,
     has_dynamic_state_write: acc.has_dynamic_state_write,

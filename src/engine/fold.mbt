@@ -7,10 +7,13 @@ priv struct RuntimeDecl {
   target_ent : String
   match_spec : @ontology.MatchSpec
   from_states : ReadOnlyArray[String]?
+  from_state_col : String
   valid_from_states : ReadOnlyArray[String]?
+  valid_from_state_col : String
   to_states : ReadOnlyArray[String]
   transition_tag : String?
   reached_state : String?
+  reached_state_col : String
   shared_handle_id : Int32?
   w_cols : Map[@ontology.ColRef, Bool]
   fact_init_cols : Map[@ontology.ColRef, Bool]
@@ -62,16 +65,37 @@ fn build_runtime_decl(
     @ontology.MatchSpec::MatchKeyOrBorn(..) => true
     _ => false
   }
-  let state_cols : Array[String] = match
-    engine.entity_state_col.get(target_ent) {
-    Some(sc) => [sc]
-    None => []
+  let state_cols : Array[String] = engine.entity_state_cols
+    .get(target_ent)
+    .unwrap_or([])
+  let default_state_col = entity_state_col_name(engine, target_ent)
+  let from_state_col = match from_states {
+    Some(fs) if fs.length() > 0 =>
+      engine.state_col_by_state
+      .get((target_ent, fs[0]))
+      .unwrap_or(default_state_col)
+    _ => default_state_col
+  }
+  let valid_from_state_col = match valid_from_states {
+    Some(vfs) if vfs.length() > 0 =>
+      engine.state_col_by_state
+      .get((target_ent, vfs[0]))
+      .unwrap_or(default_state_col)
+    _ => default_state_col
+  }
+  let reached_state_col = match reached_state {
+    Some(rs) =>
+      engine.state_col_by_state
+      .get((target_ent, rs))
+      .unwrap_or(default_state_col)
+    None => default_state_col
   }
   let effects = @ontology.extract_body_effects(
     owner_id,
     target_ent,
     body,
     is_pure_born=pure_born,
+    is_key_or_born=key_or_born,
     state_cols~,
   )
   let w_cols : Map[@ontology.ColRef, Bool] = Map([])
@@ -195,10 +219,13 @@ fn build_runtime_decl(
     target_ent,
     match_spec,
     from_states,
+    from_state_col,
     valid_from_states,
+    valid_from_state_col,
     to_states: effects.to_states,
     transition_tag,
     reached_state,
+    reached_state_col,
     shared_handle_id,
     w_cols,
     fact_init_cols,
@@ -350,26 +377,20 @@ fn entity_state_col_name(engine : Engine, ent : String) -> String {
 }
 
 ///|
-fn row_state_str(
-  engine : Engine,
-  row : Map[String, @driver.SqlValue]?,
-  ent : String,
-) -> String? {
+fn row_col_str(row : Map[String, @driver.SqlValue]?, col : String) -> String? {
   match row {
     None => None
-    Some(r) => {
-      let sc = entity_state_col_name(engine, ent)
-      match r.get(sc) {
+    Some(r) =>
+      match r.get(col) {
         Some(@driver.SqlValue::Text(s)) => Some(s)
         _ => None
       }
-    }
   }
 }
 
 ///|
 fn allows_candidate_row(
-  engine : Engine,
+  _engine : Engine,
   decl : RuntimeDecl,
   rid : String,
   row : Map[String, @driver.SqlValue],
@@ -378,7 +399,7 @@ fn allows_candidate_row(
   match decl.from_states {
     None => true
     Some(fs) => {
-      let cur_st = row_state_str(engine, Some(row), decl.target_ent)
+      let cur_st = row_col_str(Some(row), decl.from_state_col)
       match cur_st {
         Some(s) => {
           if string_in_ro(fs, s) {
@@ -386,8 +407,9 @@ fn allows_candidate_row(
           }
           // Rule 6: retain candidate if already reached in this transaction and still in reached_state
           match (decl.transition_tag, decl.reached_state) {
-            (Some(tag), Some(rs)) =>
-              if s == rs &&
+            (Some(tag), Some(rs)) => {
+              let r_cur = row_col_str(Some(row), decl.reached_state_col)
+              if r_cur == Some(rs) &&
                 reached.contains({
                   transition_tag: tag,
                   entity: decl.target_ent,
@@ -396,6 +418,7 @@ fn allows_candidate_row(
                 }) {
                 return true
               }
+            }
             _ => ()
           }
           false
@@ -1117,20 +1140,27 @@ fn apply_validated_effect(
   if decl.pure_born && existing is Some(_) {
     raise EngineError::Refused(code="DUPLICATE_PRIMARY_KEY:\{decl.target_ent}")
   }
-  let state_col = entity_state_col_name(engine, decl.target_ent)
-  let before_state = row_state_str(engine, existing, decl.target_ent)
+  let target_state_cols = engine.entity_state_cols
+    .get(decl.target_ent)
+    .unwrap_or([])
+  let before_from_state = row_col_str(existing, decl.from_state_col)
+  let before_valid_from_state = row_col_str(existing, decl.valid_from_state_col)
+  let before_reached_state = row_col_str(existing, decl.reached_state_col)
   let is_birth_write = existing is None && (decl.pure_born || decl.key_or_born)
 
   let mut writes_state = false
   for op in ops {
-    if op.1 == state_col {
-      writes_state = true
+    for sc in target_state_cols {
+      if op.1 == sc {
+        writes_state = true
+        break
+      }
     }
   }
   if !is_birth_write && writes_state {
     match decl.from_states {
       Some(fs) =>
-        match before_state {
+        match before_from_state {
           Some(bs) =>
             if !string_in_ro(fs, bs) {
               raise EngineError::SafetyViolation(
@@ -1148,7 +1178,7 @@ fn apply_validated_effect(
     }
     match decl.valid_from_states {
       Some(vfs) =>
-        match before_state {
+        match before_valid_from_state {
           Some(bs) =>
             if !string_in_ro(vfs, bs) {
               raise EngineError::SafetyViolation(
@@ -1195,7 +1225,14 @@ fn apply_validated_effect(
             detail="\{decl.name} wrote non-Add value",
           )
         }
-        if col == state_col {
+        let mut is_st_col = false
+        for sc in target_state_cols {
+          if col == sc {
+            is_st_col = true
+            break
+          }
+        }
+        if is_st_col {
           match v {
             @driver.SqlValue::Text(sv) =>
               if !string_in_ro(decl.to_states, sv) {
@@ -1228,9 +1265,10 @@ fn apply_validated_effect(
     }
   }
 
-  let after_state = row_state_str(engine, Some(row), decl.target_ent)
+  let after_reached_state = row_col_str(Some(row), decl.reached_state_col)
   match decl.reached_state {
-    Some(rs) => after_state == Some(rs) && before_state != Some(rs)
+    Some(rs) =>
+      after_reached_state == Some(rs) && before_reached_state != Some(rs)
     None => false
   }
 }
@@ -1356,9 +1394,14 @@ fn execute_layer_fold(
     }
     if da.target_ent == db.target_ent && ia.target_pk == ib.target_pk {
       if !da.pure_born && !db.pure_born && !da.key_or_born && !db.key_or_born {
-        match (da.from_states, db.from_states) {
-          (Some(fa), Some(fb)) => if string_ro_disjoint(fa, fb) { return false }
-          _ => ()
+        if da.from_state_col == db.from_state_col {
+          match (da.from_states, db.from_states) {
+            (Some(fa), Some(fb)) =>
+              if string_ro_disjoint(fa, fb) {
+                return false
+              }
+            _ => ()
+          }
         }
       }
       return col_map_intersects(da.all_w_cols, db.all_w_cols)
@@ -1700,10 +1743,9 @@ fn execute_layer_fold(
             target_state: rs,
           }
           if reached.contains(rkey) &&
-            row_state_str(
-              engine,
+            row_col_str(
               b_state.get_row(decl.target_ent, inv.target_pk),
-              decl.target_ent,
+              decl.reached_state_col,
             ) ==
             Some(rs) {
             return (RunStepKind::Reached, Map([]), Map([]), b_state)
@@ -1726,7 +1768,7 @@ fn execute_layer_fold(
           Some(fs) => {
             let row_chk = b_state.get_row(decl.target_ent, inv.target_pk)
             if row_chk is Some(_) || !decl.key_or_born {
-              match row_state_str(engine, row_chk, decl.target_ent) {
+              match row_col_str(row_chk, decl.from_state_col) {
                 Some(st_chk) =>
                   if !string_in_ro(fs, st_chk) {
                     return (RunStepKind::Skipped, Map([]), Map([]), b_state)
@@ -2196,7 +2238,7 @@ fn execute_layer_fold(
 
   for ent_spec in engine.plan.entities() {
     let ent = ent_spec.name()
-    let sc = entity_state_col_name(engine, ent)
+    let scs = engine.entity_state_cols.get(ent).unwrap_or([])
     let rids = nxt.sorted_row_ids(ent)
     for rid in rids {
       let o_row = s0.get_row(ent, rid)
@@ -2241,23 +2283,25 @@ fn execute_layer_fold(
           None => ()
         }
       }
-      let new_st = match r_row.get(sc) {
-        Some(@driver.SqlValue::Text(s)) => Some(s)
-        _ => None
-      }
-      let old_st = row_state_str(engine, o_row, ent)
-      match new_st {
-        Some(ns) =>
-          if o_row is None || old_st != Some(ns) {
-            emitted_triggers.push({
-              is_born: false,
-              entity: ent,
-              state: ns,
-              row_id: rid,
-            })
-            entered_states.push((ent, ns, rid))
-          }
-        None => ()
+      for sc in scs {
+        let new_st = match r_row.get(sc) {
+          Some(@driver.SqlValue::Text(s)) => Some(s)
+          _ => None
+        }
+        let old_st = row_col_str(o_row, sc)
+        match new_st {
+          Some(ns) =>
+            if o_row is None || old_st != Some(ns) {
+              emitted_triggers.push({
+                is_born: false,
+                entity: ent,
+                state: ns,
+                row_id: rid,
+              })
+              entered_states.push((ent, ns, rid))
+            }
+          None => ()
+        }
       }
     }
     let s0_rids = s0.sorted_row_ids(ent)

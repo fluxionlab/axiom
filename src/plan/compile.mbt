@@ -59,73 +59,6 @@ fn check_json_object_keys(
 }
 
 ///|
-fn validate_expr_structural_bounds(
-  expr : @ontology.Expr,
-  decl_name : String,
-) -> Unit raise PlanError {
-  match expr {
-    @ontology.Expr::LitInt(_)
-    | @ontology.Expr::LitDecimal(..)
-    | @ontology.Expr::LitString(_)
-    | @ontology.Expr::LitBool(_)
-    | @ontology.Expr::LitNull
-    | @ontology.Expr::TargetCol(..)
-    | @ontology.Expr::CauseCol(..)
-    | @ontology.Expr::JoinCol(..)
-    | @ontology.Expr::Param(_)
-    | @ontology.Expr::ArgField(_)
-    | @ontology.Expr::TargetPk
-    | @ontology.Expr::TargetVersion
-    | @ontology.Expr::CausePk
-    | @ontology.Expr::CallerId
-    | @ontology.Expr::NowMs => ()
-    @ontology.Expr::EntityCol(row_id_expr~, ..) =>
-      validate_expr_structural_bounds(row_id_expr, decl_name)
-    @ontology.Expr::Unary(_, inner) =>
-      validate_expr_structural_bounds(inner, decl_name)
-    @ontology.Expr::Binary(_, lhs, rhs) => {
-      validate_expr_structural_bounds(lhs, decl_name)
-      validate_expr_structural_bounds(rhs, decl_name)
-    }
-    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
-      validate_expr_structural_bounds(cond, decl_name)
-      validate_expr_structural_bounds(then_expr, decl_name)
-      validate_expr_structural_bounds(else_expr, decl_name)
-    }
-    @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
-      validate_expr_structural_bounds(col_expr, decl_name)
-      validate_expr_structural_bounds(fallback, decl_name)
-    }
-    @ontology.Expr::RoundDiv(lhs~, rhs~, out_scale~, ..) => {
-      match check_round_div_scale(out_scale) {
-        Some(reason) =>
-          raise PlanError::InvalidCauseTrigger(decl=decl_name, reason~)
-        None => ()
-      }
-      validate_expr_structural_bounds(lhs, decl_name)
-      validate_expr_structural_bounds(rhs, decl_name)
-    }
-    @ontology.Expr::JsonObject(fields~) => {
-      match check_json_object_keys(fields) {
-        Some(reason) =>
-          raise PlanError::InvalidCauseTrigger(decl=decl_name, reason~)
-        None => ()
-      }
-      for kv in fields {
-        validate_expr_structural_bounds(kv.1, decl_name)
-      }
-    }
-    @ontology.Expr::InParam(expr~, ..)
-    | @ontology.Expr::NotInParam(expr~, ..) =>
-      validate_expr_structural_bounds(expr, decl_name)
-    @ontology.Expr::StartsWith(expr~, prefix~) => {
-      validate_expr_structural_bounds(expr, decl_name)
-      validate_expr_structural_bounds(prefix, decl_name)
-    }
-  }
-}
-
-///|
 /// Statically infers the `@ontology.ColumnValueType` of a closed `Expr` when determinable,
 /// used to validate `InParam`/`NotInParam`/`StartsWith` operand compatibility (`F-03`).
 fn infer_static_expr_type_in_plan(
@@ -937,6 +870,162 @@ fn validate_gate_predicate_expr(
 }
 
 ///|
+/// Validates `CheckConstraint::Predicate` after Pass 0a has indexed all entities and columns
+/// (`R3-A-03`): permits only same-entity non-derived scalar columns and pure scalar expressions;
+/// forbids cross-entity `TargetCol`, derived columns, `RoundDiv` (PG `0A000` subquery prohibition),
+/// `TargetVersion`, `Param`, `InParam`, `NotInParam`, `EntityCol`, `CallerId`, `NowMs`, `CauseCol`,
+/// `CausePk`, `JoinCol`, `ArgField`, `VisibleOr`, and non-Text `StartsWith`.
+fn validate_check_predicate_expr(
+  ctx : CompileCtx,
+  ent_name : String,
+  chk_name : String,
+  expr : @ontology.Expr,
+) -> Unit raise PlanError {
+  let ctx_label = "check_constraint:\{ent_name}.\{chk_name}"
+  match expr {
+    @ontology.Expr::LitInt(_)
+    | @ontology.Expr::LitDecimal(..)
+    | @ontology.Expr::LitString(_)
+    | @ontology.Expr::LitBool(_)
+    | @ontology.Expr::LitNull
+    | @ontology.Expr::TargetPk => ()
+    @ontology.Expr::TargetCol(entity~, col~) => {
+      if entity != ent_name {
+        raise PlanError::InvalidCauseTrigger(
+          decl=ctx_label,
+          reason="CheckConstraint::Predicate TargetCol entity '\{entity}' does not match entity '\{ent_name}'",
+        )
+      }
+      if col != "id" {
+        match ctx.columns.get(@ontology.ColRef::new(entity, col)) {
+          None =>
+            raise PlanError::UnknownColumn(entity~, col~, context=ctx_label)
+          Some(cdecl) => {
+            if cdecl.role == @ontology.ColumnRoleKind::Derived {
+              raise PlanError::InvalidCauseTrigger(
+                decl=ctx_label,
+                reason="CheckConstraint::Predicate cannot reference derived column '\{entity}.\{col}'",
+              )
+            }
+            match cdecl.value_type {
+              @ontology.ColumnValueType::Text
+              | @ontology.ColumnValueType::Int64
+              | @ontology.ColumnValueType::Bool
+              | @ontology.ColumnValueType::Decimal(..)
+              | @ontology.ColumnValueType::Bytes
+              | @ontology.ColumnValueType::TimestampMs
+              | @ontology.ColumnValueType::Json => ()
+              @ontology.ColumnValueType::Vector(..)
+              | @ontology.ColumnValueType::TextArray
+              | @ontology.ColumnValueType::IntArray =>
+                raise PlanError::InvalidCauseTrigger(
+                  decl=ctx_label,
+                  reason="CheckConstraint::Predicate column '\{entity}.\{col}' must be a scalar column type",
+                )
+            }
+          }
+        }
+      }
+    }
+    @ontology.Expr::RoundDiv(..) =>
+      raise PlanError::InvalidCauseTrigger(
+        decl=ctx_label,
+        reason="CheckConstraint::Predicate cannot reference RoundDiv (PostgreSQL forbids subqueries in CHECK constraints)",
+      )
+    @ontology.Expr::TargetVersion =>
+      raise PlanError::InvalidCauseTrigger(
+        decl=ctx_label,
+        reason="CheckConstraint::Predicate cannot reference TargetVersion",
+      )
+    @ontology.Expr::Param(p) =>
+      raise PlanError::InvalidCauseTrigger(
+        decl=ctx_label,
+        reason="CheckConstraint::Predicate cannot reference Param '\{p}'",
+      )
+    @ontology.Expr::InParam(param~, ..) =>
+      raise PlanError::InvalidCauseTrigger(
+        decl=ctx_label,
+        reason="CheckConstraint::Predicate cannot reference InParam '\{param}'",
+      )
+    @ontology.Expr::NotInParam(param~, ..) =>
+      raise PlanError::InvalidCauseTrigger(
+        decl=ctx_label,
+        reason="CheckConstraint::Predicate cannot reference NotInParam '\{param}'",
+      )
+    @ontology.Expr::EntityCol(entity~, col~, ..) =>
+      raise PlanError::InvalidCauseTrigger(
+        decl=ctx_label,
+        reason="CheckConstraint::Predicate cannot reference EntityCol '\{entity}.\{col}'",
+      )
+    @ontology.Expr::CallerId =>
+      raise PlanError::InvalidCauseTrigger(
+        decl=ctx_label,
+        reason="CheckConstraint::Predicate cannot reference CallerId",
+      )
+    @ontology.Expr::NowMs =>
+      raise PlanError::InvalidCauseTrigger(
+        decl=ctx_label,
+        reason="CheckConstraint::Predicate cannot reference NowMs",
+      )
+    @ontology.Expr::CauseCol(entity~, col~) =>
+      raise PlanError::InvalidCauseTrigger(
+        decl=ctx_label,
+        reason="CheckConstraint::Predicate cannot reference CauseCol '\{entity}.\{col}'",
+      )
+    @ontology.Expr::CausePk =>
+      raise PlanError::InvalidCauseTrigger(
+        decl=ctx_label,
+        reason="CheckConstraint::Predicate cannot reference CausePk",
+      )
+    @ontology.Expr::JoinCol(join_alias~, col~) =>
+      raise PlanError::InvalidCauseTrigger(
+        decl=ctx_label,
+        reason="CheckConstraint::Predicate cannot reference JoinCol '\{join_alias}.\{col}'",
+      )
+    @ontology.Expr::ArgField(f) =>
+      raise PlanError::InvalidCauseTrigger(
+        decl=ctx_label,
+        reason="CheckConstraint::Predicate cannot reference ArgField '\{f}'",
+      )
+    @ontology.Expr::VisibleOr(..) =>
+      raise PlanError::InvalidCauseTrigger(
+        decl=ctx_label,
+        reason="CheckConstraint::Predicate cannot reference VisibleOr",
+      )
+    @ontology.Expr::Unary(_, inner) =>
+      validate_check_predicate_expr(ctx, ent_name, chk_name, inner)
+    @ontology.Expr::Binary(_, lhs, rhs) => {
+      validate_check_predicate_expr(ctx, ent_name, chk_name, lhs)
+      validate_check_predicate_expr(ctx, ent_name, chk_name, rhs)
+    }
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
+      validate_check_predicate_expr(ctx, ent_name, chk_name, cond)
+      validate_check_predicate_expr(ctx, ent_name, chk_name, then_expr)
+      validate_check_predicate_expr(ctx, ent_name, chk_name, else_expr)
+    }
+    @ontology.Expr::JsonObject(fields~) => {
+      match check_json_object_keys(fields) {
+        Some(reason) =>
+          raise PlanError::InvalidCauseTrigger(decl=ctx_label, reason~)
+        None => ()
+      }
+      for kv in fields {
+        validate_check_predicate_expr(ctx, ent_name, chk_name, kv.1)
+      }
+    }
+    @ontology.Expr::StartsWith(expr=s_expr, prefix~) => {
+      validate_check_predicate_expr(ctx, ent_name, chk_name, s_expr)
+      validate_check_predicate_expr(ctx, ent_name, chk_name, prefix)
+      match check_starts_with_types(ctx, s_expr, prefix, Map([]), Map([])) {
+        Some(reason) =>
+          raise PlanError::InvalidCauseTrigger(decl=ctx_label, reason~)
+        None => ()
+      }
+    }
+  }
+}
+
+///|
 fn validate_write_stmt(
   ctx : CompileCtx,
   stmt : @ontology.TransitionStmt,
@@ -1163,6 +1252,12 @@ fn resolve_and_validate_state_set_col(
   label : String,
   decl_name : String,
 ) -> String? raise PlanError {
+  if states.length() == 0 {
+    raise PlanError::InvalidCauseTrigger(
+      decl=decl_name,
+      reason="\{label} must not be empty on entity '\{target_ent}'",
+    )
+  }
   if target_state_cols.length() == 0 {
     raise PlanError::InvalidCauseTrigger(
       decl=decl_name,
@@ -1381,7 +1476,7 @@ fn normalize_and_validate_decl(
         )
       }
     }
-    @ontology.MatchSpec::MatchByColEq(target_col~, extra_filter~, ..) => {
+    @ontology.MatchSpec::MatchByColEq(target_col~, scalar~, extra_filter~) => {
       if target_col != "id" &&
         !ctx.columns.contains(@ontology.ColRef::new(target_ent, target_col)) {
         raise PlanError::UnknownColumn(
@@ -1389,6 +1484,26 @@ fn normalize_and_validate_decl(
           col=target_col,
           context="MatchByColEq:\{name}",
         )
+      }
+      match scalar {
+        @ontology.ScalarRef::ParamScalar(p) =>
+          match param_types.get(p) {
+            Some(vt) =>
+              if is_array_param_type(vt) {
+                raise PlanError::InvalidCauseTrigger(
+                  decl=name,
+                  reason="MatchByColEq ParamScalar '\{p}' cannot use array parameter type (only allowed in InParam/NotInParam)",
+                )
+              }
+            None =>
+              if param_types.length() > 0 {
+                raise PlanError::InvalidCauseTrigger(
+                  decl=name,
+                  reason="MatchByColEq ParamScalar references undeclared parameter '\{p}'",
+                )
+              }
+          }
+        _ => ()
       }
       match extra_filter {
         Some(ef) =>
@@ -1470,6 +1585,7 @@ fn normalize_and_validate_decl(
     target_ent,
     body,
     is_pure_born~,
+    is_key_or_born~,
     state_cols=target_state_cols,
   )
 
@@ -1482,10 +1598,22 @@ fn normalize_and_validate_decl(
     )
   }
 
-  // `F-06`: Static safety prohibitions for physical row deletion:
+  // `F-06` & `R3-A-10`: Static safety prohibitions for physical row deletion:
   // 1) Pure Fact / append-only entities (no mutable non-derived non-id column) cannot be deleted;
-  // 2) Parent entities referenced by any active incoming child foreign key cannot be deleted without cascade protection.
+  // 2) `KeyedProjection` host entities cannot be explicitly deleted (even with extra Registered/State cols);
+  // 3) Parent entities referenced by any active incoming child foreign key cannot be deleted without cascade protection.
   if effects.deletes_row {
+    for dcol in target_spec.derived() {
+      match dcol.def() {
+        @ontology.DerivedDef::KeyedProjection(..) =>
+          raise PlanError::DeleteForbidden(
+            decl=name,
+            entity=target_ent,
+            reason="cannot explicitly delete from KeyedProjection host entity '\{target_ent}'",
+          )
+        _ => ()
+      }
+    }
     let mut has_mutable_col = false
     for c in target_spec.columns() {
       if c.name == "id" {
@@ -2008,6 +2136,8 @@ fn normalize_and_validate_decl(
     valid_from_states,
     valid_from_state_col,
     to_states: effects.to_states,
+    born_to_states: effects.born_to_states,
+    existing_to_states: effects.existing_to_states,
     shared_transition,
     w_cols: effects.w_cols,
     fact_init_cols: effects.fact_init_cols,
@@ -2188,21 +2318,9 @@ pub fn compile_modules(
             ctx.neq_checks[(ent.name(), col_a, col_b)] = true
             ctx.neq_checks[(ent.name(), col_b, col_a)] = true
           }
-          @ontology.CheckConstraint::Predicate(name=chk_name, expr~) => {
-            validate_expr_structural_bounds(
-              expr,
-              "check_constraint:\{chk_name}",
-            )
-            for cr in @ontology.extract_expr_reads(expr) {
-              if cr.col != "id" && !ctx.columns.contains(cr) {
-                raise PlanError::UnknownColumn(
-                  entity=cr.entity,
-                  col=cr.col,
-                  context="check_constraint:\{chk_name}",
-                )
-              }
-            }
-          }
+          @ontology.CheckConstraint::Predicate(..) =>
+            // Validated after Pass 0a finishes indexing all entities and columns (`R3-A-03`).
+            ()
         }
       }
       for g in ent.gates() {
@@ -2247,7 +2365,18 @@ pub fn compile_modules(
   }
   ctx.entity_names.sort_by(String::lexical_compare)
 
-  // Validate GateDecl.predicate after all entities and columns across all modules are indexed (R2-A-04).
+  // Validate CheckConstraint::Predicate and GateDecl.predicate after all entities and columns
+  // across all modules are indexed (`R3-A-03`, `R2-A-04`).
+  for ent_name in ctx.entity_names {
+    let ent = ctx.entities[ent_name]
+    for chk in ent.checks() {
+      match chk {
+        @ontology.CheckConstraint::Predicate(name=chk_name, expr~) =>
+          validate_check_predicate_expr(ctx, ent_name, chk_name, expr)
+        @ontology.CheckConstraint::NeqCols(..) => ()
+      }
+    }
+  }
   for g in ctx.all_gates {
     validate_gate_predicate_expr(ctx, g.entity(), g.name(), g.predicate())
   }
@@ -2541,6 +2670,24 @@ pub fn compile_modules(
   let (derived_graph, _, closure_map) = validate_and_build_graph1(
     ctx, all_policies,
   )
+  // `R3-A-10` defense-in-depth: ensure after Graph-1 indexing that no KeyedProjection host has explicit Delete.
+  for d in all_norm_decls {
+    if d.deletes_row {
+      for cr, def in ctx.derived_defs {
+        if cr.entity == d.target_ent {
+          match def {
+            @ontology.DerivedDef::KeyedProjection(..) =>
+              raise PlanError::DeleteForbidden(
+                decl=d.name,
+                entity=d.target_ent,
+                reason="cannot explicitly delete from KeyedProjection host entity '\{d.target_ent}'",
+              )
+            _ => ()
+          }
+        }
+      }
+    }
+  }
   validate_all_interactions_privacy_flow(
     ctx, all_policies, closure_map, timer_targets, all_outboxes, all_timers, all_external_processes,
   )
@@ -2567,6 +2714,30 @@ pub fn compile_modules(
       cascade_graph_base.max_layers,
       closure_map,
     )
+    // `R3-A-07`: Validate reachable cascade rules' MatchByColEq(ParamScalar) against this interaction's param types.
+    let inter_pt : Map[String, @ontology.ColumnValueType] = Map([])
+    for p in ctx.all_interactions[i_idx].params {
+      inter_pt[p.name] = p.value_type
+    }
+    for rr in reach_rules {
+      match rr.match_spec {
+        @ontology.MatchSpec::MatchByColEq(
+          scalar=@ontology.ScalarRef::ParamScalar(p),
+          ..
+        ) =>
+          match inter_pt.get(p) {
+            Some(vt) =>
+              if is_array_param_type(vt) {
+                raise PlanError::InvalidCauseTrigger(
+                  decl="\{ctx.all_interactions[i_idx].name}:\{rr.name}",
+                  reason="MatchByColEq ParamScalar '\{p}' cannot use array parameter type (only allowed in InParam/NotInParam)",
+                )
+              }
+            None => ()
+          }
+        _ => ()
+      }
+    }
     interaction_layer_plans.push(lplans)
     interaction_layer_decls.push(ldecls)
     interaction_checks_visited.push(visited)

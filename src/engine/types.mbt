@@ -518,6 +518,8 @@ pub struct Engine {
   priv derived_defs : Map[@ontology.ColRef, @ontology.DerivedDef]
   priv mutable_cols : Map[@ontology.ColRef, Bool]
   priv entity_state_col : Map[String, String]
+  priv entity_state_cols : Map[String, Array[String]]
+  priv state_col_by_state : Map[(String, String), String]
   priv outboxes_by_ent : Map[String, Array[@ontology.OutboxDecl]]
   priv timers_by_ent : Map[String, Array[@ontology.TimerDecl]]
   priv timer_by_name : Map[String, @ontology.TimerDecl]
@@ -551,6 +553,8 @@ pub fn Engine::new(
   let derived_defs : Map[@ontology.ColRef, @ontology.DerivedDef] = Map([])
   let mutable_cols : Map[@ontology.ColRef, Bool] = Map([])
   let entity_state_col : Map[String, String] = Map([])
+  let entity_state_cols : Map[String, Array[String]] = Map([])
+  let state_col_by_state : Map[(String, String), String] = Map([])
   let outboxes_by_ent : Map[String, Array[@ontology.OutboxDecl]] = Map([])
   let timers_by_ent : Map[String, Array[@ontology.TimerDecl]] = Map([])
   let timer_by_name : Map[String, @ontology.TimerDecl] = Map([])
@@ -590,10 +594,17 @@ pub fn Engine::new(
       col_types[cr] = c.value_type
       match c.role {
         @ontology.ColumnRoleKind::Registered => mutable_cols[cr] = true
-        @ontology.ColumnRoleKind::State(..) => {
+        @ontology.ColumnRoleKind::State(states~, ..) => {
           mutable_cols[cr] = true
           if !entity_state_col.contains(ent.name()) {
             entity_state_col[ent.name()] = c.name
+          }
+          match entity_state_cols.get(ent.name()) {
+            Some(arr) => arr.push(c.name)
+            None => entity_state_cols[ent.name()] = [c.name]
+          }
+          for st in states {
+            state_col_by_state[(ent.name(), st)] = c.name
           }
         }
         _ => ()
@@ -616,6 +627,8 @@ pub fn Engine::new(
     derived_defs,
     mutable_cols,
     entity_state_col,
+    entity_state_cols,
+    state_col_by_state,
     outboxes_by_ent,
     timers_by_ent,
     timer_by_name,
