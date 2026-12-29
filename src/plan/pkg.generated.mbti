@@ -117,6 +117,7 @@ pub(all) struct CompiledInteractionPlan {
   layers : ReadOnlyArray[CompiledLayerPlan]
   touched_entities : ReadOnlyArray[String]
   required_scc_gates : ReadOnlyArray[Int64]
+  required_erasure_gates : ReadOnlyArray[Int64]
 }
 
 #derive(Eq, @debug.Debug)
@@ -231,9 +232,11 @@ pub(all) enum NearestExecutionMode {
 #derive(Eq, @debug.Debug)
 pub(all) struct SubjectErasurePlan {
   subject_entity : String
+  erasure_gate_id : Int64
   targets : ReadOnlyArray[SubjectErasureTarget]
   guarded_child_refs : ReadOnlyArray[(String, String, String)]
   guarded_descendant_paths : ReadOnlyArray[ReadOnlyArray[SubjectPathHop]]
+  covered_entities : ReadOnlyArray[String]
 }
 
 #derive(Eq, @debug.Debug)

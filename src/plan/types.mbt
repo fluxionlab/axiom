@@ -168,7 +168,8 @@ pub(all) struct CompiledLayerPlan {
 }
 
 ///|
-/// Compiled per-interaction plan including isolation, layered schedule, and `G_tbl` SCC gates.
+/// Compiled per-interaction plan including isolation, layered schedule, `G_tbl` SCC gates,
+/// and shared `AdvisoryFairnessGate` subject-erasure gate IDs (`D-05.3`, `N-06`).
 #derive(Eq, Debug)
 pub(all) struct CompiledInteractionPlan {
   name : String
@@ -178,6 +179,7 @@ pub(all) struct CompiledInteractionPlan {
   layers : ReadOnlyArray[CompiledLayerPlan]
   touched_entities : ReadOnlyArray[String]
   required_scc_gates : ReadOnlyArray[Int64]
+  required_erasure_gates : ReadOnlyArray[Int64]
 }
 
 ///|
@@ -232,10 +234,13 @@ pub(all) struct SubjectErasureTarget {
 }
 
 ///|
-/// Compiled cross-database erasure plan for a single `subject_entity` (`D-09.3`).
+/// Compiled cross-database erasure plan for a single `subject_entity` (`D-09.3`, `D-05.3`).
 #derive(Eq, Debug)
 pub(all) struct SubjectErasurePlan {
   subject_entity : String
+  /// Deterministic positive advisory fairness gate ID in `1..9999` (strictly below
+  /// `G_tbl` SCC gates `10001+`, ordered by `subject_entity` lexical order, `D-05.3`).
+  erasure_gate_id : Int64
   targets : ReadOnlyArray[SubjectErasureTarget]
   /// Direct (1-hop) child entities referencing `subject_entity` via FK/ImmutableRef/Personal path
   /// that must reject late writes once `subject_entity._erased = TRUE`.
@@ -244,6 +249,9 @@ pub(all) struct SubjectErasurePlan {
   /// descendant paths from any entity to `subject_entity` (covering descendants without own
   /// `Personal` columns and `parent_ref_col != "id"`, `DEF-C45-01`).
   guarded_descendant_paths : ReadOnlyArray[ReadOnlyArray[SubjectPathHop]]
+  /// Sorted deduplicated union of `{subject_entity}` plus all target, hop, and guarded
+  /// descendant entities covered by this erasure plan (single source of truth for `N-03`/`N-06`).
+  covered_entities : ReadOnlyArray[String]
 }
 
 ///|

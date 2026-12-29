@@ -3759,9 +3759,26 @@ async fn Engine::execute_dispatch_body_in_tx(
   input : DispatchInput,
   attempt : Int32,
   skip_scc_gates~ : Bool = false,
+  skip_erasure_gates~ : Bool = false,
+  acquired_erasure_gates~ : Map[Int64, Bool]? = None,
   fired_timer_disarmed~ : (String, String, String)? = None,
   skip_ep_arm~ : (String, String)? = None,
 ) -> DispatchResult raise EngineError {
+  // 0. Acquire shared `AdvisoryFairnessGate` subject-erasure locks (`1..9999` ASC) BEFORE
+  //    `G_tbl` SCC gates and any row locks (`D-05.3`, `N-03`, `N-06`). Zero SQL when empty!
+  let held_erasure_gates : Map[Int64, Bool] = match acquired_erasure_gates {
+    Some(m) => m
+    None => Map([])
+  }
+  if !skip_erasure_gates && compiled_inter.required_erasure_gates.length() > 0 {
+    let eg_arr : Array[Int64] = []
+    for gid in compiled_inter.required_erasure_gates {
+      eg_arr.push(gid)
+      held_erasure_gates[gid] = true
+    }
+    let _ = self.acquire_erasure_gates_in_tx(tx, eg_arr, exclusive=false)
+  }
+
   // 1. Acquire `G_tbl` SCC advisory lock gates (`scc_gate_id ASC`) before any row lock (D-06.1)
   if !skip_scc_gates && compiled_inter.required_scc_gates.length() > 0 {
     let gate_arr : Array[Int64] = []
@@ -3789,9 +3806,11 @@ async fn Engine::execute_dispatch_body_in_tx(
     param_types[p.name] = p.value_type
   }
 
+  let tx_locked_entities : Map[String, Bool] = Map([])
+
   // 1c. Enforce in-transaction caller qualification re-verification & `caller_policy` (D-06.3, D-03)
   self.enforce_caller_policy_in_tx(
-    tx, compiled_inter, inter_decl, root_decls, rule_decls, input, param_types,
+    tx, compiled_inter, inter_decl, root_decls, rule_decls, input, param_types, tx_locked_entities,
   )
 
   // 1d. O3: Idempotency key replay check STRICTLY AFTER caller policy & BEFORE private business state
@@ -3855,7 +3874,6 @@ async fn Engine::execute_dispatch_body_in_tx(
   let tx_visited_states_by_row : Map[(String, String), Array[String?]] = Map([])
   let tx_initial_col_vals : Map[(String, String, String), @driver.SqlValue] = Map([],
   )
-  let tx_locked_entities : Map[String, Bool] = Map([])
   let mut used_dispatch_reached = false
   let mut pending_triggers : Array[EmittedTrigger]? = None
   let mut layer : Int32 = 0
@@ -4704,6 +4722,14 @@ async fn Engine::execute_dispatch_body_in_tx(
   }
 
   // Enforce in-transaction subject-erasure tombstone guard (`FOR SHARE`) before commit (`D-09.3`)
+  // N-06: Mechanical fail-closed inclusion check verifying every touched/locked entity covered
+  // by any SubjectErasurePlan had its shared AdvisoryFairnessGate acquired before row locks.
+  self.verify_erasure_gate_footprint(
+    compiled_inter.name,
+    touched_ids_by_ent,
+    tx_locked_entities,
+    held_erasure_gates,
+  )
   self.enforce_subject_not_erased_in_tx(tx, touched_ids_by_ent)
 
   // Cleanup `_DispatchReached_` for this transaction (fixed 1 statement when used)
@@ -4961,6 +4987,7 @@ async fn Engine::enforce_caller_policy_in_tx(
   rule_decls : Array[RuntimeDecl],
   input : DispatchInput,
   param_types : Map[String, @ontology.ColumnValueType],
+  tx_locked_entities : Map[String, Bool],
 ) -> Unit raise EngineError {
   if !inter_decl.reverify_caller_in_tx && inter_decl.caller_policy is None {
     return
@@ -5183,6 +5210,7 @@ async fn Engine::enforce_caller_policy_in_tx(
       let pks = lock_pks_by_ent[ent]
       pks.sort_by(String::lexical_compare)
       if pks.length() > 0 {
+        tx_locked_entities[ent] = true
         let for_share = !write_targets.contains(ent)
         let _ = self.execute_ordered_lateral_lock(
           @kernel.Cap::mint(),

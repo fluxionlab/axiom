@@ -501,14 +501,272 @@ async fn Engine::enforce_subject_not_erased_in_tx(
 }
 
 ///|
-/// Single-transaction cross-database subject erasure (`D-09.3`, `REQ-09 C5`):
+fn encode_erasure_path_hops_key(
+  hops : ReadOnlyArray[@plan.SubjectPathHop],
+) -> String {
+  if hops.length() == 0 {
+    return ""
+  }
+  let buf = StringBuilder()
+  for i = 0; i < hops.length(); i = i + 1 {
+    if i > 0 {
+      buf.write_char('/')
+    }
+    let h = hops[i]
+    buf.write_string(
+      "\{h.from_entity}.\{h.fk_col}->\{h.to_entity}.\{h.parent_ref_col}",
+    )
+  }
+  buf.to_string()
+}
+
+///|
+/// Deterministically orders `SubjectErasurePlan.targets` by
+/// `(G_tbl.entity_lock_order, entity, path_hops.length(), path_hops_key)` (`D-05.3`, `N-03`).
+/// Shared by both `Engine::erase_subject` and `Engine::compile_erase_subject_sql`.
+fn Engine::sort_erasure_targets(
+  self : Engine,
+  targets : ReadOnlyArray[@plan.SubjectErasureTarget],
+) -> Array[@plan.SubjectErasureTarget] {
+  let erase_lock_ord : Map[String, Int32] = Map([])
+  for pair in self.plan.table_write_graph().entity_lock_order {
+    erase_lock_ord[pair.0] = pair.1
+  }
+  let sorted : Array[@plan.SubjectErasureTarget] = []
+  for tgt in targets {
+    sorted.push(tgt)
+  }
+  sorted.sort_by(fn(a, b) {
+    let oa = erase_lock_ord.get(a.entity).unwrap_or(999999)
+    let ob = erase_lock_ord.get(b.entity).unwrap_or(999999)
+    let c1 = oa.compare(ob)
+    if c1 != 0 {
+      c1
+    } else {
+      let c2 = a.entity.lexical_compare(b.entity)
+      if c2 != 0 {
+        c2
+      } else {
+        let c3 = a.path_hops.length().compare(b.path_hops.length())
+        if c3 != 0 {
+          c3
+        } else {
+          encode_erasure_path_hops_key(a.path_hops).lexical_compare(
+            encode_erasure_path_hops_key(b.path_hops),
+          )
+        }
+      }
+    }
+  })
+  sorted
+}
+
+///|
+/// Acquires deduplicated, ascending `AdvisoryFairnessGate` erasure locks (`1..9999`) inside
+/// the active transaction (`exclusive=false` for write paths, `exclusive=true` for `erase_subject`).
+/// Executes zero SQL when `gate_ids` is empty (`D-05.3`, `N-03`).
+async fn Engine::acquire_erasure_gates_in_tx(
+  self : Engine,
+  tx : &@driver.TransactionConn,
+  gate_ids : Array[Int64],
+  exclusive~ : Bool,
+) -> Array[@sql_compiler.PlanOpTag] raise EngineError {
+  if gate_ids.length() == 0 {
+    return []
+  }
+  let sorted : Array[Int64] = []
+  let seen : Map[Int64, Bool] = Map([])
+  for gid in gate_ids {
+    if gid > 0L && !seen.contains(gid) {
+      seen[gid] = true
+      sorted.push(gid)
+    }
+  }
+  sorted.sort_by(Int64::compare)
+  let tags : Array[@sql_compiler.PlanOpTag] = []
+  for gid in sorted {
+    let op = @sql_compiler.compile_advisory_fairness_gate_op(gid, exclusive~)
+    let sql = match op {
+      @sql_compiler.SqlPlanOp::AdvisoryFairnessGate(sql~, ..) => sql
+      _ => ""
+    }
+    let _ = tx.query(sql, [@driver.SqlValue::Int(gid)]) catch {
+      err => raise map_tx_error(err, tx, during_commit=false)
+    }
+    let tag = op.op_tag()
+    self.record_executed_op_tag(tag)
+    tags.push(tag)
+  }
+  tags
+}
+
+///|
+/// Returns sorted, deduplicated `erasure_gate_id`s (`1..9999`) for all `SubjectErasurePlan`s
+/// whose `covered_entities` intersects `entities` (`N-03`, `N-06`).
+fn Engine::collect_erasure_gates_for_entities(
+  self : Engine,
+  entities : Array[String],
+) -> Array[Int64] {
+  let eplans = self.plan.erasure_plans()
+  if eplans.length() == 0 || entities.length() == 0 {
+    return []
+  }
+  let ent_set : Map[String, Bool] = Map([])
+  for e in entities {
+    ent_set[e] = true
+  }
+  let seen : Map[Int64, Bool] = Map([])
+  let out : Array[Int64] = []
+  for ep in eplans {
+    for cov in ep.covered_entities {
+      if ent_set.contains(cov) {
+        if ep.erasure_gate_id > 0L && !seen.contains(ep.erasure_gate_id) {
+          seen[ep.erasure_gate_id] = true
+          out.push(ep.erasure_gate_id)
+        }
+        break
+      }
+    }
+  }
+  out.sort_by(Int64::compare)
+  out
+}
+
+///|
+/// Returns sorted, deduplicated `erasure_gate_id`s covering a `_CausalRoot_` key and optional
+/// extra entities (`N-03`). When `causal_root_key`'s entity prefix is an opaque non-entity key
+/// and the schema declares erasure plans, conservatively acquires all erasure gates to forbid
+/// `_CausalRoot_` vs `erase_subject` lock inversion.
+fn Engine::collect_erasure_gates_for_causal_root(
+  self : Engine,
+  causal_root_key : String,
+  extra_entities : Array[String],
+) -> Array[Int64] {
+  let eplans = self.plan.erasure_plans()
+  if eplans.length() == 0 {
+    return []
+  }
+  let (root_ent, _) = split_causal_root_key(causal_root_key)
+  if root_ent.length() > 0 && self.entity_map.contains(root_ent) {
+    let ents = extra_entities.copy()
+    ents.push(root_ent)
+    self.collect_erasure_gates_for_entities(ents)
+  } else {
+    let out : Array[Int64] = []
+    for ep in eplans {
+      if ep.erasure_gate_id > 0L {
+        out.push(ep.erasure_gate_id)
+      }
+    }
+    out.sort_by(Int64::compare)
+    out
+  }
+}
+
+///|
+/// Collects all `erasure_gate_id`s required by an `ExternalProcessDecl` settlement (`N-03`, `N-06`),
+/// combining its `host_entity`, `causal_root_entity`, optional compensation process `host_entity`,
+/// and all bound settlement interactions' `required_erasure_gates`.
+fn Engine::collect_erasure_gates_for_external_process(
+  self : Engine,
+  ep : @ontology.ExternalProcessDecl,
+) -> Array[Int64] {
+  if self.plan.erasure_plans().length() == 0 {
+    return []
+  }
+  let ents : Array[String] = [ep.host_entity]
+  match ep.causal_root_entity {
+    Some(re) => ents.push(re)
+    None => ()
+  }
+  match ep.compensation_process_name {
+    Some(cpn) =>
+      match self.external_process_by_name.get(cpn) {
+        Some(cep) => ents.push(cep.host_entity)
+        None => ()
+      }
+    None => ()
+  }
+  let gates = self.collect_erasure_gates_for_entities(ents)
+  let seen : Map[Int64, Bool] = Map([])
+  for g in gates {
+    seen[g] = true
+  }
+  for
+    opt_iname in [
+      ep.on_success_interaction,
+      ep.on_failure_interaction,
+      ep.on_late_success_interaction,
+    ] {
+    match opt_iname {
+      Some(iname) =>
+        match self.plan.interaction(iname) {
+          Some(cip) =>
+            for gid in cip.required_erasure_gates {
+              if !seen.contains(gid) {
+                seen[gid] = true
+                gates.push(gid)
+              }
+            }
+          None => ()
+        }
+      None => ()
+    }
+  }
+  gates.sort_by(Int64::compare)
+  gates
+}
+
+///|
+/// Mechanical fail-closed inclusion assertion (`N-06`): verifies that every entity touched or
+/// locked during a write transaction that is covered by any `SubjectErasurePlan` had its
+/// corresponding shared `AdvisoryFairnessGate` acquired prior to row locks.
+fn Engine::verify_erasure_gate_footprint(
+  self : Engine,
+  interaction_name : String,
+  touched_ids_by_ent : Map[String, Map[String, Bool]],
+  tx_locked_entities : Map[String, Bool],
+  acquired_gates : Map[Int64, Bool],
+) -> Unit raise EngineError {
+  let eplans = self.plan.erasure_plans()
+  if eplans.length() == 0 {
+    return
+  }
+  let active_ents : Map[String, Bool] = Map([])
+  for ent, rm in touched_ids_by_ent {
+    if rm.length() > 0 {
+      active_ents[ent] = true
+    }
+  }
+  for ent, _ in tx_locked_entities {
+    active_ents[ent] = true
+  }
+  for ep in eplans {
+    for cov in ep.covered_entities {
+      if active_ents.contains(cov) &&
+        !acquired_gates.contains(ep.erasure_gate_id) {
+        raise EngineError::SafetyViolation(
+          kind="ERASURE_GATE_FOOTPRINT_MISSING",
+          detail="interaction='\{interaction_name}' touched/locked entity='\{cov}' covered by subject='\{ep.subject_entity}' (erasure_gate_id=\{ep.erasure_gate_id}) without acquiring shared AdvisoryFairnessGate",
+        )
+      }
+    }
+  }
+}
+
+///|
+/// Single-transaction cross-database subject erasure (`D-09.3`, `D-05.3`, `N-03`, `REQ-09 C5`):
+/// 0. Acquires exclusive `AdvisoryFairnessGate(erasure_gate_id, exclusive=true)` in ascending
+///    order across `{subject_entity}` and any overlapping cross-subject nested erasure plans,
+///    followed by ascending `G_tbl` SCC `AdvisorySccGate`s (`10001+`);
 /// 1. Acquires an exclusive row lock on `subject_entity(subject_id)` and sets `_erased = TRUE`
 ///    (subject tombstone lock serializing all concurrent/late writes);
-/// 2. Anonymizes all `Personal` columns across every business table owned by `subject_entity`
-///    via constant-count indexed set SQL (`O(1)` SQL / 1 bound param `$1`, `0 Seq Scan`);
+/// 2. Anonymizes all `Personal` columns (and derived `Personal` hidden accumulators) across
+///    every business table owned by `subject_entity` in `(G_tbl.entity_lock_order, entity, path_hops)`
+///    order with ascending `"id" COLLATE "C" ASC` locking (`O(1)` SQL, `0 Seq Scan`);
 /// 3. Anonymizes / cleans ALL 6 persistent internal framework tables (`"_Change_"`, `"_Outbox_"`,
 ///    `"_Idempotency_"`, `"_ExternalReceipt_"`, `"_CausalRoot_"`, `"_ExternalProcessAttempt_"`)
-///    in the same atomic `SERIALIZABLE` transaction with `40001`/`40P01` retry.
+///    in ascending PK order within the same atomic `SERIALIZABLE` transaction.
 pub async fn Engine::erase_subject(
   self : Engine,
   subject_entity~ : String,
@@ -531,9 +789,11 @@ pub async fn Engine::erase_subject(
     None =>
       {
         subject_entity,
+        erasure_gate_id: 0L,
         targets: ReadOnlyArray::from_array([]),
         guarded_child_refs: ReadOnlyArray::from_array([]),
         guarded_descendant_paths: ReadOnlyArray::from_array([]),
+        covered_entities: ReadOnlyArray::from_array([subject_entity]),
       }
   }
 
@@ -541,26 +801,22 @@ pub async fn Engine::erase_subject(
   let tombstone_op = @sql_compiler.compile_subject_tombstone_lock_op(
     subject_entity,
   )
-  let erase_lock_ord : Map[String, Int32] = Map([])
-  for pair in self.plan.table_write_graph().entity_lock_order {
-    erase_lock_ord[pair.0] = pair.1
-  }
-  let sorted_targets : Array[@plan.SubjectErasureTarget] = []
-  for tgt in erasure_plan.targets {
-    sorted_targets.push(tgt)
-  }
-  sorted_targets.sort_by(fn(a, b) {
-    let oa = erase_lock_ord.get(a.entity).unwrap_or(999999)
-    let ob = erase_lock_ord.get(b.entity).unwrap_or(999999)
-    let c = oa.compare(ob)
-    if c != 0 {
-      c
-    } else {
-      a.entity.lexical_compare(b.entity)
-    }
-  })
+  let sorted_targets = self.sort_erasure_targets(erasure_plan.targets)
   let biz_ops : Array[@sql_compiler.SqlPlanOp] = []
+  let involved_seen : Map[String, Bool] = Map([(subject_entity, true)])
+  let involved_ents : Array[String] = [subject_entity]
+  fn record_involved(e : String) -> Unit {
+    if !involved_seen.contains(e) {
+      involved_seen[e] = true
+      involved_ents.push(e)
+    }
+  }
   for tgt in sorted_targets {
+    record_involved(tgt.entity)
+    for h in tgt.path_hops {
+      record_involved(h.from_entity)
+      record_involved(h.to_entity)
+    }
     match self.entity_map.get(tgt.entity) {
       Some(spec) =>
         biz_ops.push(
@@ -569,6 +825,33 @@ pub async fn Engine::erase_subject(
       None => ()
     }
   }
+  // Collect exclusive erasure fairness gates (`1..9999` ASC) covering `{subject_entity}`
+  // and any cross-subject nested `S2` sharing business tables (`N-03`), plus `G_tbl` SCC gates (`10001+` ASC).
+  let erasure_gates = self.collect_erasure_gates_for_entities(involved_ents)
+  if erasure_plan.erasure_gate_id > 0L &&
+    !erasure_gates.contains(erasure_plan.erasure_gate_id) {
+    erasure_gates.push(erasure_plan.erasure_gate_id)
+    erasure_gates.sort_by(Int64::compare)
+  }
+  let scc_gates : Array[Int64] = []
+  let scc_seen : Map[Int64, Bool] = Map([])
+  for scc in self.plan.table_write_graph().sccs {
+    match scc.advisory_gate_id {
+      Some(gid) =>
+        for e in scc.entities {
+          if involved_seen.contains(e) {
+            if !scc_seen.contains(gid) {
+              scc_seen[gid] = true
+              scc_gates.push(gid)
+            }
+            break
+          }
+        }
+      None => ()
+    }
+  }
+  scc_gates.sort_by(Int64::compare)
+
   let internal_ops : Array[@sql_compiler.SqlPlanOp] = []
   internal_ops.push(
     @sql_compiler.compile_subject_erase_change_table_op(erasure_plan),
@@ -622,6 +905,34 @@ pub async fn Engine::erase_subject(
     ] = try {
       let executed_tags : Array[@sql_compiler.PlanOpTag] = []
       let subj_param = [@driver.SqlValue::Text(subject_id)]
+
+      // 0a. Acquire exclusive erasure fairness gates (`1..9999` ASC) BEFORE any SCC/row locks
+      let fg_tags = self.acquire_erasure_gates_in_tx(
+        tx,
+        erasure_gates,
+        exclusive=true,
+      )
+      for t in fg_tags {
+        executed_tags.push(t)
+      }
+
+      // 0b. Acquire involved `G_tbl` SCC advisory gates (`10001+` ASC) BEFORE row locks
+      if scc_gates.length() > 0 {
+        let gate_op = @sql_compiler.compile_advisory_scc_gate_op(
+          ReadOnlyArray::from_array(scc_gates),
+        )
+        let gsql = match gate_op {
+          @sql_compiler.SqlPlanOp::AdvisorySccGate(sql~, ..) => sql
+          _ => ""
+        }
+        let _ = tx.query(gsql, [
+          @driver.SqlValue::Text(encode_pg_int64_array(scc_gates)),
+        ]) catch {
+          err => raise map_tx_error(err, tx, during_commit=false)
+        }
+        self.record_executed_op_tag(gate_op.op_tag())
+        executed_tags.push(gate_op.op_tag())
+      }
 
       // 1. Lock subject row and mark `_erased = TRUE`
       let tomb_sql = match tombstone_op {
@@ -761,14 +1072,16 @@ pub fn Engine::compile_erase_subject_sql(
     None =>
       {
         subject_entity,
+        erasure_gate_id: 0L,
         targets: ReadOnlyArray::from_array([]),
         guarded_child_refs: ReadOnlyArray::from_array([]),
         guarded_descendant_paths: ReadOnlyArray::from_array([]),
+        covered_entities: ReadOnlyArray::from_array([subject_entity]),
       }
   }
   let ops : Array[@sql_compiler.SqlPlanOp] = []
   ops.push(@sql_compiler.compile_subject_tombstone_lock_op(subject_entity))
-  for tgt in erasure_plan.targets {
+  for tgt in self.sort_erasure_targets(erasure_plan.targets) {
     match self.entity_map.get(tgt.entity) {
       Some(spec) =>
         ops.push(

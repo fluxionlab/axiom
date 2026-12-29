@@ -1986,6 +1986,57 @@ fn build_subject_erasure_plans(
 
   for ent_name in ctx.entity_names {
     let spec = ctx.entities[ent_name]
+    // Collect single-column UNIQUE constraints (`UniqueCols` len 1 and single-col `KeyedProjection`
+    // natural key) and `SymmetricUnique` pairs to reject low-cardinality non-null Personal columns (`C-07`).
+    let single_unique_cols : Map[String, Bool] = Map([])
+    let sym_unique_pairs : Array[(String, String)] = []
+    for uq in spec.uniques() {
+      match uq {
+        @ontology.UniqueConstraint::UniqueCols(cols~, ..) =>
+          if cols.length() == 1 {
+            single_unique_cols[cols[0]] = true
+          }
+        @ontology.UniqueConstraint::SymmetricUnique(col_a~, col_b~, ..) =>
+          sym_unique_pairs.push((col_a, col_b))
+      }
+    }
+    for d in spec.derived() {
+      match d.def() {
+        @ontology.DerivedDef::KeyedProjection(key_cols~, ..) =>
+          if key_cols.length() == 1 && key_cols[0] != "id" {
+            single_unique_cols[key_cols[0]] = true
+          }
+        _ => ()
+      }
+    }
+    let col_by_name : Map[String, @ontology.ColumnDecl] = Map([])
+    for c in spec.columns() {
+      col_by_name[c.name] = c
+    }
+    for pair in sym_unique_pairs {
+      match (col_by_name.get(pair.0), col_by_name.get(pair.1)) {
+        (Some(ca), Some(cb)) =>
+          match (ca.sensitivity, cb.sensitivity) {
+            (
+              @ontology.FieldSensitivity::Personal(subject_entity=sa, ..),
+              @ontology.FieldSensitivity::Personal(..),
+            ) =>
+              if !ca.nullable &&
+                !cb.nullable &&
+                ca.value_type == @ontology.ColumnValueType::Bool &&
+                cb.value_type == @ontology.ColumnValueType::Bool {
+                raise PlanError::InvalidPersonalSubjectPath(
+                  entity=ent_name,
+                  col=ca.name,
+                  subject_entity=sa,
+                  reason="non-null SymmetricUnique Personal Bool columns ('\{ca.name}', '\{cb.name}') have insufficient domain cardinality for multi-subject erasure (C-07)",
+                )
+              }
+            _ => ()
+          }
+        _ => ()
+      }
+    }
     for c in spec.columns() {
       match c.sensitivity {
         @ontology.FieldSensitivity::Personal(subject_entity~, subject_path~) => {
@@ -1996,6 +2047,27 @@ fn build_subject_erasure_plans(
               subject_entity~,
               reason="unknown subject_entity '\{subject_entity}'",
             )
+          }
+          if !c.nullable && single_unique_cols.contains(c.name) {
+            match c.value_type {
+              @ontology.ColumnValueType::Bool =>
+                raise PlanError::InvalidPersonalSubjectPath(
+                  entity=ent_name,
+                  col=c.name,
+                  subject_entity~,
+                  reason="non-null single-column UNIQUE Personal Bool column has insufficient domain cardinality for multi-subject erasure (C-07)",
+                )
+              @ontology.ColumnValueType::Decimal(precision~, ..) =>
+                if precision <= 2 {
+                  raise PlanError::InvalidPersonalSubjectPath(
+                    entity=ent_name,
+                    col=c.name,
+                    subject_entity~,
+                    reason="non-null single-column UNIQUE Personal Decimal(precision=\{precision}) column (p <= 2) has insufficient domain cardinality for multi-subject erasure (C-07)",
+                  )
+                }
+              _ => ()
+            }
           }
           if subject_path.length() == 0 {
             raise PlanError::InvalidPersonalSubjectPath(
@@ -2091,9 +2163,19 @@ fn build_subject_erasure_plans(
   }
 
   subject_order.sort_by(String::lexical_compare)
+  if subject_order.length() > 9999 {
+    raise PlanError::InvalidPersonalSubjectPath(
+      entity=subject_order[0],
+      col="id",
+      subject_entity=subject_order[0],
+      reason="number of Personal subject entities (\{subject_order.length()}) exceeds advisory erasure gate range 1..9999",
+    )
+  }
   let out : Array[SubjectErasurePlan] = []
 
-  for subj in subject_order {
+  for subj_idx = 0; subj_idx < subject_order.length(); subj_idx = subj_idx + 1 {
+    let subj = subject_order[subj_idx]
+    let erasure_gate_id : Int64 = (subj_idx + 1).to_int64()
     let targets : Array[SubjectErasureTarget] = []
     let target_list = subject_targets_map.get(subj).unwrap_or([])
     target_list.sort_by(fn(a, b) {
@@ -2298,11 +2380,39 @@ fn build_subject_erasure_plans(
       desc_paths.push(item.2)
     }
 
+    let covered_seen : Map[String, Bool] = Map([(subj, true)])
+    let covered : Array[String] = [subj]
+    fn add_covered(e : String) -> Unit {
+      if !covered_seen.contains(e) {
+        covered_seen[e] = true
+        covered.push(e)
+      }
+    }
+    for tgt in targets {
+      add_covered(tgt.entity)
+      for h in tgt.path_hops {
+        add_covered(h.from_entity)
+        add_covered(h.to_entity)
+      }
+    }
+    for gref in guarded {
+      add_covered(gref.0)
+    }
+    for hops in desc_paths {
+      for h in hops {
+        add_covered(h.from_entity)
+        add_covered(h.to_entity)
+      }
+    }
+    covered.sort_by(String::lexical_compare)
+
     out.push({
       subject_entity: subj,
+      erasure_gate_id,
       targets: ReadOnlyArray::from_array(targets),
       guarded_child_refs: ReadOnlyArray::from_array(guarded),
       guarded_descendant_paths: ReadOnlyArray::from_array(desc_paths),
+      covered_entities: ReadOnlyArray::from_array(covered),
     })
   }
 

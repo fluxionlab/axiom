@@ -44,22 +44,184 @@ pub fn compile_subject_erased_guard_check_op(entity : String) -> SqlPlanOp {
 }
 
 ///|
-/// Produces a type-safe anonymized SQL literal for a `Personal` column (`NULL` when nullable,
-/// safe non-PII sentinel matching PostgreSQL column type when `NOT NULL`).
-fn anonymized_value_sql(col : @ontology.ColumnDecl) -> String {
+/// Collects all columns of `spec` participating in `UniqueCols`, `SymmetricUnique`,
+/// `KeyedProjection` natural keys (`_kp_nat_key`), or `NeqCols` / `col_a <> col_b` checks
+/// so `NOT NULL` `Personal` anonymization generates per-`(t."id", col_name)` unique values (`C-07`).
+fn collect_erasure_unique_cols(
+  spec : @ontology.EntitySpec,
+) -> (Map[String, Bool], Map[String, Bool]) {
+  let needs_unique : Map[String, Bool] = Map([])
+  let neq_bool_flip : Map[String, Bool] = Map([])
+  for uq in spec.uniques() {
+    match uq {
+      @ontology.UniqueConstraint::UniqueCols(cols~, ..) =>
+        for c in cols {
+          needs_unique[c] = true
+        }
+      @ontology.UniqueConstraint::SymmetricUnique(col_a~, col_b~, ..) => {
+        needs_unique[col_a] = true
+        needs_unique[col_b] = true
+      }
+    }
+  }
+  for d in spec.derived() {
+    match d.def() {
+      @ontology.DerivedDef::KeyedProjection(key_cols~, ..) =>
+        for kc in key_cols {
+          if kc != "id" {
+            needs_unique[kc] = true
+          }
+        }
+      _ => ()
+    }
+  }
+  fn scan_neq_expr(expr : @ontology.Expr) -> Unit {
+    match expr {
+      @ontology.Expr::Binary(@ontology.BinaryOp::Neq, lhs, rhs) =>
+        match (lhs, rhs) {
+          (
+            @ontology.Expr::TargetCol(col=ca, ..),
+            @ontology.Expr::TargetCol(col=cb, ..),
+          ) => {
+            needs_unique[ca] = true
+            needs_unique[cb] = true
+            neq_bool_flip[cb] = true
+          }
+          _ => {
+            scan_neq_expr(lhs)
+            scan_neq_expr(rhs)
+          }
+        }
+      @ontology.Expr::Binary(_, lhs, rhs) => {
+        scan_neq_expr(lhs)
+        scan_neq_expr(rhs)
+      }
+      @ontology.Expr::Unary(_, inner) => scan_neq_expr(inner)
+      @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
+        scan_neq_expr(cond)
+        scan_neq_expr(then_expr)
+        scan_neq_expr(else_expr)
+      }
+      _ => ()
+    }
+  }
+  for chk in spec.checks() {
+    match chk {
+      @ontology.CheckConstraint::NeqCols(col_a~, col_b~, ..) => {
+        needs_unique[col_a] = true
+        needs_unique[col_b] = true
+        neq_bool_flip[col_b] = true
+      }
+      @ontology.CheckConstraint::Predicate(expr~, ..) => scan_neq_expr(expr)
+    }
+  }
+  (needs_unique, neq_bool_flip)
+}
+
+///|
+/// Produces a type-safe anonymized SQL expression for a `Personal` column across all 8
+/// `ColumnValueType` variants (`C-07`, `D-05.2`):
+/// - `nullable == true` -> `NULL` (PG `UNIQUE` permits multiple `NULL`s);
+/// - `nullable == false` + `needs_unique` -> deterministic per-`(t."id", col_name)` non-PII
+///   unique value satisfying `UniqueCols`, `SymmetricUnique`, `_kp_nat_key`, and `NeqCols`;
+/// - `nullable == false` + non-unique `Vector(dims)` -> zero-vector `'[0,...,0]'::vector`
+///   (eliminating first-erasure `23502` NOT NULL violations).
+fn anonymized_value_sql(
+  col : @ontology.ColumnDecl,
+  needs_unique : Bool,
+  neq_bool_flip : Bool,
+) -> String {
   if col.nullable {
     return "NULL"
   }
+  let col_suffix = quote_pg_literal(":\{col.name}")
+  let key_expr = "t.\"id\"::text || \{col_suffix}"
   match col.value_type {
-    @ontology.ColumnValueType::Text => "'[ERASED]'::text"
+    @ontology.ColumnValueType::Text =>
+      if needs_unique {
+        "('[ERASED:' || md5(\{key_expr}) || ']')::text"
+      } else {
+        "'[ERASED]'::text"
+      }
     @ontology.ColumnValueType::Int64 | @ontology.ColumnValueType::TimestampMs =>
-      "0::bigint"
-    @ontology.ColumnValueType::Bool => "FALSE"
+      if needs_unique {
+        "(1::bigint + (('x' || substr(md5(\{key_expr}), 1, 15))::bit(60)::bigint))"
+      } else {
+        "0::bigint"
+      }
+    @ontology.ColumnValueType::Bool =>
+      if neq_bool_flip {
+        "TRUE"
+      } else {
+        "FALSE"
+      }
     @ontology.ColumnValueType::Decimal(precision~, scale~) =>
-      "0::NUMERIC(\{precision}, \{scale})"
-    @ontology.ColumnValueType::Bytes => "''::bytea"
-    @ontology.ColumnValueType::Json => "'{}'::jsonb"
-    @ontology.ColumnValueType::Vector(..) => "NULL"
+      if needs_unique {
+        let eff_p = if precision > 15 {
+          15
+        } else if precision < 1 {
+          1
+        } else {
+          precision
+        }
+        let mod_buf = StringBuilder()
+        for _i = 0; _i < eff_p; _i = _i + 1 {
+          mod_buf.write_char('9')
+        }
+        let mod_str = mod_buf.to_string()
+        let raw_k = "(1::bigint + ((('x' || substr(md5(\{key_expr}), 1, 15))::bit(60)::bigint) % \{mod_str}::bigint))"
+        if scale <= 0 {
+          "(\{raw_k})::NUMERIC(\{precision}, \{scale})"
+        } else {
+          let div_buf = StringBuilder()
+          div_buf.write_char('1')
+          for _i = 0; _i < scale; _i = _i + 1 {
+            div_buf.write_char('0')
+          }
+          let div_str = div_buf.to_string()
+          "(\{raw_k}::numeric / \{div_str}::numeric)::NUMERIC(\{precision}, \{scale})"
+        }
+      } else {
+        "0::NUMERIC(\{precision}, \{scale})"
+      }
+    @ontology.ColumnValueType::Bytes =>
+      if needs_unique {
+        "decode(md5(\{key_expr}), 'hex')"
+      } else {
+        "''::bytea"
+      }
+    @ontology.ColumnValueType::Json =>
+      if needs_unique {
+        "jsonb_build_object('_erased', md5(\{key_expr}))"
+      } else {
+        "'{}'::jsonb"
+      }
+    @ontology.ColumnValueType::Vector(dims~) => {
+      let d = if dims < 1 { 1 } else { dims }
+      if needs_unique {
+        if d == 1 {
+          "('[' || (('x' || substr(md5(\{key_expr}), 1, 6))::bit(24)::int)::text || ']')::vector"
+        } else {
+          let zbuf = StringBuilder()
+          for _i = 2; _i < d; _i = _i + 1 {
+            zbuf.write_string(",0")
+          }
+          let zeros = zbuf.to_string()
+          "('[' || (('x' || substr(md5(\{key_expr}), 1, 6))::bit(24)::int)::text || ',' || (('x' || substr(md5(\{key_expr}), 7, 6))::bit(24)::int)::text || '\{zeros}]')::vector"
+        }
+      } else {
+        let zbuf = StringBuilder()
+        zbuf.write_char('[')
+        for i = 0; i < d; i = i + 1 {
+          if i > 0 {
+            zbuf.write_char(',')
+          }
+          zbuf.write_char('0')
+        }
+        zbuf.write_char(']')
+        "'\{zbuf.to_string()}'::vector"
+      }
+    }
   }
 }
 
@@ -106,7 +268,12 @@ fn build_subject_match_where_sql(
 
 ///|
 /// Compiles a single set-level `UPDATE` anonymizing all `Personal` columns of one business
-/// table owned by `subject_entity` (`O(1)` SQL, 1 parameter `$1::text`, `0 Seq Scan`, `D-09.3`).
+/// table owned by `subject_entity` (`O(1)` SQL, 1 parameter `$1::text`, `0 Seq Scan`, `D-09.3`,
+/// `C-06`, `C-07`, `N-02`, `N-03`):
+/// - Acquires row locks in deterministic `"id" COLLATE "C" ASC` order via a materialized
+///   `FOR UPDATE OF _e` CTE;
+/// - Resets hidden wide-accumulator columns (`_acc_sum_*`, `_acc_cnt_*`, `_acc_true_*`,
+///   `_acc_false_*`) for any derived `Personal` columns while NEVER zeroing `_kp_multiplicity` (`N-02`).
 pub fn compile_subject_erase_business_table_op(
   spec : @ontology.EntitySpec,
   target : @plan.SubjectErasureTarget,
@@ -115,21 +282,81 @@ pub fn compile_subject_erase_business_table_op(
   for c in spec.columns() {
     col_map[c.name] = c
   }
+  let derived_by_col : Map[String, @ontology.DerivedDef] = Map([])
+  for d in spec.derived() {
+    derived_by_col[d.col()] = d.def()
+  }
+  let (needs_unique, neq_bool_flip) = collect_erasure_unique_cols(spec)
   let tbl = quote_pg_ident(spec.name())
+  let where_sql = build_subject_match_where_sql("_e", target.path_hops)
   let buf = StringBuilder()
-  buf.write_string("UPDATE \{tbl} AS t SET \"_version\" = t.\"_version\" + 1")
+  buf.write_string(
+    "WITH \"_erase_ids\" AS MATERIALIZED (SELECT _e.\"id\" FROM \{tbl} AS _e WHERE \{where_sql} ORDER BY _e.\"id\" COLLATE \"C\" ASC FOR UPDATE OF _e) UPDATE \{tbl} AS t SET \"_version\" = t.\"_version\" + 1",
+  )
   for cname in target.personal_cols {
     match col_map.get(cname) {
       Some(cdecl) => {
         let q = quote_pg_ident(cname)
-        let anon = anonymized_value_sql(cdecl)
+        let anon = anonymized_value_sql(
+          cdecl,
+          needs_unique.contains(cname),
+          neq_bool_flip.contains(cname),
+        )
         buf.write_string(", \{q} = \{anon}")
+        // C-06 + N-02: Reset hidden accumulator columns backing derived `Personal` columns
+        // in the same `O(1)` UPDATE (NEVER zero `_kp_multiplicity`).
+        match derived_by_col.get(cname) {
+          Some(@ontology.DerivedDef::GroupAggregate(agg~, ..)) =>
+            match agg {
+              @ontology.AggOp::Average(..) => {
+                buf.write_string(
+                  ", \{quote_pg_ident(acc_sum_col_name(cname))} = 0",
+                )
+                buf.write_string(
+                  ", \{quote_pg_ident(acc_cnt_col_name(cname))} = 0",
+                )
+              }
+              @ontology.AggOp::Sum(_) =>
+                match cdecl.value_type {
+                  @ontology.ColumnValueType::Decimal(..) =>
+                    buf.write_string(
+                      ", \{quote_pg_ident(acc_sum_col_name(cname))} = 0",
+                    )
+                  _ => ()
+                }
+              @ontology.AggOp::WeightedSum(..) =>
+                buf.write_string(
+                  ", \{quote_pg_ident(acc_sum_col_name(cname))} = 0",
+                )
+              @ontology.AggOp::Any(_) =>
+                buf.write_string(
+                  ", \{quote_pg_ident(acc_true_col_name(cname))} = 0",
+                )
+              @ontology.AggOp::Every(_) =>
+                buf.write_string(
+                  ", \{quote_pg_ident(acc_false_col_name(cname))} = 0",
+                )
+              @ontology.AggOp::Count => ()
+            }
+          Some(@ontology.DerivedDef::KeyedProjection(reducer~, ..)) =>
+            match reducer {
+              Some(@ontology.ProjectionReducer::Sum(_)) =>
+                match cdecl.value_type {
+                  @ontology.ColumnValueType::Decimal(..) =>
+                    buf.write_string(
+                      ", \{quote_pg_ident(acc_sum_col_name(cname))} = 0",
+                    )
+                  _ => ()
+                }
+              _ => ()
+            }
+          _ => ()
+        }
       }
       None => ()
     }
   }
-  let where_sql = build_subject_match_where_sql("t", target.path_hops)
-  buf.write_string(" WHERE \{where_sql}")
+  buf.write_string(" FROM \"_erase_ids\" AS _k WHERE t.\"id\" = _k.\"id\"")
   SqlPlanOp::SubjectEraseTable(entity=spec.name(), sql=buf.to_string())
 }
 
@@ -188,14 +415,15 @@ fn collect_all_child_match_preds(
 }
 
 ///|
-/// Compiles set-level indexed erasure of `"_Change_"` (`1` SQL, `1` param `$1::text`, `0 Seq Scan`).
+/// Compiles set-level indexed erasure of `"_Change_"` (`1` SQL, `1` param `$1::text`, `0 Seq Scan`,
+/// locking matching rows in ascending `"seq" ASC` PK order per `N-03`).
 pub fn compile_subject_erase_change_table_op(
   erasure_plan : @plan.SubjectErasurePlan,
 ) -> SqlPlanOp {
   let subj_lit = quote_pg_literal(erasure_plan.subject_entity)
   let buf = StringBuilder()
   buf.write_string(
-    "WITH \"_chg_ids\" AS (SELECT c.\"seq\" FROM \"_Change_\" AS c WHERE c.\"subject_id\" = $1::text UNION SELECT c.\"seq\" FROM \"_Change_\" AS c WHERE c.\"entity\" = \{subj_lit} AND c.\"row_id\" = $1::text",
+    "WITH \"_chg_raw\" AS (SELECT c.\"seq\" FROM \"_Change_\" AS c WHERE c.\"subject_id\" = $1::text UNION SELECT c.\"seq\" FROM \"_Change_\" AS c WHERE c.\"entity\" = \{subj_lit} AND c.\"row_id\" = $1::text",
   )
   for pair in collect_all_child_match_preds(erasure_plan) {
     let (cent, where_e) = pair
@@ -206,20 +434,21 @@ pub fn compile_subject_erase_change_table_op(
     )
   }
   buf.write_string(
-    ") UPDATE \"_Change_\" AS c SET \"old_val\" = NULL, \"new_val\" = NULL, \"subject_id\" = NULL FROM \"_chg_ids\" AS t WHERE c.\"seq\" = t.\"seq\"",
+    "), \"_chg_ids\" AS MATERIALIZED (SELECT l.\"seq\" FROM (SELECT _r.\"seq\" FROM \"_chg_raw\" AS _r ORDER BY _r.\"seq\" ASC) AS _k CROSS JOIN LATERAL (SELECT _c.\"seq\" FROM \"_Change_\" AS _c WHERE _c.\"seq\" = _k.\"seq\" FOR UPDATE) AS l) UPDATE \"_Change_\" AS c SET \"old_val\" = NULL, \"new_val\" = NULL, \"subject_id\" = NULL FROM \"_chg_ids\" AS t WHERE c.\"seq\" = t.\"seq\"",
   )
   SqlPlanOp::SubjectEraseTable(entity="_Change_", sql=buf.to_string())
 }
 
 ///|
-/// Compiles set-level indexed erasure of `"_Outbox_"` (`1` SQL, `1` param `$1::text`, `0 Seq Scan`).
+/// Compiles set-level indexed erasure of `"_Outbox_"` (`1` SQL, `1` param `$1::text`, `0 Seq Scan`,
+/// locking matching rows in ascending `"id" COLLATE "C" ASC` PK order per `N-03`).
 pub fn compile_subject_erase_outbox_table_op(
   erasure_plan : @plan.SubjectErasurePlan,
 ) -> SqlPlanOp {
   let subj_lit = quote_pg_literal(erasure_plan.subject_entity)
   let buf = StringBuilder()
   buf.write_string(
-    "WITH \"_ob_ids\" AS (SELECT o.\"id\" FROM \"_Outbox_\" AS o WHERE o.\"subject_id\" = $1::text UNION SELECT o.\"id\" FROM \"_Outbox_\" AS o WHERE o.\"source_entity\" = \{subj_lit} AND o.\"source_row_id\" = $1::text",
+    "WITH \"_ob_raw\" AS (SELECT o.\"id\" FROM \"_Outbox_\" AS o WHERE o.\"subject_id\" = $1::text UNION SELECT o.\"id\" FROM \"_Outbox_\" AS o WHERE o.\"source_entity\" = \{subj_lit} AND o.\"source_row_id\" = $1::text",
   )
   for pair in collect_all_child_match_preds(erasure_plan) {
     let (cent, where_e) = pair
@@ -230,29 +459,26 @@ pub fn compile_subject_erase_outbox_table_op(
     )
   }
   buf.write_string(
-    ") UPDATE \"_Outbox_\" AS o SET \"payload_json\" = '{}', \"last_error\" = NULL, \"dedup_key\" = NULL, \"subject_id\" = NULL FROM \"_ob_ids\" AS t WHERE o.\"id\" = t.\"id\"",
+    "), \"_ob_ids\" AS MATERIALIZED (SELECT l.\"id\" FROM (SELECT _r.\"id\" FROM \"_ob_raw\" AS _r ORDER BY _r.\"id\" COLLATE \"C\" ASC) AS _k CROSS JOIN LATERAL (SELECT _o.\"id\" FROM \"_Outbox_\" AS _o WHERE _o.\"id\" = _k.\"id\" FOR UPDATE) AS l) UPDATE \"_Outbox_\" AS o SET \"payload_json\" = '{}', \"last_error\" = NULL, \"dedup_key\" = NULL, \"subject_id\" = NULL FROM \"_ob_ids\" AS t WHERE o.\"id\" = t.\"id\"",
   )
   SqlPlanOp::SubjectEraseTable(entity="_Outbox_", sql=buf.to_string())
 }
 
 ///|
 /// Compiles set-level indexed erasure of `"_Idempotency_"` (`1` SQL, `1` param `$1::text`, `0 Seq Scan`,
-/// `DEF-C41-03`). 100% decoupled from optional `"_Change_"` table by matching:
-/// 1. Direct `subject_id = $1::text` (`idx__Idempotency__subject_id`);
-/// 2. Direct `caller_id = $1::text` (`idx__Idempotency__caller_id`);
-/// 3. Multi-subject / admin / system / `record_changes=false` child dispatches via GIN-indexed
-///    `subject_refs @> ARRAY['<subject_entity>:' || $1::text]::text[]` (`idx__Idempotency__subject_refs`).
+/// `DEF-C41-03`, locking matching rows in ascending composite PK `COLLATE "C" ASC` order per `N-03`).
 pub fn compile_subject_erase_idempotency_table_op(
   erasure_plan : @plan.SubjectErasurePlan,
 ) -> SqlPlanOp {
   let subj_pfx = quote_pg_literal("\{erasure_plan.subject_entity}:")
   let tag_expr = "(\{subj_pfx} || $1::text)"
-  let sql = "WITH \"_idem_keys\" AS (SELECT i.\"interaction_name\", i.\"idempotency_key\", i.\"caller_id\" FROM \"_Idempotency_\" AS i WHERE i.\"subject_id\" = $1::text UNION SELECT i.\"interaction_name\", i.\"idempotency_key\", i.\"caller_id\" FROM \"_Idempotency_\" AS i WHERE i.\"caller_id\" = $1::text UNION SELECT i.\"interaction_name\", i.\"idempotency_key\", i.\"caller_id\" FROM \"_Idempotency_\" AS i WHERE cardinality(i.\"subject_refs\") > 0 AND i.\"subject_refs\" @> ARRAY[\{tag_expr}]::text[]) UPDATE \"_Idempotency_\" AS i SET \"outcome_json\" = '{}', \"subject_id\" = NULL, \"subject_refs\" = array_remove(i.\"subject_refs\", \{tag_expr}) FROM \"_idem_keys\" AS k WHERE i.\"interaction_name\" = k.\"interaction_name\" AND i.\"idempotency_key\" = k.\"idempotency_key\" AND i.\"caller_id\" = k.\"caller_id\""
+  let sql = "WITH \"_idem_raw\" AS (SELECT i.\"interaction_name\", i.\"idempotency_key\", i.\"caller_id\" FROM \"_Idempotency_\" AS i WHERE i.\"subject_id\" = $1::text UNION SELECT i.\"interaction_name\", i.\"idempotency_key\", i.\"caller_id\" FROM \"_Idempotency_\" AS i WHERE i.\"caller_id\" = $1::text UNION SELECT i.\"interaction_name\", i.\"idempotency_key\", i.\"caller_id\" FROM \"_Idempotency_\" AS i WHERE cardinality(i.\"subject_refs\") > 0 AND i.\"subject_refs\" @> ARRAY[\{tag_expr}]::text[]), \"_idem_keys\" AS MATERIALIZED (SELECT l.\"interaction_name\", l.\"idempotency_key\", l.\"caller_id\" FROM (SELECT _r.\"interaction_name\", _r.\"idempotency_key\", _r.\"caller_id\" FROM \"_idem_raw\" AS _r ORDER BY _r.\"interaction_name\" COLLATE \"C\" ASC, _r.\"idempotency_key\" COLLATE \"C\" ASC, _r.\"caller_id\" COLLATE \"C\" ASC) AS _k CROSS JOIN LATERAL (SELECT _i.\"interaction_name\", _i.\"idempotency_key\", _i.\"caller_id\" FROM \"_Idempotency_\" AS _i WHERE _i.\"interaction_name\" = _k.\"interaction_name\" AND _i.\"idempotency_key\" = _k.\"idempotency_key\" AND _i.\"caller_id\" = _k.\"caller_id\" FOR UPDATE) AS l) UPDATE \"_Idempotency_\" AS i SET \"outcome_json\" = '{}', \"subject_id\" = NULL, \"subject_refs\" = array_remove(i.\"subject_refs\", \{tag_expr}) FROM \"_idem_keys\" AS k WHERE i.\"interaction_name\" = k.\"interaction_name\" AND i.\"idempotency_key\" = k.\"idempotency_key\" AND i.\"caller_id\" = k.\"caller_id\""
   SqlPlanOp::SubjectEraseTable(entity="_Idempotency_", sql~)
 }
 
 ///|
-/// Compiles set-level indexed erasure of `"_ExternalReceipt_"` (`1` SQL, `1` param `$1::text`, `0 Seq Scan`).
+/// Compiles set-level indexed erasure of `"_ExternalReceipt_"` (`1` SQL, `1` param `$1::text`, `0 Seq Scan`,
+/// locking matching rows in ascending `"id" COLLATE "C" ASC` PK order per `N-03`).
 pub fn compile_subject_erase_receipt_table_op(
   erasure_plan : @plan.SubjectErasurePlan,
 ) -> SqlPlanOp {
@@ -260,7 +486,7 @@ pub fn compile_subject_erase_receipt_table_op(
   let subj_pfx = quote_pg_literal("\{erasure_plan.subject_entity}:")
   let buf = StringBuilder()
   buf.write_string(
-    "WITH \"_rcpt_ids\" AS (SELECT r.\"id\" FROM \"_ExternalReceipt_\" AS r WHERE r.\"subject_entity\" = \{subj_lit} AND r.\"subject_id\" = $1::text UNION SELECT r.\"id\" FROM \"_ExternalReceipt_\" AS r WHERE r.\"causal_root_key\" = (\{subj_pfx} || $1::text)",
+    "WITH \"_rcpt_raw\" AS (SELECT r.\"id\" FROM \"_ExternalReceipt_\" AS r WHERE r.\"subject_entity\" = \{subj_lit} AND r.\"subject_id\" = $1::text UNION SELECT r.\"id\" FROM \"_ExternalReceipt_\" AS r WHERE r.\"causal_root_key\" = (\{subj_pfx} || $1::text)",
   )
   for pair in collect_all_child_match_preds(erasure_plan) {
     let (cent, where_e) = pair
@@ -271,21 +497,20 @@ pub fn compile_subject_erase_receipt_table_op(
     )
   }
   buf.write_string(
-    ") UPDATE \"_ExternalReceipt_\" AS r SET \"payload_json\" = '{}', \"last_error\" = NULL, \"unattributed_personal_fields\" = NULL, \"subject_id\" = NULL, \"status\" = CASE WHEN r.\"status\" = 'failed_manual_review' THEN 'dismissed' ELSE r.\"status\" END FROM \"_rcpt_ids\" AS t WHERE r.\"id\" = t.\"id\"",
+    "), \"_rcpt_ids\" AS MATERIALIZED (SELECT l.\"id\" FROM (SELECT _r.\"id\" FROM \"_rcpt_raw\" AS _r ORDER BY _r.\"id\" COLLATE \"C\" ASC) AS _k CROSS JOIN LATERAL (SELECT _x.\"id\" FROM \"_ExternalReceipt_\" AS _x WHERE _x.\"id\" = _k.\"id\" FOR UPDATE) AS l) UPDATE \"_ExternalReceipt_\" AS r SET \"payload_json\" = '{}', \"last_error\" = NULL, \"unattributed_personal_fields\" = NULL, \"subject_id\" = NULL, \"status\" = CASE WHEN r.\"status\" = 'failed_manual_review' THEN 'dismissed' ELSE r.\"status\" END FROM \"_rcpt_ids\" AS t WHERE r.\"id\" = t.\"id\"",
   )
   SqlPlanOp::SubjectEraseTable(entity="_ExternalReceipt_", sql=buf.to_string())
 }
 
 ///|
-/// Compiles set-level indexed erasure of `"_CausalRoot_"` (`1` SQL, `1` param `$1::text`, `0 Seq Scan`).
+/// Compiles set-level indexed erasure of `"_CausalRoot_"` (`1` SQL, `1` param `$1::text`, `0 Seq Scan`,
+/// locking matching rows in ascending `"causal_root_key" COLLATE "C" ASC` PK order per `N-03`).
 pub fn compile_subject_erase_causal_root_table_op(
   erasure_plan : @plan.SubjectErasurePlan,
 ) -> SqlPlanOp {
   let subj_pfx = quote_pg_literal("\{erasure_plan.subject_entity}:")
   let buf = StringBuilder()
-  buf.write_string(
-    "WITH \"_cr_keys\" AS (SELECT (\{subj_pfx} || $1::text) AS k",
-  )
+  buf.write_string("WITH \"_cr_raw\" AS (SELECT (\{subj_pfx} || $1::text) AS k")
   for pair in collect_all_child_match_preds(erasure_plan) {
     let (cent, where_e) = pair
     let ctbl = quote_pg_ident(cent)
@@ -295,20 +520,21 @@ pub fn compile_subject_erase_causal_root_table_op(
     )
   }
   buf.write_string(
-    ") DELETE FROM \"_CausalRoot_\" AS cr USING \"_cr_keys\" AS t WHERE cr.\"causal_root_key\" = t.k",
+    "), \"_cr_keys\" AS MATERIALIZED (SELECT l.\"causal_root_key\" AS k FROM (SELECT _r.k FROM \"_cr_raw\" AS _r ORDER BY _r.k COLLATE \"C\" ASC) AS _k CROSS JOIN LATERAL (SELECT _x.\"causal_root_key\" FROM \"_CausalRoot_\" AS _x WHERE _x.\"causal_root_key\" = _k.k FOR UPDATE) AS l) DELETE FROM \"_CausalRoot_\" AS cr USING \"_cr_keys\" AS t WHERE cr.\"causal_root_key\" = t.k",
   )
   SqlPlanOp::SubjectEraseTable(entity="_CausalRoot_", sql=buf.to_string())
 }
 
 ///|
-/// Compiles set-level indexed erasure of `"_ExternalProcessAttempt_"` (`1` SQL, `1` param `$1::text`, `0 Seq Scan`).
+/// Compiles set-level indexed erasure of `"_ExternalProcessAttempt_"` (`1` SQL, `1` param `$1::text`, `0 Seq Scan`,
+/// locking matching rows in ascending `"id" COLLATE "C" ASC` PK order per `N-03`).
 pub fn compile_subject_erase_ep_attempt_table_op(
   erasure_plan : @plan.SubjectErasurePlan,
 ) -> SqlPlanOp {
   let subj_lit = quote_pg_literal(erasure_plan.subject_entity)
   let buf = StringBuilder()
   buf.write_string(
-    "WITH \"_ep_ids\" AS (SELECT a.\"id\" FROM \"_ExternalProcessAttempt_\" AS a WHERE a.\"subject_id\" = $1::text UNION SELECT a.\"id\" FROM \"_ExternalProcessAttempt_\" AS a WHERE a.\"host_entity\" = \{subj_lit} AND a.\"host_id\" = $1::text",
+    "WITH \"_ep_raw\" AS (SELECT a.\"id\" FROM \"_ExternalProcessAttempt_\" AS a WHERE a.\"subject_id\" = $1::text UNION SELECT a.\"id\" FROM \"_ExternalProcessAttempt_\" AS a WHERE a.\"host_entity\" = \{subj_lit} AND a.\"host_id\" = $1::text",
   )
   for pair in collect_all_child_match_preds(erasure_plan) {
     let (cent, where_e) = pair
@@ -319,7 +545,7 @@ pub fn compile_subject_erase_ep_attempt_table_op(
     )
   }
   buf.write_string(
-    ") UPDATE \"_ExternalProcessAttempt_\" AS a SET \"payload_json\" = '{}', \"last_error\" = NULL, \"subject_id\" = NULL FROM \"_ep_ids\" AS t WHERE a.\"id\" = t.\"id\"",
+    "), \"_ep_ids\" AS MATERIALIZED (SELECT l.\"id\" FROM (SELECT _r.\"id\" FROM \"_ep_raw\" AS _r ORDER BY _r.\"id\" COLLATE \"C\" ASC) AS _k CROSS JOIN LATERAL (SELECT _a.\"id\" FROM \"_ExternalProcessAttempt_\" AS _a WHERE _a.\"id\" = _k.\"id\" FOR UPDATE) AS l) UPDATE \"_ExternalProcessAttempt_\" AS a SET \"payload_json\" = '{}', \"last_error\" = NULL, \"subject_id\" = NULL FROM \"_ep_ids\" AS t WHERE a.\"id\" = t.\"id\"",
   )
   SqlPlanOp::SubjectEraseTable(
     entity="_ExternalProcessAttempt_",

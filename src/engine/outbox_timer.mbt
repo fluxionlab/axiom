@@ -1821,6 +1821,43 @@ pub async fn Engine::fire_due_timer(
       TimerFireOutcome,
       (EngineError, Bool, String?, String),
     ] = try {
+      // 0. Acquire shared `AdvisoryFairnessGate` subject-erasure locks (`1..9999` ASC) BEFORE
+      //    `"_CausalRoot_"` UPSERT, `G_tbl` SCC gates, and any row locks (`D-05.3`, `N-03`, `N-06`).
+      //    Executes zero SQL when no erasure plan covers this timer or its target interaction!
+      let timer_eg_set : Map[Int64, Bool] = Map([])
+      let timer_eg_arr : Array[Int64] = []
+      fn add_timer_eg(gid : Int64) -> Unit {
+        if gid > 0L && !timer_eg_set.contains(gid) {
+          timer_eg_set[gid] = true
+          timer_eg_arr.push(gid)
+        }
+      }
+      for gid in compiled_inter.required_erasure_gates {
+        add_timer_eg(gid)
+      }
+      let timer_ents : Array[String] = [tm.host_entity]
+      match tm.causal_root_entity {
+        Some(re) => timer_ents.push(re)
+        None => ()
+      }
+      for gid in self.collect_erasure_gates_for_entities(timer_ents) {
+        add_timer_eg(gid)
+      }
+      match causal_root_key {
+        Some(crk) =>
+          for gid in self.collect_erasure_gates_for_causal_root(crk, []) {
+            add_timer_eg(gid)
+          }
+        None => ()
+      }
+      if timer_eg_arr.length() > 0 {
+        let _ = self.acquire_erasure_gates_in_tx(
+          tx,
+          timer_eg_arr,
+          exclusive=false,
+        )
+      }
+
       // 1. Standalone FIRST SQL statement: `"_CausalRoot_"` version-anchor UPSERT (`D-08.2`)
       match causal_root_key {
         Some(crk) => {
@@ -2013,6 +2050,8 @@ pub async fn Engine::fire_due_timer(
                         input,
                         attempt,
                         skip_scc_gates=true,
+                        skip_erasure_gates=true,
+                        acquired_erasure_gates=Some(timer_eg_set),
                         fired_timer_disarmed=Some(
                           (tm.host_entity, host_id, tm.name),
                         ),

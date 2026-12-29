@@ -530,6 +530,17 @@ pub async fn Engine::ingest_external_receipt(
       ExternalReceiptRecord,
       (EngineError, Bool, String?, String),
     ] = try {
+      // 0. Shared erasure fairness gates (`1..9999` ASC) BEFORE `"_CausalRoot_"` UPSERT (`N-03`)
+      let ing_extra : Array[String] = match subject_entity {
+        Some(se) => [se]
+        None => []
+      }
+      let ing_eg = self.collect_erasure_gates_for_causal_root(
+        causal_root_key, ing_extra,
+      )
+      if ing_eg.length() > 0 {
+        let _ = self.acquire_erasure_gates_in_tx(tx, ing_eg, exclusive=false)
+      }
       // Standalone FIRST SQL statement: `"_CausalRoot_"` version-anchor UPSERT (`D-08.2`)
       let _ = tx.execute(anchor_sql, [@driver.SqlValue::Text(causal_root_key)]) catch {
         err => raise map_tx_error(err, tx, during_commit=false)
@@ -678,12 +689,29 @@ pub async fn Engine::settle_external_receipt(
     )
   }
 
-  // Resolve `causal_root_key` by PK before opening `SERIALIZABLE` tx when not passed by caller
+  // Resolve `causal_root_key` (and `subject_entity` when erasure plans exist) by PK before opening `SERIALIZABLE` tx
+  let mut rcpt_subject_ent : String? = None
   let resolved_crk = match causal_root_key {
-    Some(k) => k
+    Some(k) => {
+      if self.plan.erasure_plans().length() > 0 {
+        let pre_se = self.driver.query(
+          "SELECT \"subject_entity\" FROM \"_ExternalReceipt_\" WHERE \"id\" = $1::text",
+          [@driver.SqlValue::Text(receipt_id)],
+        ) catch {
+          err => raise map_non_tx_driver_error(err)
+        }
+        if pre_se.length() > 0 {
+          match pre_se[0].get_at(0) {
+            Some(@driver.SqlValue::Text(s)) => rcpt_subject_ent = Some(s)
+            _ => ()
+          }
+        }
+      }
+      k
+    }
     None => {
       let pre = self.driver.query(
-        "SELECT \"causal_root_key\" FROM \"_ExternalReceipt_\" WHERE \"id\" = $1::text",
+        "SELECT \"causal_root_key\", \"subject_entity\" FROM \"_ExternalReceipt_\" WHERE \"id\" = $1::text",
         [@driver.SqlValue::Text(receipt_id)],
       ) catch {
         err => raise map_non_tx_driver_error(err)
@@ -693,6 +721,10 @@ pub async fn Engine::settle_external_receipt(
           name="receipt_id",
           reason="unknown external receipt '\{receipt_id}'",
         )
+      }
+      match pre[0].get_at(1) {
+        Some(@driver.SqlValue::Text(s)) => rcpt_subject_ent = Some(s)
+        _ => ()
       }
       match pre[0].get_at(0) {
         Some(@driver.SqlValue::Text(s)) => s
@@ -779,6 +811,52 @@ pub async fn Engine::settle_external_receipt(
       ReceiptSettleOutcome,
       (EngineError, Bool, String?, String),
     ] = try {
+      // 0. Acquire shared erasure fairness gates (`1..9999` ASC) BEFORE `"_CausalRoot_"` UPSERT (`N-03`, `N-06`)
+      let rcpt_eg_set : Map[Int64, Bool] = Map([])
+      let rcpt_eg_arr : Array[Int64] = []
+      fn add_rcpt_eg(gid : Int64) -> Unit {
+        if gid > 0L && !rcpt_eg_set.contains(gid) {
+          rcpt_eg_set[gid] = true
+          rcpt_eg_arr.push(gid)
+        }
+      }
+      let rcpt_extra : Array[String] = match rcpt_subject_ent {
+        Some(se) => [se]
+        None => []
+      }
+      for
+        gid in self.collect_erasure_gates_for_causal_root(
+          resolved_crk, rcpt_extra,
+        ) {
+        add_rcpt_eg(gid)
+      }
+      match bound_inter {
+        Some((cip, _, _, _, _)) =>
+          for gid in cip.required_erasure_gates {
+            add_rcpt_eg(gid)
+          }
+        None => ()
+      }
+      match external_process_settlement {
+        Some(binding) =>
+          match self.external_process_by_name.get(binding.process_name) {
+            Some(ep_decl) =>
+              for
+                gid in self.collect_erasure_gates_for_external_process(ep_decl) {
+                add_rcpt_eg(gid)
+              }
+            None => ()
+          }
+        None => ()
+      }
+      if rcpt_eg_arr.length() > 0 {
+        let _ = self.acquire_erasure_gates_in_tx(
+          tx,
+          rcpt_eg_arr,
+          exclusive=false,
+        )
+      }
+
       // 1. Standalone FIRST SQL statement: `"_CausalRoot_"` version-anchor UPSERT (`D-08.2`)
       let _ = tx.execute(anchor_sql, [@driver.SqlValue::Text(resolved_crk)]) catch {
         err => raise map_tx_error(err, tx, during_commit=false)
@@ -909,7 +987,15 @@ pub async fn Engine::settle_external_receipt(
                 match bound_inter {
                   Some((cip, idecl, rds, rls, inp)) => {
                     let dr = self.execute_dispatch_body_in_tx(
-                      tx, cip, idecl, rds, rls, inp, attempt,
+                      tx,
+                      cip,
+                      idecl,
+                      rds,
+                      rls,
+                      inp,
+                      attempt,
+                      skip_erasure_gates=true,
+                      acquired_erasure_gates=Some(rcpt_eg_set),
                     )
                     dispatch_res = Some(dr)
                   }
@@ -927,6 +1013,7 @@ pub async fn Engine::settle_external_receipt(
                       now_ms,
                       binding.extra_params,
                       attempt,
+                      acquired_erasure_gates=Some(rcpt_eg_set),
                     )
                     ep_settle_res = Some(sr)
                   }
@@ -1063,9 +1150,9 @@ pub async fn Engine::mark_external_receipt_manual_review(
       reason="receipt_id must not be empty",
     )
   }
-  // Read ONLY immutable `causal_root_key` pre-tx so `"_CausalRoot_"` UPSERT is standalone Stmt #1
+  // Read ONLY immutable `causal_root_key` (and `subject_entity`) pre-tx so `"_CausalRoot_"` UPSERT is standalone Stmt #1
   let pre = self.driver.query(
-    "SELECT \"causal_root_key\" FROM \"_ExternalReceipt_\" WHERE \"id\" = $1::text",
+    "SELECT \"causal_root_key\", \"subject_entity\" FROM \"_ExternalReceipt_\" WHERE \"id\" = $1::text",
     [@driver.SqlValue::Text(receipt_id)],
   ) catch {
     err => raise map_non_tx_driver_error(err)
@@ -1080,6 +1167,11 @@ pub async fn Engine::mark_external_receipt_manual_review(
     Some(@driver.SqlValue::Text(s)) => s
     _ => ""
   }
+  let mr_extra : Array[String] = match pre[0].get_at(1) {
+    Some(@driver.SqlValue::Text(s)) => [s]
+    _ => []
+  }
+  let mr_eg = self.collect_erasure_gates_for_causal_root(crk, mr_extra)
   let anchor_sql = match @sql_compiler.compile_causal_root_anchor_upsert_op() {
     @sql_compiler.SqlPlanOp::CausalRootAnchorUpsert(sql~) => sql
     _ => ""
@@ -1113,6 +1205,10 @@ pub async fn Engine::mark_external_receipt_manual_review(
     }
 
     let attempt_res : Result[Unit, (EngineError, Bool, String?, String)] = try {
+      // 0. Shared erasure fairness gates (`1..9999` ASC) BEFORE `"_CausalRoot_"` UPSERT (`N-03`)
+      if mr_eg.length() > 0 {
+        let _ = self.acquire_erasure_gates_in_tx(tx, mr_eg, exclusive=false)
+      }
       // 1. Standalone FIRST SQL statement: `"_CausalRoot_"` version-anchor UPSERT (`D-08.2`)
       let _ = tx.execute(anchor_sql, [@driver.SqlValue::Text(crk)]) catch {
         err => raise map_tx_error(err, tx, during_commit=false)
@@ -1247,9 +1343,9 @@ pub async fn Engine::dismiss_external_receipt(
       reason="receipt_id must not be empty",
     )
   }
-  // Read ONLY immutable `causal_root_key` pre-tx so `"_CausalRoot_"` UPSERT is standalone Stmt #1
+  // Read ONLY immutable `causal_root_key` (and `subject_entity`) pre-tx so `"_CausalRoot_"` UPSERT is standalone Stmt #1
   let pre = self.driver.query(
-    "SELECT \"causal_root_key\" FROM \"_ExternalReceipt_\" WHERE \"id\" = $1::text",
+    "SELECT \"causal_root_key\", \"subject_entity\" FROM \"_ExternalReceipt_\" WHERE \"id\" = $1::text",
     [@driver.SqlValue::Text(receipt_id)],
   ) catch {
     err => raise map_non_tx_driver_error(err)
@@ -1264,6 +1360,11 @@ pub async fn Engine::dismiss_external_receipt(
     Some(@driver.SqlValue::Text(s)) => s
     _ => ""
   }
+  let mr_extra : Array[String] = match pre[0].get_at(1) {
+    Some(@driver.SqlValue::Text(s)) => [s]
+    _ => []
+  }
+  let mr_eg = self.collect_erasure_gates_for_causal_root(crk, mr_extra)
 
   let anchor_sql = match @sql_compiler.compile_causal_root_anchor_upsert_op() {
     @sql_compiler.SqlPlanOp::CausalRootAnchorUpsert(sql~) => sql
@@ -1298,6 +1399,10 @@ pub async fn Engine::dismiss_external_receipt(
     }
 
     let attempt_res : Result[Bool, (EngineError, Bool, String?, String)] = try {
+      // 0. Shared erasure fairness gates (`1..9999` ASC) BEFORE `"_CausalRoot_"` UPSERT (`N-03`)
+      if mr_eg.length() > 0 {
+        let _ = self.acquire_erasure_gates_in_tx(tx, mr_eg, exclusive=false)
+      }
       // 1. Standalone FIRST SQL statement: `"_CausalRoot_"` version-anchor UPSERT (`D-08.2`)
       let _ = tx.execute(anchor_sql, [@driver.SqlValue::Text(crk)]) catch {
         err => raise map_tx_error(err, tx, during_commit=false)
@@ -1984,6 +2089,7 @@ async fn Engine::execute_settle_external_process_in_tx(
   now_ms : Int64,
   extra_params : Map[String, @driver.SqlValue],
   attempt_num : Int32,
+  acquired_erasure_gates~ : Map[Int64, Bool]? = None,
 ) -> SettleOutcome raise EngineError {
   let ep = match self.external_process_by_name.get(process_name) {
     Some(e) => e
@@ -2126,6 +2232,8 @@ async fn Engine::execute_settle_external_process_in_tx(
           DispatchInput::new(params=pmap, now_ms~),
           attempt_num,
           skip_scc_gates=true,
+          skip_erasure_gates=true,
+          acquired_erasure_gates~,
           skip_ep_arm~,
         )
         Some(dr)
@@ -2442,6 +2550,28 @@ pub async fn Engine::settle_external_process(
       SettleOutcome,
       (EngineError, Bool, String?, String),
     ] = try {
+      // 0. Shared erasure fairness gates (`1..9999` ASC) BEFORE `"_CausalRoot_"` UPSERT (`N-03`, `N-06`)
+      let ep_eg_set : Map[Int64, Bool] = Map([])
+      let ep_eg_arr : Array[Int64] = []
+      fn add_ep_eg(gid : Int64) -> Unit {
+        if gid > 0L && !ep_eg_set.contains(gid) {
+          ep_eg_set[gid] = true
+          ep_eg_arr.push(gid)
+        }
+      }
+      for gid in self.collect_erasure_gates_for_external_process(ep) {
+        add_ep_eg(gid)
+      }
+      match causal_root_key {
+        Some(crk) =>
+          for gid in self.collect_erasure_gates_for_causal_root(crk, []) {
+            add_ep_eg(gid)
+          }
+        None => ()
+      }
+      if ep_eg_arr.length() > 0 {
+        let _ = self.acquire_erasure_gates_in_tx(tx, ep_eg_arr, exclusive=false)
+      }
       match causal_root_key {
         Some(crk) => {
           let _ = tx.execute(anchor_sql, [@driver.SqlValue::Text(crk)]) catch {
@@ -2454,8 +2584,16 @@ pub async fn Engine::settle_external_process(
         None => ()
       }
       let out = self.execute_settle_external_process_in_tx(
-        tx, process_name, host_id, attempt_fence, outcome, provider_receipt_id, now_ms,
-        extra_params, attempt,
+        tx,
+        process_name,
+        host_id,
+        attempt_fence,
+        outcome,
+        provider_receipt_id,
+        now_ms,
+        extra_params,
+        attempt,
+        acquired_erasure_gates=Some(ep_eg_set),
       )
       Ok(out)
     } catch {

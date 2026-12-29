@@ -616,6 +616,42 @@ fn compute_required_scc_gates(
 }
 
 ///|
+/// Computes the sorted, deduplicated set of `SubjectErasurePlan.erasure_gate_id`s (`1..9999`)
+/// that an interaction must acquire in shared mode (`AdvisoryFairnessGate(exclusive=false)`)
+/// BEFORE `G_tbl` SCC gates and `_CausalRoot_`, reusing the exact same static full-layer lock
+/// footprint (`expand_ivm_lookup_closure(written_entities) ∪ locked_read_entities`) as
+/// `compute_required_scc_gates` (`D-05.3`, `N-03`, `N-06`).
+fn compute_required_erasure_gates(
+  ctx : CompileCtx,
+  written_entities : Array[String],
+  locked_read_entities : Array[String],
+  erasure_plans : Array[SubjectErasurePlan],
+) -> Array[Int64] {
+  if erasure_plans.length() == 0 {
+    return []
+  }
+  let footprint = expand_ivm_lookup_closure(ctx, written_entities)
+  for e in locked_read_entities {
+    footprint[e] = true
+  }
+  let gate_seen : Map[Int64, Bool] = Map([])
+  let gates : Array[Int64] = []
+  for ep in erasure_plans {
+    for cov in ep.covered_entities {
+      if footprint.contains(cov) {
+        if !gate_seen.contains(ep.erasure_gate_id) {
+          gate_seen[ep.erasure_gate_id] = true
+          gates.push(ep.erasure_gate_id)
+        }
+        break
+      }
+    }
+  }
+  gates.sort()
+  gates
+}
+
+///|
 fn collect_policy_reads_into(
   ctx : CompileCtx,
   subject_entities : Array[String],

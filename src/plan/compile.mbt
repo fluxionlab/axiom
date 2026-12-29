@@ -1558,6 +1558,12 @@ pub fn compile_modules(
       table_write_graph,
       self_reverse_loop,
     )
+    let req_erasure_gates = compute_required_erasure_gates(
+      ctx,
+      interaction_touched[i_idx],
+      locked_reads,
+      erasure_plans,
+    )
     compiled_interactions.push({
       name: inter.name,
       isolation: isolation_levels[i_idx],
@@ -1566,6 +1572,7 @@ pub fn compile_modules(
       layers: ReadOnlyArray::from_array(interaction_layer_plans[i_idx]),
       touched_entities: ReadOnlyArray::from_array(interaction_touched[i_idx]),
       required_scc_gates: ReadOnlyArray::from_array(req_gates),
+      required_erasure_gates: ReadOnlyArray::from_array(req_erasure_gates),
     })
   }
 
@@ -1587,6 +1594,25 @@ pub fn compile_modules(
         let req_gates = compute_required_scc_gates(
           ctx, touched, timer_reads, table_write_graph, self_reverse_loop,
         )
+        let timer_erasure_reads = timer_reads.copy()
+        match timer_by_name.get(tt.timer_name) {
+          Some(tm) => {
+            if !timer_erasure_reads.contains(tm.host_entity) {
+              timer_erasure_reads.push(tm.host_entity)
+            }
+            match tm.causal_root_entity {
+              Some(re) =>
+                if !timer_erasure_reads.contains(re) {
+                  timer_erasure_reads.push(re)
+                }
+              None => ()
+            }
+          }
+          None => ()
+        }
+        let req_erasure_gates = compute_required_erasure_gates(
+          ctx, touched, timer_erasure_reads, erasure_plans,
+        )
         let _ = timer_syn_reach.get(tt.timer_name)
         let plan_item : CompiledInteractionPlan = {
           name: syn_inter.name,
@@ -1600,6 +1626,7 @@ pub fn compile_modules(
           ),
           touched_entities: ReadOnlyArray::from_array(touched),
           required_scc_gates: ReadOnlyArray::from_array(req_gates),
+          required_erasure_gates: ReadOnlyArray::from_array(req_erasure_gates),
         }
         timer_inter_decls.push((tt.timer_name, syn_inter))
         timer_inter_plans.push((tt.timer_name, plan_item))

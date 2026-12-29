@@ -570,6 +570,43 @@ fn validate_kp_source_stream(
           reason="host projection key column value_type mismatch with source",
         )
       }
+      // O1: Enforce sensitivity inheritance on verbatim-copied KeyedProjection host key columns (`C-06`)
+      match sdecl.sensitivity {
+        @ontology.FieldSensitivity::Secret =>
+          match hdecl.sensitivity {
+            @ontology.FieldSensitivity::Secret => ()
+            _ =>
+              raise PlanError::DerivedSensitivityLeak(
+                entity=host_ent,
+                col=kcol,
+                source_entity~,
+                source_col=kcol,
+                required_sensitivity="Secret",
+              )
+          }
+        @ontology.FieldSensitivity::Personal(subject_entity=src_subj, ..) =>
+          match hdecl.sensitivity {
+            @ontology.FieldSensitivity::Personal(subject_entity=tgt_subj, ..) =>
+              if tgt_subj != src_subj {
+                raise PlanError::DerivedSensitivityLeak(
+                  entity=host_ent,
+                  col=kcol,
+                  source_entity~,
+                  source_col=kcol,
+                  required_sensitivity="Personal(\{src_subj})",
+                )
+              }
+            _ =>
+              raise PlanError::DerivedSensitivityLeak(
+                entity=host_ent,
+                col=kcol,
+                source_entity~,
+                source_col=kcol,
+                required_sensitivity="Personal(\{src_subj})",
+              )
+          }
+        @ontology.FieldSensitivity::Public => ()
+      }
       add_col_if_new(seen, deps, kcr)
     } else {
       add_col_if_new(seen, deps, @ontology.ColRef::new(source_entity, "id"))
@@ -1337,7 +1374,6 @@ fn validate_and_build_graph1(
           }
         @ontology.FieldSensitivity::Personal(subject_entity=src_subj, ..) =>
           match target_sens {
-            @ontology.FieldSensitivity::Secret => ()
             @ontology.FieldSensitivity::Personal(subject_entity=tgt_subj, ..) =>
               if tgt_subj != src_subj {
                 raise PlanError::DerivedSensitivityLeak(
@@ -1348,7 +1384,8 @@ fn validate_and_build_graph1(
                   required_sensitivity="Personal(\{src_subj})",
                 )
               }
-            @ontology.FieldSensitivity::Public =>
+            @ontology.FieldSensitivity::Secret
+            | @ontology.FieldSensitivity::Public =>
               raise PlanError::DerivedSensitivityLeak(
                 entity=dn.entity,
                 col=dn.col,
