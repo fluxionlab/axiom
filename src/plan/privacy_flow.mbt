@@ -406,6 +406,7 @@ fn expr_confidentiality_label(
   declassified : Map[@ontology.ColRef, Bool],
   arg_field_lbl~ : ConfLabel = ConfLabel::bottom(),
   cause_ctx~ : CauseTransportCtx? = None,
+  target_ent~ : String? = None,
 ) -> ConfLabel {
   match expr {
     @ontology.Expr::LitInt(_)
@@ -419,6 +420,14 @@ fn expr_confidentiality_label(
     | @ontology.Expr::CallerId
     | @ontology.Expr::NowMs
     | @ontology.Expr::JoinCol(..) => ConfLabel::bottom()
+    @ontology.Expr::TargetVersion =>
+      match target_ent {
+        Some(te) =>
+          col_confidentiality_label(
+            ctx, all_policies, te, "_version", declassified,
+          )
+        None => ConfLabel::bottom()
+      }
     @ontology.Expr::ArgField(_) => arg_field_lbl
     @ontology.Expr::TargetCol(entity~, col~) =>
       col_confidentiality_label(ctx, all_policies, entity, col, declassified)
@@ -451,6 +460,7 @@ fn expr_confidentiality_label(
         declassified,
         arg_field_lbl~,
         cause_ctx~,
+        target_ent~,
       )
       .join(col_lbl)
       .join(row_lbl)
@@ -463,6 +473,7 @@ fn expr_confidentiality_label(
         declassified,
         arg_field_lbl~,
         cause_ctx~,
+        target_ent~,
       )
     @ontology.Expr::Binary(_, lhs, rhs) =>
       expr_confidentiality_label(
@@ -472,6 +483,7 @@ fn expr_confidentiality_label(
         declassified,
         arg_field_lbl~,
         cause_ctx~,
+        target_ent~,
       ).join(
         expr_confidentiality_label(
           ctx,
@@ -480,6 +492,7 @@ fn expr_confidentiality_label(
           declassified,
           arg_field_lbl~,
           cause_ctx~,
+          target_ent~,
         ),
       )
     @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) =>
@@ -490,6 +503,7 @@ fn expr_confidentiality_label(
         declassified,
         arg_field_lbl~,
         cause_ctx~,
+        target_ent~,
       )
       .join(
         expr_confidentiality_label(
@@ -499,6 +513,7 @@ fn expr_confidentiality_label(
           declassified,
           arg_field_lbl~,
           cause_ctx~,
+          target_ent~,
         ),
       )
       .join(
@@ -509,6 +524,7 @@ fn expr_confidentiality_label(
           declassified,
           arg_field_lbl~,
           cause_ctx~,
+          target_ent~,
         ),
       )
     @ontology.Expr::VisibleOr(col_expr~, fallback~) =>
@@ -523,6 +539,7 @@ fn expr_confidentiality_label(
         declassified,
         arg_field_lbl~,
         cause_ctx~,
+        target_ent~,
       ).join(
         expr_confidentiality_label(
           ctx,
@@ -531,6 +548,7 @@ fn expr_confidentiality_label(
           declassified,
           arg_field_lbl~,
           cause_ctx~,
+          target_ent~,
         ),
       )
     @ontology.Expr::RoundDiv(lhs~, rhs~, ..) =>
@@ -541,6 +559,7 @@ fn expr_confidentiality_label(
         declassified,
         arg_field_lbl~,
         cause_ctx~,
+        target_ent~,
       ).join(
         expr_confidentiality_label(
           ctx,
@@ -549,6 +568,7 @@ fn expr_confidentiality_label(
           declassified,
           arg_field_lbl~,
           cause_ctx~,
+          target_ent~,
         ),
       )
     @ontology.Expr::JsonObject(fields~) => {
@@ -562,6 +582,7 @@ fn expr_confidentiality_label(
             declassified,
             arg_field_lbl~,
             cause_ctx~,
+            target_ent~,
           ),
         )
       }
@@ -596,6 +617,7 @@ fn policy_expr_confidentiality_label(
   all_policies : Array[@ontology.PolicySpec],
   pe : @ontology.PolicyExpr,
   declassified : Map[@ontology.ColRef, Bool],
+  host_entity~ : String? = None,
 ) -> ConfLabel {
   match pe {
     @ontology.PolicyExpr::AllowAll
@@ -605,13 +627,37 @@ fn policy_expr_confidentiality_label(
     @ontology.PolicyExpr::Predicate(expr)
     | @ontology.PolicyExpr::IsLive(subject_expr=expr, ..)
     | @ontology.PolicyExpr::IsLiveEntity(subject_expr=expr, ..) =>
-      expr_confidentiality_label(ctx, all_policies, expr, declassified)
+      expr_confidentiality_label(
+        ctx,
+        all_policies,
+        expr,
+        declassified,
+        target_ent=host_entity,
+      )
     @ontology.PolicyExpr::And(a, b) | @ontology.PolicyExpr::Or(a, b) =>
-      policy_expr_confidentiality_label(ctx, all_policies, a, declassified).join(
-        policy_expr_confidentiality_label(ctx, all_policies, b, declassified),
+      policy_expr_confidentiality_label(
+        ctx,
+        all_policies,
+        a,
+        declassified,
+        host_entity~,
+      ).join(
+        policy_expr_confidentiality_label(
+          ctx,
+          all_policies,
+          b,
+          declassified,
+          host_entity~,
+        ),
       )
     @ontology.PolicyExpr::Not(inner) =>
-      policy_expr_confidentiality_label(ctx, all_policies, inner, declassified)
+      policy_expr_confidentiality_label(
+        ctx,
+        all_policies,
+        inner,
+        declassified,
+        host_entity~,
+      )
     @ontology.PolicyExpr::Has(entity~, predicate~) => {
       let ent_lbl : ConfLabel = if entity_blocks_unfiltered_entity_col(
           all_policies, entity,
@@ -623,7 +669,11 @@ fn policy_expr_confidentiality_label(
       }
       ent_lbl.join(
         policy_expr_confidentiality_label(
-          ctx, all_policies, predicate, declassified,
+          ctx,
+          all_policies,
+          predicate,
+          declassified,
+          host_entity=Some(entity),
         ),
       )
     }
@@ -723,6 +773,7 @@ fn check_no_unfiltered_entity_col_in_expr(
     | @ontology.Expr::Param(_)
     | @ontology.Expr::ArgField(_)
     | @ontology.Expr::TargetPk
+    | @ontology.Expr::TargetVersion
     | @ontology.Expr::CausePk
     | @ontology.Expr::CallerId
     | @ontology.Expr::NowMs => ()
@@ -1075,6 +1126,7 @@ fn check_stmt_privacy_flow(
               declassified,
               arg_field_lbl~,
               cause_ctx~,
+              target_ent=Some(target_ent),
             )
           @ontology.FieldPatchKind::AddDelta(delta~) =>
             expr_confidentiality_label(
@@ -1084,6 +1136,7 @@ fn check_stmt_privacy_flow(
               declassified,
               arg_field_lbl~,
               cause_ctx~,
+              target_ent=Some(target_ent),
             )
           @ontology.FieldPatchKind::SetState(state~) => {
             acc.bump_trigger(TriggerNode::Enters(entity=target_ent, state~), pc)
@@ -1145,6 +1198,7 @@ fn check_stmt_privacy_flow(
         declassified,
         arg_field_lbl~,
         cause_ctx~,
+        target_ent=Some(target_ent),
       )
       let next_pc = pc.join(c_lbl)
       // If a confidential condition or ambient `L_pc` decides between patching and skipping/refusing,
@@ -1244,6 +1298,7 @@ fn decl_order_pc(
         declassified,
         arg_field_lbl~,
         cause_ctx~,
+        target_ent=Some(target_ent),
       )
   }
 }
@@ -1311,6 +1366,7 @@ fn decl_guard_pc(
             declassified,
             arg_field_lbl~,
             cause_ctx~,
+            target_ent=Some(target_ent),
           )
           if !ef_lbl.is_bottom() {
             pc = pc.join(ef_lbl)
@@ -1350,6 +1406,7 @@ fn decl_guard_pc(
         declassified,
         arg_field_lbl~,
         cause_ctx~,
+        target_ent=Some(target_ent),
       )
       if !id_lbl.is_bottom() {
         pc = pc.join(id_lbl)
@@ -1364,6 +1421,7 @@ fn decl_guard_pc(
         declassified,
         arg_field_lbl~,
         cause_ctx~,
+        target_ent=Some(target_ent),
       )
       if !id_lbl.is_bottom() {
         pc = pc.join(id_lbl)
@@ -1476,10 +1534,11 @@ fn validate_all_interactions_privacy_flow(
       declassified[dcr] = true
     }
 
-    // `DEF-C40-03` + `C-04`: Include `InteractionDecl.caller_policy` in `L_pc` & EntityCol analysis.
-    // Because `caller_policy` emits a public `AdmissionDenied` error when false, reading any
-    // confidential (`Secret` or policy-hidden/`Personal`) column or row-policy-protected entity
-    // without `declassified_cols` creates a public refusal/control-flow oracle (`Q11` + `O2`).
+    // `DEF-C40-03` + `C-04` + `F-02`: Include `InteractionDecl.caller_policy` AND ordered
+    // `caller_guards` in `L_pc` & EntityCol analysis. Because a failing policy/guard emits a
+    // public refusal error, reading any confidential (`Secret` or policy-hidden/`Personal`)
+    // column or row-policy-protected entity without `declassified_cols` creates a public
+    // refusal/control-flow oracle (`Q11` + `O2`).
     let mut base_pc = ConfLabel::bottom()
     match inter.caller_policy {
       Some(cp) => {
@@ -1503,6 +1562,27 @@ fn validate_all_interactions_privacy_flow(
         base_pc = base_pc.join(cp_lbl)
       }
       None => ()
+    }
+    for cg in inter.caller_guards {
+      let (guard_code, gp) = cg
+      check_no_unfiltered_entity_col_in_policy_expr(
+        ctx,
+        all_policies,
+        inter.name,
+        "caller_guard:\{guard_code}",
+        gp,
+        declassified,
+      )
+      let gp_lbl = policy_expr_confidentiality_label(
+        ctx, all_policies, gp, declassified,
+      )
+      if !gp_lbl.is_bottom() {
+        raise PlanError::ImplicitConfidentialControlFlowLeak(
+          interaction=inter.name,
+          reason="caller_guard '\{guard_code}' reads confidential column (L_pc=\{gp_lbl.describe()}) without explicit declassification, creating a public admission-denial oracle (Q11/O2)",
+        )
+      }
+      base_pc = base_pc.join(gp_lbl)
     }
 
     let acc : FlowAcc = {
@@ -1535,7 +1615,13 @@ fn validate_all_interactions_privacy_flow(
       }
       let arg_field_lbl = match act.param_expr() {
         Some(pe) =>
-          expr_confidentiality_label(ctx, all_policies, pe, declassified)
+          expr_confidentiality_label(
+            ctx,
+            all_policies,
+            pe,
+            declassified,
+            target_ent=Some(act.target_ent()),
+          )
         None => ConfLabel::bottom()
       }
       let (g_pc, cond_sel) = decl_guard_pc(
@@ -1551,6 +1637,57 @@ fn validate_all_interactions_privacy_flow(
         arg_field_lbl,
         None,
       )
+      // `F-02` (`D-05.2`): `ActionDecl.on_zero_match_refuse` exposes whether >=1 row matched;
+      // enforce that its match predicate AND target-entity row existence flow to bottom `(0, ∅)`
+      // unless explicitly declassified via `declassified_cols` (blocking CountOnly/OnlyBy oracles).
+      match act.on_zero_match_refuse() {
+        Some(refuse_code) => {
+          let mut zero_match_pc = base_pc.join(g_pc)
+          if !declassified.contains(
+              @ontology.ColRef::new(act.target_ent(), "id"),
+            ) {
+            let exist_id_lbl = entity_existence_label(
+              all_policies,
+              act.target_ent(),
+            ).join(
+              col_confidentiality_label(
+                ctx,
+                all_policies,
+                act.target_ent(),
+                "id",
+                declassified,
+              ),
+            )
+            zero_match_pc = zero_match_pc.join(exist_id_lbl)
+            if entity_blocks_unfiltered_entity_col(
+                all_policies,
+                act.target_ent(),
+              ) {
+              zero_match_pc = zero_match_pc.join(ConfLabel::from_vis(1))
+            }
+          }
+          match act.match_spec() {
+            @ontology.MatchSpec::MatchByColEq(target_col~, ..) =>
+              zero_match_pc = zero_match_pc.join(
+                col_confidentiality_label(
+                  ctx,
+                  all_policies,
+                  act.target_ent(),
+                  target_col,
+                  declassified,
+                ),
+              )
+            _ => ()
+          }
+          if !zero_match_pc.is_bottom() {
+            raise PlanError::ImplicitConfidentialControlFlowLeak(
+              interaction=inter.name,
+              reason="action '\{act.name()}' declares on_zero_match_refuse='\{refuse_code}' under confidential match/existence label L_pc=\{zero_match_pc.describe()} without explicit declassification (existence oracle, F-02)",
+            )
+          }
+        }
+        None => ()
+      }
       let order_pc = decl_order_pc(
         ctx,
         all_policies,
@@ -1641,6 +1778,7 @@ fn validate_all_interactions_privacy_flow(
                 pe,
                 declassified,
                 cause_ctx=Some(tctx),
+                target_ent=Some(r.target_ent()),
               )
             None => ConfLabel::bottom()
           }
@@ -1707,6 +1845,7 @@ fn validate_all_interactions_privacy_flow(
           all_policies,
           g.predicate(),
           declassified,
+          target_ent=Some(g.entity()),
         )
         let enter_lbl = acc.trigger_pc.get(trig).unwrap_or(ConfLabel::bottom())
         if !pred_lbl.is_bottom() || !enter_lbl.is_bottom() {
@@ -2041,6 +2180,7 @@ fn validate_all_interactions_privacy_flow(
       all_policies,
       g.predicate(),
       empty_declass,
+      target_ent=Some(g.entity()),
     )
     let mut has_unfiltered_ec = false
     let _ : Unit = check_no_unfiltered_entity_col_in_expr(
@@ -2054,9 +2194,10 @@ fn validate_all_interactions_privacy_flow(
       _ => has_unfiltered_ec = true
     }
     if pred_lbl.vis_level >= 2 || has_unfiltered_ec {
-      // Allow only if at least one interaction explicitly declassifies every secret / EntityCol read by `g`
+      // Allow only if at least one interaction (including synthetic timer interactions)
+      // explicitly declassifies every secret / EntityCol read by `g`
       let mut has_declass_inter = false
-      for inter in ctx.all_interactions {
+      for inter in checked_interactions {
         let dm : Map[@ontology.ColRef, Bool] = Map([])
         for dcr in inter.declassified_cols {
           dm[dcr] = true
@@ -2073,7 +2214,13 @@ fn validate_all_interactions_privacy_flow(
           _ => ec_ok = false
         }
         if ec_ok &&
-          expr_confidentiality_label(ctx, all_policies, g.predicate(), dm).is_bottom() {
+          expr_confidentiality_label(
+            ctx,
+            all_policies,
+            g.predicate(),
+            dm,
+            target_ent=Some(g.entity()),
+          ).is_bottom() {
           has_declass_inter = true
           break
         }
@@ -2104,6 +2251,7 @@ fn expr_has_caller_param_or_literal(expr : @ontology.Expr) -> Bool {
     | @ontology.Expr::CauseCol(..)
     | @ontology.Expr::JoinCol(..)
     | @ontology.Expr::TargetPk
+    | @ontology.Expr::TargetVersion
     | @ontology.Expr::CausePk
     | @ontology.Expr::CallerId
     | @ontology.Expr::NowMs => false

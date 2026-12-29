@@ -106,6 +106,7 @@ fn MemState::sorted_row_ids(self : MemState, ent : String) -> Array[String] {
 ///|
 /// Evaluation context for closed `@ontology.Expr` and `@ontology.TransitionStmt`.
 priv struct EvalCtx {
+  own_ent : String
   own_pk : String
   cause_pk : String
   params : Map[String, @driver.SqlValue]
@@ -286,6 +287,8 @@ fn eval_expr_on_single_state(
     @ontology.Expr::LitBool(b) => @driver.SqlValue::Bool(b)
     @ontology.Expr::LitNull => @driver.SqlValue::Null
     @ontology.Expr::TargetPk => @driver.SqlValue::Text(own_pk)
+    @ontology.Expr::TargetVersion =>
+      eval_cell_on_state(engine, st, own_ent, own_pk, "_version")
     @ontology.Expr::TargetCol(entity~, col~) => {
       if same_row_only && entity != own_ent {
         raise EngineError::SafetyViolation(
@@ -1661,6 +1664,8 @@ fn eval_expr_checked(
     @ontology.Expr::ArgField(name) =>
       ctx.arg_fields.get(name).unwrap_or(@driver.SqlValue::Null)
     @ontology.Expr::TargetPk => @driver.SqlValue::Text(ctx.own_pk)
+    @ontology.Expr::TargetVersion =>
+      view.read_cell(ctx.own_ent, ctx.own_pk, "_version")
     @ontology.Expr::CausePk => @driver.SqlValue::Text(ctx.cause_pk)
     @ontology.Expr::CallerId =>
       match ctx.caller_id {
@@ -1797,6 +1802,7 @@ fn expr_has_col_ref_in_eval(expr : @ontology.Expr) -> Bool {
     | @ontology.Expr::Param(_)
     | @ontology.Expr::ArgField(_)
     | @ontology.Expr::TargetPk
+    | @ontology.Expr::TargetVersion
     | @ontology.Expr::CausePk
     | @ontology.Expr::CallerId
     | @ontology.Expr::NowMs => false

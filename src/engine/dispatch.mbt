@@ -3000,7 +3000,8 @@ fn try_compile_war_sibling_cte_layer(
       d.key_or_born ||
       d.is_batch ||
       d.transition_tag is Some(_) ||
-      d.reached_state is Some(_) {
+      d.reached_state is Some(_) ||
+      d.on_zero_match_refuse is Some(_) {
       return None
     }
     match d.match_spec {
@@ -3327,7 +3328,7 @@ async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
     return false
   }
   for d in root_decls {
-    if d.target_ent != mixed_ent {
+    if d.target_ent != mixed_ent || d.on_zero_match_refuse is Some(_) {
       return false
     }
   }
@@ -3644,6 +3645,7 @@ fn Engine::build_runtime_decls_for_interaction(
         a.is_batch(),
         a.param_expr(),
         a.body(),
+        on_zero_match_refuse=a.on_zero_match_refuse(),
       ),
     )
   }
@@ -4184,20 +4186,25 @@ async fn Engine::execute_dispatch_body_in_tx(
                 tx_locked_entities[entity] = true
             }
           }
-          let (c_used_r, c_trigs, c_entered) = self.execute_flat_entity_plans_in_tx(
+          let (c_used_r, c_trigs, c_entered, c_refusals) = self.execute_flat_entity_plans_in_tx(
             tx, layer, c_plans, reached, created_ids_by_ent, touched_ids_by_ent,
             updated_max_version_by_ent, all_reached_causes, tx_initial_state, tx_entered_states,
             tx_visited_states_by_row, tx_initial_col_vals,
           )
-          layer_did_work = true
-          if c_used_r {
-            used_dispatch_reached = true
+          for rf in c_refusals {
+            layer_fold_refusals.push(rf)
           }
-          for t in c_trigs {
-            layer_triggers.push(t)
-          }
-          for est in c_entered {
-            layer_entered_states.push(est)
+          if c_refusals.length() == 0 {
+            layer_did_work = true
+            if c_used_r {
+              used_dispatch_reached = true
+            }
+            for t in c_trigs {
+              layer_triggers.push(t)
+            }
+            for est in c_entered {
+              layer_entered_states.push(est)
+            }
           }
         }
         LayerExecSegment::ModeD(mode_d_decls) => {
@@ -4349,6 +4356,7 @@ async fn Engine::execute_dispatch_body_in_tx(
                       for cpk in cause_list {
                         for item in items {
                           let base_ectx : EvalCtx = {
+                            own_ent: d.target_ent,
                             own_pk: "",
                             cause_pk: cpk,
                             params: input.params,
@@ -4497,6 +4505,7 @@ async fn Engine::execute_dispatch_body_in_tx(
             None =>
               for ad in mode_d_decls {
                 let act = ad.decl
+                let mut matched_for_act : Int32 = 0
                 if act.is_batch {
                   let items = input.batch_items.get(act.name).unwrap_or([])
                   for p_idx = 0; p_idx < items.length(); p_idx = p_idx + 1 {
@@ -4512,6 +4521,7 @@ async fn Engine::execute_dispatch_body_in_tx(
                       input,
                       param_types~,
                     )
+                    matched_for_act = matched_for_act + insts.length()
                     for inv in insts {
                       invs.push(inv)
                     }
@@ -4533,8 +4543,27 @@ async fn Engine::execute_dispatch_body_in_tx(
                     input,
                     param_types~,
                   )
+                  matched_for_act = insts.length()
                   for inv in insts {
                     invs.push(inv)
+                  }
+                }
+                if matched_for_act == 0 {
+                  match act.on_zero_match_refuse {
+                    Some(refuse_code) =>
+                      layer_fold_refusals.push(
+                        (
+                          {
+                            decl_ordinal: act.decl_ordinal,
+                            decl_name: act.name,
+                            branch_ordinal: 0,
+                            payload_index: 0,
+                            code: refuse_code,
+                          },
+                          refuse_code,
+                        ),
+                      )
+                    None => ()
                   }
                 }
               }
@@ -5119,19 +5148,27 @@ async fn Engine::enforce_caller_policy_in_tx(
   param_types : Map[String, @ontology.ColumnValueType],
   tx_locked_entities : Map[String, Bool],
 ) -> Unit raise EngineError {
-  if !inter_decl.reverify_caller_in_tx && inter_decl.caller_policy is None {
+  let ordered_checks : Array[(String, @ontology.PolicyExpr)] = []
+  match inter_decl.caller_policy {
+    Some(p) => ordered_checks.push(("CALLER_POLICY_DENIED", p))
+    None => ()
+  }
+  for cg in inter_decl.caller_guards {
+    ordered_checks.push(cg)
+  }
+  if !inter_decl.reverify_caller_in_tx && ordered_checks.length() == 0 {
     return
   }
   if inter_decl.reverify_caller_in_tx && input.caller_id is None {
     raise EngineError::Refused(code="CALLER_UNAUTHENTICATED")
   }
-  let policy = match inter_decl.caller_policy {
-    Some(p) => p
-    None => return
+  if ordered_checks.length() == 0 {
+    return
   }
 
-  // When `reverify_caller_in_tx` is enabled, acquire ordered row locks on all static
-  // `EntityCol(entity, row_id_expr, col)` targets referenced by `caller_policy` in `G_tbl` order.
+  // When `reverify_caller_in_tx` is enabled, collect ALL static `EntityCol(entity, row_id_expr, col)`
+  // lock targets across `caller_policy` AND every `caller_guards` entry, then pre-lock them in
+  // global `(entity_lock_order, id COLLATE "C" ASC)` order before sequential evaluation (`F-02`, `L-03`).
   if inter_decl.reverify_caller_in_tx {
     let lock_pks_by_ent : Map[String, Array[String]] = Map([])
     let seen_by_ent : Map[String, Map[String, Bool]] = Map([])
@@ -5148,6 +5185,7 @@ async fn Engine::enforce_caller_policy_in_tx(
       obs_base_reads: Map([]),
     }
     let ectx : EvalCtx = {
+      own_ent: "",
       own_pk: "",
       cause_pk: "",
       params: input.params,
@@ -5234,7 +5272,9 @@ async fn Engine::enforce_caller_policy_in_tx(
           collect_policy_lock_targets(predicate)
       }
     }
-    collect_policy_lock_targets(policy)
+    for chk in ordered_checks {
+      collect_policy_lock_targets(chk.1)
+    }
 
     // Expand `write_targets` across ALL layers (`compiled_inter.touched_entities`), their full
     // transitive IVM & Lookup host/target closure, AND any `EntityCol` read entities of
@@ -5499,19 +5539,51 @@ async fn Engine::enforce_caller_policy_in_tx(
       @ontology.PolicyExpr::OnlyToExclude => "FALSE"
     }
   }
-  let policy_sql = compile_policy_sql(policy, "")
-  let rows = tx.query(
-    "SELECT ((\{policy_sql}) IS TRUE) AS _allowed",
-    binder.params,
-  ) catch {
-    err => raise map_tx_error(err, tx, during_commit=false)
-  }
-  let allowed = if rows.length() > 0 {
-    rows[0].get_at(0) == Some(@driver.SqlValue::Bool(true))
+  if ordered_checks.length() == 1 {
+    let (code, pe) = ordered_checks[0]
+    let policy_sql = compile_policy_sql(pe, "")
+    let rows = tx.query(
+      "SELECT ((\{policy_sql}) IS TRUE) AS _allowed",
+      binder.params,
+    ) catch {
+      err => raise map_tx_error(err, tx, during_commit=false)
+    }
+    let allowed = if rows.length() > 0 {
+      rows[0].get_at(0) == Some(@driver.SqlValue::Bool(true))
+    } else {
+      false
+    }
+    if !allowed {
+      raise EngineError::Refused(code~)
+    }
   } else {
-    false
-  }
-  if !allowed {
-    raise EngineError::Refused(code="CALLER_POLICY_DENIED")
+    // Evaluate all ordered guards in a single short-circuiting PostgreSQL `CASE` statement
+    // (preserving `O(1)` SQL round-trip and exact declaration-order failure reporting, `F-02`).
+    let case_buf = StringBuilder()
+    case_buf.write_string("SELECT (CASE")
+    for ci = 0; ci < ordered_checks.length(); ci = ci + 1 {
+      let g_sql = compile_policy_sql(ordered_checks[ci].1, "")
+      case_buf.write_string(" WHEN NOT ((\{g_sql}) IS TRUE) THEN \{ci}::bigint")
+    }
+    case_buf.write_string(" ELSE -1::bigint END) AS _failed_idx")
+    let rows = tx.query(case_buf.to_string(), binder.params) catch {
+      err => raise map_tx_error(err, tx, during_commit=false)
+    }
+    let failed_idx : Int64 = if rows.length() > 0 {
+      sql_value_as_int64(rows[0].get_at(0).unwrap_or(@driver.SqlValue::Null)).unwrap_or(
+        0L,
+      )
+    } else {
+      0L
+    }
+    if failed_idx != -1L {
+      let idx = failed_idx.to_int()
+      let code = if idx >= 0 && idx < ordered_checks.length() {
+        ordered_checks[idx].0
+      } else {
+        ordered_checks[0].0
+      }
+      raise EngineError::Refused(code~)
+    }
   }
 }

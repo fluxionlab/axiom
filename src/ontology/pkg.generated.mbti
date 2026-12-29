@@ -9,15 +9,15 @@ import {
 // Values
 pub fn[E] authority_owner_id_internal(@kernel.Cap, EntityAuthority[E]) -> Int32
 
-pub fn[E, P] bind_action(String, NamedTransition[E, P], match_spec~ : MatchSpec, param_expr? : Expr?, order? : OrderSpec?, binding_ordinal? : Int32, decl_ordinal? : Int32, is_batch? : Bool) -> ActionDecl
+pub fn[E, P] bind_action(String, NamedTransition[E, P], match_spec~ : MatchSpec, param_expr? : Expr?, order? : OrderSpec?, binding_ordinal? : Int32, decl_ordinal? : Int32, is_batch? : Bool, on_zero_match_refuse? : String?) -> ActionDecl
 
-pub fn[E, P] bind_birth_action(String, NamedBirth[E, P], id_expr~ : Expr, param_expr? : Expr?, order? : OrderSpec?, binding_ordinal? : Int32, decl_ordinal? : Int32, is_batch? : Bool) -> ActionDecl
+pub fn[E, P] bind_birth_action(String, NamedBirth[E, P], id_expr~ : Expr, param_expr? : Expr?, order? : OrderSpec?, binding_ordinal? : Int32, decl_ordinal? : Int32, is_batch? : Bool, on_zero_match_refuse? : String?) -> ActionDecl
 
 pub fn[Cause, Target, P] bind_birth_on_born(String, Entity[Cause], NamedBirth[Target, P], id_expr~ : Expr, param_expr? : Expr?, order? : OrderSpec?, binding_ordinal? : Int32, decl_ordinal? : Int32) -> CascadeRuleDecl
 
 pub fn[Cause, Target, P] bind_birth_on_enter(String, Entity[Cause], cause_state~ : String, NamedBirth[Target, P], id_expr~ : Expr, param_expr? : Expr?, order? : OrderSpec?, binding_ordinal? : Int32, decl_ordinal? : Int32) -> CascadeRuleDecl
 
-pub fn[E] bind_shared_action(String, SharedTransition[E], match_spec~ : MatchSpec, order? : OrderSpec?, binding_ordinal? : Int32, decl_ordinal? : Int32, is_batch? : Bool, shared_claims? : SharedBindingClaims?) -> ActionDecl
+pub fn[E] bind_shared_action(String, SharedTransition[E], match_spec~ : MatchSpec, order? : OrderSpec?, binding_ordinal? : Int32, decl_ordinal? : Int32, is_batch? : Bool, shared_claims? : SharedBindingClaims?, on_zero_match_refuse? : String?) -> ActionDecl
 
 pub fn[Cause, Target] bind_shared_transition_on_born(String, Entity[Cause], SharedTransition[Target], match_spec~ : MatchSpec, order? : OrderSpec?, binding_ordinal? : Int32, decl_ordinal? : Int32, shared_claims? : SharedBindingClaims?) -> CascadeRuleDecl
 
@@ -40,6 +40,8 @@ pub fn expr_has_cross_row_or_entity_read(Expr, String) -> Bool
 pub fn expr_json_object(Array[(String, Expr)]) -> Expr
 
 pub fn expr_uses_external_input(Expr) -> Bool
+
+pub fn expr_uses_target_version(Expr) -> Bool
 
 pub fn extract_body_effects(Int32, String, TransitionStmt, is_pure_born? : Bool, state_cols? : Array[String]) -> BodyEffects
 
@@ -80,6 +82,7 @@ pub fn ActionDecl::from_states(Self) -> ReadOnlyArray[String]?
 pub fn ActionDecl::is_batch(Self) -> Bool
 pub fn ActionDecl::match_spec(Self) -> MatchSpec
 pub fn ActionDecl::name(Self) -> String
+pub fn ActionDecl::on_zero_match_refuse(Self) -> String?
 pub fn ActionDecl::order(Self) -> OrderSpec?
 pub fn ActionDecl::owner_id(Self) -> Int32
 pub fn ActionDecl::param_expr(Self) -> Expr?
@@ -285,6 +288,7 @@ pub(all) enum Expr {
   Param(String)
   ArgField(String)
   TargetPk
+  TargetVersion
   CausePk
   CallerId
   NowMs
@@ -449,11 +453,12 @@ pub(all) struct InteractionDecl {
   params : ReadOnlyArray[ParamDecl]
   reverify_caller_in_tx : Bool
   caller_policy : PolicyExpr?
+  caller_guards : ReadOnlyArray[(String, PolicyExpr)]
   actions : ReadOnlyArray[ActionDecl]
   outcome : OutcomeSpec
   declassified_cols : ReadOnlyArray[ColRef]
 }
-pub fn InteractionDecl::new(String, params? : Array[ParamDecl], reverify_caller_in_tx? : Bool, caller_policy? : PolicyExpr?, actions~ : Array[ActionDecl], outcome? : OutcomeSpec, declassified_cols? : Array[ColRef]) -> Self
+pub fn InteractionDecl::new(String, params? : Array[ParamDecl], reverify_caller_in_tx? : Bool, caller_policy? : PolicyExpr?, caller_guards? : Array[(String, PolicyExpr)], actions~ : Array[ActionDecl], outcome? : OutcomeSpec, declassified_cols? : Array[ColRef]) -> Self
 
 pub struct JsonVal {
 }
@@ -748,10 +753,11 @@ pub(all) struct TimerDecl {
   timezone : String?
   causal_root_entity : String?
   causal_root_col : String?
+  declassified_cols : ReadOnlyArray[ColRef]
 }
-pub fn TimerDecl::new(name~ : String, host_entity~ : String, due_at_col~ : String, active_states? : Array[String], schedule? : TimerSchedule, target_transition_name~ : String, target_interaction? : String?, host_id_param? : String, target_action? : ActionDecl?, timezone? : String?, causal_root_entity? : String?, causal_root_col? : String?) -> Self
-pub fn[E] TimerDecl::on_shared_transition(name~ : String, host~ : Entity[E], due_at_col~ : String, transition~ : SharedTransition[E], active_states? : Array[String], schedule? : TimerSchedule, host_id_param? : String, timezone? : String?, causal_root_entity? : String?, causal_root_col? : String?) -> Self
-pub fn[E, P] TimerDecl::on_transition(name~ : String, host~ : Entity[E], due_at_col~ : String, transition~ : NamedTransition[E, P], active_states? : Array[String], schedule? : TimerSchedule, host_id_param? : String, param_expr? : Expr?, timezone? : String?, causal_root_entity? : String?, causal_root_col? : String?) -> Self
+pub fn TimerDecl::new(name~ : String, host_entity~ : String, due_at_col~ : String, active_states? : Array[String], schedule? : TimerSchedule, target_transition_name~ : String, target_interaction? : String?, host_id_param? : String, target_action? : ActionDecl?, timezone? : String?, causal_root_entity? : String?, causal_root_col? : String?, declassified_cols? : Array[ColRef]) -> Self
+pub fn[E] TimerDecl::on_shared_transition(name~ : String, host~ : Entity[E], due_at_col~ : String, transition~ : SharedTransition[E], active_states? : Array[String], schedule? : TimerSchedule, host_id_param? : String, timezone? : String?, causal_root_entity? : String?, causal_root_col? : String?, declassified_cols? : Array[ColRef]) -> Self
+pub fn[E, P] TimerDecl::on_transition(name~ : String, host~ : Entity[E], due_at_col~ : String, transition~ : NamedTransition[E, P], active_states? : Array[String], schedule? : TimerSchedule, host_id_param? : String, param_expr? : Expr?, timezone? : String?, causal_root_entity? : String?, causal_root_col? : String?, declassified_cols? : Array[ColRef]) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum TimerSchedule {

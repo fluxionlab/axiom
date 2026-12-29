@@ -187,7 +187,11 @@ priv struct EffectAcc {
 }
 
 ///|
-fn EffectAcc::add_read_expr(self : EffectAcc, expr : Expr) -> Unit {
+fn EffectAcc::add_read_expr(
+  self : EffectAcc,
+  target_ent : String,
+  expr : Expr,
+) -> Unit {
   if expr_uses_external_input(expr) {
     self.uses_external_input = true
   }
@@ -195,6 +199,13 @@ fn EffectAcc::add_read_expr(self : EffectAcc, expr : Expr) -> Unit {
     if !self.r_seen.contains(c) {
       self.r_seen[c] = true
       self.r_list.push(c)
+    }
+  }
+  if expr_uses_target_version(expr) {
+    let vc = ColRef::new(target_ent, "_version")
+    if !self.r_seen.contains(vc) {
+      self.r_seen[vc] = true
+      self.r_list.push(vc)
     }
   }
 }
@@ -233,7 +244,7 @@ fn EffectAcc::walk(
         match p.kind {
           FieldPatchKind::Set(expr~, is_fact_init~) => {
             self.all_pure_add = false
-            self.add_read_expr(expr)
+            self.add_read_expr(target_ent, expr)
             if is_fact_init {
               if is_pure_born {
                 if !self.w_seen.contains(col_ref) {
@@ -266,7 +277,7 @@ fn EffectAcc::walk(
             }
           }
           FieldPatchKind::AddDelta(delta~) => {
-            self.add_read_expr(delta)
+            self.add_read_expr(target_ent, delta)
             if !self.w_seen.contains(col_ref) {
               self.w_seen[col_ref] = true
               self.w_list.push(col_ref)
@@ -291,7 +302,7 @@ fn EffectAcc::walk(
         }
       }
     Branch(cond~, then_branch~, else_branch~) => {
-      self.add_read_expr(cond)
+      self.add_read_expr(target_ent, cond)
       self.walk(
         expected_owner_id, target_ent, then_branch, is_pure_born, allow_fact_init,
         state_cols,

@@ -105,8 +105,9 @@ fn infer_expr_val_type(
   input : DispatchInput,
 ) -> @ontology.ColumnValueType? {
   match expr {
-    @ontology.Expr::LitInt(_) | @ontology.Expr::NowMs =>
-      Some(@ontology.ColumnValueType::Int64)
+    @ontology.Expr::LitInt(_)
+    | @ontology.Expr::NowMs
+    | @ontology.Expr::TargetVersion => Some(@ontology.ColumnValueType::Int64)
     @ontology.Expr::LitDecimal(scale~, ..) =>
       Some(@ontology.ColumnValueType::Decimal(precision=38, scale~))
     @ontology.Expr::LitString(_)
@@ -516,6 +517,7 @@ fn ParamBinder::bind_stmt_params(
 fn expr_has_db_read(expr : @ontology.Expr) -> Bool {
   match expr {
     @ontology.Expr::TargetCol(..)
+    | @ontology.Expr::TargetVersion
     | @ontology.Expr::CauseCol(..)
     | @ontology.Expr::EntityCol(..) => true
     @ontology.Expr::Unary(_, inner) => expr_has_db_read(inner)
@@ -1841,6 +1843,24 @@ fn Engine::partition_layer_mode_c_and_mode_d(
     }
   }
 
+  // If this layer mixes Mode C and Mode D segments AND a Mode C entity declares
+  // `on_zero_match_refuse`, demote it to Mode D so cross-entity `RefusalKey` arbitration
+  // between `on_zero_match_refuse` and `TransitionStmt::Refuse` stays strictly deterministic (`F-02`).
+  if mode_d_ent.length() > 0 && cand_c.length() > 0 {
+    let demote_ents : Array[String] = []
+    for ent, p in cand_c {
+      match p {
+        FlatEntityExecPlan::Update(on_zero_match_refuse=Some(_), ..) =>
+          demote_ents.push(ent)
+        _ => ()
+      }
+    }
+    for ent in demote_ents {
+      cand_c.remove(ent)
+      mode_d_ent[ent] = true
+    }
+  }
+
   // Fast path: 100% Mode D (no Mode C candidates)
   if cand_c.length() == 0 {
     return [LayerExecSegment::ModeD(active_decls)]
@@ -2286,14 +2306,20 @@ async fn Engine::execute_flat_entity_plans_in_tx(
   tx_entered_states : Map[(String, String, String), Bool],
   tx_visited_states_by_row : Map[(String, String), Array[String?]],
   tx_initial_col_vals : Map[(String, String, String), @driver.SqlValue],
-) -> (Bool, Array[EmittedTrigger], Array[(String, String, String)]) raise EngineError {
+) -> (
+  Bool,
+  Array[EmittedTrigger],
+  Array[(String, String, String)],
+  Array[(RefusalKey, String)],
+) raise EngineError {
   if ent_plans.length() == 0 {
-    return (false, [], [])
+    return (false, [], [], [])
   }
   // Phase 2: Execute compiled parameterized set SQL on PostgreSQL 18!
   let mut used_reached = false
   let emitted_triggers : Array[EmittedTrigger] = []
   let entered_states : Array[(String, String, String)] = []
+  let zero_match_refusals : Array[(RefusalKey, String)] = []
   let kp_dead_candidates : Map[String, Array[String]] = Map([])
   let kp_dead_seen : Map[(String, String), Bool] = Map([])
   let kp_delete_check_hosts : Map[String, Bool] = Map([])
@@ -2648,6 +2674,7 @@ async fn Engine::execute_flat_entity_plans_in_tx(
         extremum_refreshes~,
         ext_key_tags~,
         kp_has_delete_risk~,
+        on_zero_match_refuse~,
         ..
       ) => {
         for kh in kp_has_delete_risk {
@@ -2957,6 +2984,12 @@ async fn Engine::execute_flat_entity_plans_in_tx(
             None => ()
           }
         }
+        if ret_ids.length() == 0 {
+          match on_zero_match_refuse {
+            Some(rk_pair) => zero_match_refusals.push(rk_pair)
+            None => ()
+          }
+        }
         // 2. Execute multi-host `IvmExtremumRefresh` for every affected `Extremum` (D-05.2, DEF-C23-01)
         for ei = 0; ei < extremum_refreshes.length(); ei = ei + 1 {
           let (d_cr, edef) = extremum_refreshes[ei]
@@ -3104,7 +3137,7 @@ async fn Engine::execute_flat_entity_plans_in_tx(
     self.record_executed_op_tag(del_op.op_tag())
   }
 
-  (used_reached, emitted_triggers, entered_states)
+  (used_reached, emitted_triggers, entered_states, zero_match_refusals)
 }
 
 ///|
@@ -3168,6 +3201,7 @@ priv enum FlatEntityExecPlan {
     extremum_refreshes~ : Array[(@ontology.ColRef, @ontology.DerivedDef)],
     ext_key_tags~ : Array[String],
     kp_has_delete_risk~ : Array[String],
+    on_zero_match_refuse~ : (RefusalKey, String)?,
   )
 }
 
@@ -3563,6 +3597,7 @@ fn prepare_flat_birth_plan(
       }
       for item in items {
         let ectx : EvalCtx = {
+          own_ent: d.target_ent,
           own_pk: "",
           cause_pk: cpk,
           params: input.params,
@@ -3781,6 +3816,20 @@ fn prepare_flat_birth_plan(
 }
 
 ///|
+fn stmt_has_reachable_skip(stmt : @ontology.TransitionStmt) -> Bool {
+  match stmt {
+    @ontology.TransitionStmt::Skip => true
+    @ontology.TransitionStmt::Patch(patches) => patches.length() == 0
+    @ontology.TransitionStmt::Refuse(..) => false
+    @ontology.TransitionStmt::Branch(then_branch~, else_branch~, ..) =>
+      stmt_has_reachable_skip(then_branch) ||
+      stmt_has_reachable_skip(else_branch)
+    @ontology.TransitionStmt::KeyOrBornBranch(on_born~, on_existing~) =>
+      stmt_has_reachable_skip(on_born) || stmt_has_reachable_skip(on_existing)
+  }
+}
+
+///|
 fn prepare_flat_update_plan(
   engine : Engine,
   spec : @ontology.EntitySpec,
@@ -3791,6 +3840,33 @@ fn prepare_flat_update_plan(
 ) -> FlatEntityExecPlan? {
   let entity = spec.name()
   let written_cols : Map[String, Bool] = Map([])
+  // `F-02` (`R-06`, `L-03`): Mode C supports `on_zero_match_refuse` ONLY for a single action
+  // targeting `entity` whose body has ZERO reachable `Skip` (or empty `Patch`) branches so
+  // `ret_ids.length() == 0` is an exact 1-to-1 indicator of 0 matched rows. Multi-action
+  // same-entity layers or actions with reachable `Skip` fall back safely to Mode D!
+  let mut on_zero_match_refuse : (RefusalKey, String)? = None
+  for ad in ads {
+    match ad.decl.on_zero_match_refuse {
+      Some(code) => {
+        if ads.length() != 1 || stmt_has_reachable_skip(ad.decl.body) {
+          return None
+        }
+        on_zero_match_refuse = Some(
+          (
+            {
+              decl_ordinal: ad.decl.decl_ordinal,
+              decl_name: ad.decl.name,
+              branch_ordinal: 0,
+              payload_index: 0,
+              code,
+            },
+            code,
+          ),
+        )
+      }
+      None => ()
+    }
+  }
   // If multiple decls target the same entity and write overlapping columns without proven-disjoint
   // `from_states` OR non-null single-scalar `CheckConstraint::NeqCols` row disjointness
   // (e.g. commutative `pure_add` or same-sig `SharedTransition` accumulation),
@@ -4458,6 +4534,7 @@ fn prepare_flat_update_plan(
       extremum_refreshes=ivm_res.extremum_refreshes,
       ext_key_tags~,
       kp_has_delete_risk=ivm_res.kp_has_delete_risk,
+      on_zero_match_refuse~,
     ),
   )
 }
@@ -5256,6 +5333,7 @@ fn compute_fold_entity_scopes(
     for cpk in cause_list {
       for item in items {
         let ectx : EvalCtx = {
+          own_ent: ent,
           own_pk: "",
           cause_pk: cpk,
           params: input.params,
@@ -5596,6 +5674,7 @@ fn compute_fold_entity_scopes(
                     for cpk in cause_list {
                       for item in items {
                         let base_ectx : EvalCtx = {
+                          own_ent: ent,
                           own_pk: "",
                           cause_pk: cpk,
                           params: input.params,

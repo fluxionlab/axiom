@@ -64,6 +64,7 @@ pub(all) enum Expr {
   Param(String)
   ArgField(String)
   TargetPk
+  TargetVersion
   CausePk
   CallerId
   NowMs
@@ -167,6 +168,7 @@ fn collect_expr_reads_into(
     | Param(_)
     | ArgField(_)
     | TargetPk
+    | TargetVersion
     | CausePk
     | CallerId
     | NowMs => ()
@@ -235,6 +237,7 @@ pub fn expr_has_cross_row_or_entity_read(
     | Param(_)
     | ArgField(_)
     | TargetPk
+    | TargetVersion
     | CausePk
     | CallerId
     | NowMs => false
@@ -280,6 +283,7 @@ pub fn expr_uses_external_input(expr : Expr) -> Bool {
     | LitNull
     | TargetCol(..)
     | TargetPk
+    | TargetVersion
     | JoinCol(..)
     | CallerId
     | NowMs => false
@@ -303,5 +307,47 @@ pub fn expr_uses_external_input(expr : Expr) -> Bool {
       }
       false
     }
+  }
+}
+
+///|
+/// Returns true iff `expr` references the write-side read-only row version `Expr::TargetVersion`.
+pub fn expr_uses_target_version(expr : Expr) -> Bool {
+  match expr {
+    TargetVersion => true
+    EntityCol(row_id_expr~, ..) => expr_uses_target_version(row_id_expr)
+    Unary(_, inner) => expr_uses_target_version(inner)
+    Binary(_, lhs, rhs) =>
+      expr_uses_target_version(lhs) || expr_uses_target_version(rhs)
+    IfElse(cond~, then_expr~, else_expr~) =>
+      expr_uses_target_version(cond) ||
+      expr_uses_target_version(then_expr) ||
+      expr_uses_target_version(else_expr)
+    VisibleOr(col_expr~, fallback~) =>
+      expr_uses_target_version(col_expr) || expr_uses_target_version(fallback)
+    RoundDiv(lhs~, rhs~, ..) =>
+      expr_uses_target_version(lhs) || expr_uses_target_version(rhs)
+    JsonObject(fields~) => {
+      for kv in fields {
+        if expr_uses_target_version(kv.1) {
+          return true
+        }
+      }
+      false
+    }
+    LitInt(_)
+    | LitDecimal(..)
+    | LitString(_)
+    | LitBool(_)
+    | LitNull
+    | TargetCol(..)
+    | CauseCol(..)
+    | JoinCol(..)
+    | Param(_)
+    | ArgField(_)
+    | TargetPk
+    | CausePk
+    | CallerId
+    | NowMs => false
   }
 }

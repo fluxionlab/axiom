@@ -478,6 +478,7 @@ pub struct ActionDecl {
   priv is_batch : Bool
   priv param_expr : Expr?
   priv from_birth_handle : Bool
+  priv on_zero_match_refuse : String?
 }
 
 ///|
@@ -567,6 +568,11 @@ pub fn ActionDecl::param_expr(self : ActionDecl) -> Expr? {
 ///|
 pub fn ActionDecl::from_birth_handle(self : ActionDecl) -> Bool {
   self.from_birth_handle
+}
+
+///|
+pub fn ActionDecl::on_zero_match_refuse(self : ActionDecl) -> String? {
+  self.on_zero_match_refuse
 }
 
 ///|
@@ -709,6 +715,7 @@ pub fn[E, P] bind_action(
   binding_ordinal~ : Int32 = 0,
   decl_ordinal~ : Int32 = 0,
   is_batch~ : Bool = false,
+  on_zero_match_refuse~ : String? = None,
 ) -> ActionDecl {
   {
     name,
@@ -728,6 +735,7 @@ pub fn[E, P] bind_action(
     is_batch,
     param_expr,
     from_birth_handle: false,
+    on_zero_match_refuse,
   }
 }
 
@@ -742,6 +750,7 @@ pub fn[E] bind_shared_action(
   decl_ordinal~ : Int32 = 0,
   is_batch~ : Bool = false,
   shared_claims~ : SharedBindingClaims? = None,
+  on_zero_match_refuse~ : String? = None,
 ) -> ActionDecl {
   let st = transition.spec
   {
@@ -762,6 +771,7 @@ pub fn[E] bind_shared_action(
     is_batch,
     param_expr: None,
     from_birth_handle: false,
+    on_zero_match_refuse,
   }
 }
 
@@ -776,6 +786,7 @@ pub fn[E, P] bind_birth_action(
   binding_ordinal~ : Int32 = 0,
   decl_ordinal~ : Int32 = 0,
   is_batch~ : Bool = false,
+  on_zero_match_refuse~ : String? = None,
 ) -> ActionDecl {
   let match_spec = if birth.is_key_or_born {
     MatchSpec::MatchKeyOrBorn(id_expr~)
@@ -800,6 +811,7 @@ pub fn[E, P] bind_birth_action(
     is_batch,
     param_expr,
     from_birth_handle: true,
+    on_zero_match_refuse,
   }
 }
 
@@ -1058,6 +1070,7 @@ pub(all) struct InteractionDecl {
   params : ReadOnlyArray[ParamDecl]
   reverify_caller_in_tx : Bool
   caller_policy : PolicyExpr?
+  caller_guards : ReadOnlyArray[(String, PolicyExpr)]
   actions : ReadOnlyArray[ActionDecl]
   outcome : OutcomeSpec
   declassified_cols : ReadOnlyArray[ColRef]
@@ -1069,6 +1082,7 @@ pub fn InteractionDecl::new(
   params~ : Array[ParamDecl] = [],
   reverify_caller_in_tx~ : Bool = false,
   caller_policy~ : PolicyExpr? = None,
+  caller_guards~ : Array[(String, PolicyExpr)] = [],
   actions~ : Array[ActionDecl],
   outcome~ : OutcomeSpec = OutcomeSpec::Unit,
   declassified_cols~ : Array[ColRef] = [],
@@ -1078,6 +1092,7 @@ pub fn InteractionDecl::new(
     params: ReadOnlyArray::from_array(params),
     reverify_caller_in_tx,
     caller_policy,
+    caller_guards: ReadOnlyArray::from_array(caller_guards),
     actions: ReadOnlyArray::from_array(actions),
     outcome,
     declassified_cols: ReadOnlyArray::from_array(declassified_cols),
@@ -1375,6 +1390,7 @@ pub(all) struct TimerDecl {
   timezone : String?
   causal_root_entity : String?
   causal_root_col : String?
+  declassified_cols : ReadOnlyArray[ColRef]
 }
 
 ///|
@@ -1391,6 +1407,7 @@ pub fn TimerDecl::new(
   timezone~ : String? = None,
   causal_root_entity~ : String? = None,
   causal_root_col~ : String? = None,
+  declassified_cols~ : Array[ColRef] = [],
 ) -> TimerDecl {
   {
     name,
@@ -1405,6 +1422,7 @@ pub fn TimerDecl::new(
     timezone,
     causal_root_entity,
     causal_root_col,
+    declassified_cols: ReadOnlyArray::from_array(declassified_cols),
   }
 }
 
@@ -1422,6 +1440,7 @@ pub fn[E, P] TimerDecl::on_transition(
   timezone~ : String? = None,
   causal_root_entity~ : String? = None,
   causal_root_col~ : String? = None,
+  declassified_cols~ : Array[ColRef] = [],
 ) -> TimerDecl {
   let act = bind_action(
     transition.name(),
@@ -1446,6 +1465,7 @@ pub fn[E, P] TimerDecl::on_transition(
     timezone,
     causal_root_entity,
     causal_root_col,
+    declassified_cols: ReadOnlyArray::from_array(declassified_cols),
   }
 }
 
@@ -1462,6 +1482,7 @@ pub fn[E] TimerDecl::on_shared_transition(
   timezone~ : String? = None,
   causal_root_entity~ : String? = None,
   causal_root_col~ : String? = None,
+  declassified_cols~ : Array[ColRef] = [],
 ) -> TimerDecl {
   let act = bind_shared_action(
     transition.name(),
@@ -1485,6 +1506,7 @@ pub fn[E] TimerDecl::on_shared_transition(
     timezone,
     causal_root_entity,
     causal_root_col,
+    declassified_cols: ReadOnlyArray::from_array(declassified_cols),
   }
 }
 

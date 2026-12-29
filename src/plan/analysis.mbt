@@ -22,6 +22,7 @@ fn expr_has_dynamic_row_dep(expr : @ontology.Expr) -> Bool {
     | @ontology.Expr::EntityCol(..)
     | @ontology.Expr::JoinCol(..)
     | @ontology.Expr::TargetPk
+    | @ontology.Expr::TargetVersion
     | @ontology.Expr::CausePk => true
     @ontology.Expr::Unary(_, inner) => expr_has_dynamic_row_dep(inner)
     @ontology.Expr::Binary(_, lhs, rhs) =>
@@ -112,6 +113,42 @@ fn collect_caller_policy_locked_entities(
     }
   }
   walk_policy(pe)
+  out.sort_by(String::lexical_compare)
+  out
+}
+
+///|
+/// Returns all caller-admission `PolicyExpr`s declared on `inter` (`caller_policy` + ordered `caller_guards`).
+fn collect_all_interaction_caller_policies(
+  inter : @ontology.InteractionDecl,
+) -> Array[@ontology.PolicyExpr] {
+  let out : Array[@ontology.PolicyExpr] = []
+  match inter.caller_policy {
+    Some(cp) => out.push(cp)
+    None => ()
+  }
+  for g in inter.caller_guards {
+    out.push(g.1)
+  }
+  out
+}
+
+///|
+/// Collects the deduplicated sorted list of entities locked by `OrderedLateralLock` in Step 1c
+/// across BOTH `caller_policy` and all `caller_guards` (`F-02`, `L-03`).
+fn collect_interaction_caller_locked_entities(
+  inter : @ontology.InteractionDecl,
+) -> Array[String] {
+  let seen : Map[String, Bool] = Map([])
+  let out : Array[String] = []
+  for pe in collect_all_interaction_caller_policies(inter) {
+    for ent in collect_caller_policy_locked_entities(pe) {
+      if !seen.contains(ent) {
+        seen[ent] = true
+        out.push(ent)
+      }
+    }
+  }
   out.sort_by(String::lexical_compare)
   out
 }
@@ -802,6 +839,12 @@ fn collect_policy_reads_into(
           None => ()
         }
       }
+      if @ontology.expr_uses_target_version(e) {
+        match own_ent {
+          Some(oe) => out[@ontology.ColRef::new(oe, "_version")] = true
+          None => ()
+        }
+      }
     }
     @ontology.PolicyExpr::IsLive(subject_expr=e, ..) => {
       for cr in @ontology.extract_expr_reads(e) {
@@ -810,6 +853,12 @@ fn collect_policy_reads_into(
       if expr_uses_target_pk(e) {
         match own_ent {
           Some(oe) => out[@ontology.ColRef::new(oe, "id")] = true
+          None => ()
+        }
+      }
+      if @ontology.expr_uses_target_version(e) {
+        match own_ent {
+          Some(oe) => out[@ontology.ColRef::new(oe, "_version")] = true
           None => ()
         }
       }
@@ -838,6 +887,12 @@ fn collect_policy_reads_into(
       if expr_uses_target_pk(e) {
         match own_ent {
           Some(oe) => out[@ontology.ColRef::new(oe, "id")] = true
+          None => ()
+        }
+      }
+      if @ontology.expr_uses_target_version(e) {
+        match own_ent {
+          Some(oe) => out[@ontology.ColRef::new(oe, "_version")] = true
           None => ()
         }
       }
@@ -955,6 +1010,9 @@ fn derive_isolation_levels(
     if expr_uses_target_pk(g.predicate()) {
       gate_read_cols[@ontology.ColRef::new(g.entity(), "id")] = true
     }
+    if @ontology.expr_uses_target_version(g.predicate()) {
+      gate_read_cols[@ontology.ColRef::new(g.entity(), "_version")] = true
+    }
   }
 
   let num_int = ctx.all_interactions.length()
@@ -1026,31 +1084,26 @@ fn derive_isolation_levels(
         }
       _ => ()
     }
-    match inter.caller_policy {
-      Some(cp) => {
-        if policy_has_cross_row_or_entity_read(cp, ent) {
-          continue
-        }
-        let cp_reads : Map[@ontology.ColRef, Bool] = Map([])
-        collect_policy_reads_into(
-          ctx,
-          subject_entities,
-          cp,
-          Some(ent),
-          cp_reads,
-        )
-        let mut cp_foreign = false
-        for cr, _ in cp_reads {
-          if cr.entity != ent {
-            cp_foreign = true
-            break
-          }
-        }
-        if cp_foreign {
-          continue
+    let mut cp_foreign = false
+    for cp in collect_all_interaction_caller_policies(inter) {
+      if policy_has_cross_row_or_entity_read(cp, ent) {
+        cp_foreign = true
+        break
+      }
+      let cp_reads : Map[@ontology.ColRef, Bool] = Map([])
+      collect_policy_reads_into(ctx, subject_entities, cp, Some(ent), cp_reads)
+      for cr, _ in cp_reads {
+        if cr.entity != ent {
+          cp_foreign = true
+          break
         }
       }
-      None => ()
+      if cp_foreign {
+        break
+      }
+    }
+    if cp_foreign {
+      continue
     }
     // Check any layer-end GateDecl activated by this interaction's `to_states`.
     let mut gate_cross = false
@@ -1141,28 +1194,27 @@ fn derive_isolation_levels(
             ser_reads[rc] = true
           }
         }
-        match ctx.all_interactions[i].caller_policy {
-          Some(cp) =>
-            if interaction_actions[i].length() == 0 {
+        for
+          cp in collect_all_interaction_caller_policies(ctx.all_interactions[i]) {
+          if interaction_actions[i].length() == 0 {
+            collect_policy_reads_into(
+              ctx,
+              subject_entities,
+              cp,
+              None,
+              ser_reads,
+            )
+          } else {
+            for act in interaction_actions[i] {
               collect_policy_reads_into(
                 ctx,
                 subject_entities,
                 cp,
-                None,
+                Some(act.target_ent),
                 ser_reads,
               )
-            } else {
-              for act in interaction_actions[i] {
-                collect_policy_reads_into(
-                  ctx,
-                  subject_entities,
-                  cp,
-                  Some(act.target_ent),
-                  ser_reads,
-                )
-              }
             }
-          None => ()
+          }
         }
         match ctx.all_interactions[i].outcome {
           @ontology.OutcomeSpec::Projected(entity~, cols~) => {
@@ -1206,6 +1258,19 @@ fn derive_isolation_levels(
                 overlaps = true
                 break
               }
+            }
+          }
+          if !overlaps &&
+            (
+              act.w_cols.length() > 0 ||
+              act.fact_init_cols.length() > 0 ||
+              act.pure_born() ||
+              act.key_or_born()
+            ) {
+            if check_col_and_push(
+                @ontology.ColRef::new(act.target_ent, "_version"),
+              ) {
+              overlaps = true
             }
           }
           if !overlaps && (act.pure_born() || act.key_or_born()) {

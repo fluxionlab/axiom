@@ -323,6 +323,7 @@ fn validate_timer_expr_refs(
     | @ontology.Expr::CauseCol(..)
     | @ontology.Expr::JoinCol(..)
     | @ontology.Expr::TargetPk
+    | @ontology.Expr::TargetVersion
     | @ontology.Expr::CausePk
     | @ontology.Expr::NowMs => ()
     @ontology.Expr::Param(p) =>
@@ -818,6 +819,25 @@ fn validate_timers(
       )
     }
 
+    // `F-02` (`D-05.2`): Validate `TimerDecl.declassified_cols` entity & column existence.
+    let tm_declass_arr : Array[@ontology.ColRef] = []
+    for dcr in tm.declassified_cols {
+      if !ctx.entities.contains(dcr.entity) {
+        raise PlanError::UnknownEntity(
+          entity=dcr.entity,
+          context="timer_declassified:\{tm.name}",
+        )
+      }
+      if dcr.col != "id" && dcr.col != "_version" && !ctx.columns.contains(dcr) {
+        raise PlanError::UnknownColumn(
+          entity=dcr.entity,
+          col=dcr.col,
+          context="timer_declassified:\{tm.name}",
+        )
+      }
+      tm_declass_arr.push(dcr)
+    }
+
     // Validate target transition / interaction binding (unified Fail-Closed checks across both paths, DEF-C33-03)
     match tm.target_action {
       Some(act) => {
@@ -847,6 +867,7 @@ fn validate_timers(
           act.param_expr(),
           act.from_birth_handle(),
           shared_tag_registry,
+          on_zero_match_refuse=act.on_zero_match_refuse(),
         )
         let syn_inter = @ontology.InteractionDecl::new(
           "__timer__:\{tm.name}",
@@ -859,6 +880,7 @@ fn validate_timers(
           ],
           actions=[act],
           outcome=@ontology.OutcomeSpec::Unit,
+          declassified_cols=tm_declass_arr,
         )
         targets.push({
           timer_name: tm.name,
@@ -867,6 +889,12 @@ fn validate_timers(
         })
       }
       None => {
+        if tm.declassified_cols.length() > 0 {
+          raise PlanError::InvalidTimerSpec(
+            timer=tm.name,
+            reason="declassified_cols is only supported on synthetic TimerDecl (target_action); declare declassified_cols on the target InteractionDecl instead",
+          )
+        }
         let target_inter_name = match tm.target_interaction {
           Some(nm) => nm
           None => tm.target_transition_name
@@ -892,10 +920,12 @@ fn validate_timers(
             )
           Some(i_idx) => {
             let idecl = ctx.all_interactions[i_idx]
-            if idecl.caller_policy is Some(_) || idecl.reverify_caller_in_tx {
+            if idecl.caller_policy is Some(_) ||
+              idecl.caller_guards.length() > 0 ||
+              idecl.reverify_caller_in_tx {
               raise PlanError::InvalidTimerSpec(
                 timer=tm.name,
-                reason="target interaction '\{target_inter_name}' must not declare caller_policy or reverify_caller_in_tx",
+                reason="target interaction '\{target_inter_name}' must not declare caller_policy, caller_guards, or reverify_caller_in_tx",
               )
             }
             if idecl.actions.length() == 0 {
@@ -979,6 +1009,7 @@ fn validate_ep_expr_refs(
     | @ontology.Expr::CauseCol(..)
     | @ontology.Expr::JoinCol(..)
     | @ontology.Expr::TargetPk
+    | @ontology.Expr::TargetVersion
     | @ontology.Expr::CausePk
     | @ontology.Expr::NowMs => ()
     @ontology.Expr::Param(p) =>
@@ -1112,10 +1143,12 @@ fn validate_ep_settlement_interaction(
         reason="unknown \{role_label} interaction '\{inter_name}'",
       )
   }
-  if idecl.caller_policy is Some(_) || idecl.reverify_caller_in_tx {
+  if idecl.caller_policy is Some(_) ||
+    idecl.caller_guards.length() > 0 ||
+    idecl.reverify_caller_in_tx {
     raise PlanError::InvalidExternalProcessSpec(
       process=ep.name,
-      reason="\{role_label} interaction '\{inter_name}' must not declare caller_policy or reverify_caller_in_tx",
+      reason="\{role_label} interaction '\{inter_name}' must not declare caller_policy, caller_guards, or reverify_caller_in_tx",
     )
   }
   if idecl.actions.length() == 0 {

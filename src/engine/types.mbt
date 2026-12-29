@@ -546,6 +546,7 @@ pub fn Engine::new(
 
   for ent in plan.entities() {
     entity_map[ent.name()] = ent
+    col_types[@ontology.ColRef::new(ent.name(), "_version")] = @ontology.ColumnValueType::Int64
     for c in ent.columns() {
       let cr = @ontology.ColRef::new(ent.name(), c.name)
       col_types[cr] = c.value_type

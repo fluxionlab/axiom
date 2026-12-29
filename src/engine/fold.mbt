@@ -24,6 +24,7 @@ priv struct RuntimeDecl {
   binding_ordinal : Int32
   decl_ordinal : Int32
   is_batch : Bool
+  on_zero_match_refuse : String?
   body : @ontology.TransitionStmt
 }
 
@@ -50,6 +51,7 @@ fn build_runtime_decl(
   is_batch : Bool,
   param_expr : @ontology.Expr?,
   body : @ontology.TransitionStmt,
+  on_zero_match_refuse~ : String? = None,
 ) -> RuntimeDecl {
   let pure_born = match match_spec {
     @ontology.MatchSpec::MatchBorn(..) => true
@@ -102,18 +104,26 @@ fn build_runtime_decl(
     @ontology.MatchSpec::MatchByColEq(target_col~, extra_filter~, ..) => {
       r_cols[@ontology.ColRef::new(target_ent, target_col)] = true
       match extra_filter {
-        Some(ef) =>
+        Some(ef) => {
           for rc in @ontology.extract_expr_reads(ef) {
             r_cols[rc] = true
           }
+          if @ontology.expr_uses_target_version(ef) {
+            r_cols[@ontology.ColRef::new(target_ent, "_version")] = true
+          }
+        }
         None => ()
       }
     }
     @ontology.MatchSpec::MatchBorn(id_expr~)
-    | @ontology.MatchSpec::MatchKeyOrBorn(id_expr~) =>
+    | @ontology.MatchSpec::MatchKeyOrBorn(id_expr~) => {
       for rc in @ontology.extract_expr_reads(id_expr) {
         r_cols[rc] = true
       }
+      if @ontology.expr_uses_target_version(id_expr) {
+        r_cols[@ontology.ColRef::new(target_ent, "_version")] = true
+      }
+    }
     _ => ()
   }
   if from_states is Some(_) || valid_from_states is Some(_) {
@@ -126,17 +136,25 @@ fn build_runtime_decl(
       r_cols[@ontology.ColRef::new(target_ent, col)] = true
     Some(@ontology.OrderSpec::CauseColOrder(col~)) =>
       r_cols[@ontology.ColRef::new(cause_ent, col)] = true
-    Some(@ontology.OrderSpec::ArgOrder(expr~)) =>
+    Some(@ontology.OrderSpec::ArgOrder(expr~)) => {
       for rc in @ontology.extract_expr_reads(expr) {
         r_cols[rc] = true
       }
+      if @ontology.expr_uses_target_version(expr) {
+        r_cols[@ontology.ColRef::new(target_ent, "_version")] = true
+      }
+    }
     _ => ()
   }
   match param_expr {
-    Some(pe) =>
+    Some(pe) => {
       for rc in @ontology.extract_expr_reads(pe) {
         r_cols[rc] = true
       }
+      if @ontology.expr_uses_target_version(pe) {
+        r_cols[@ontology.ColRef::new(target_ent, "_version")] = true
+      }
+    }
     None => ()
   }
 
@@ -170,6 +188,7 @@ fn build_runtime_decl(
     binding_ordinal,
     decl_ordinal,
     is_batch,
+    on_zero_match_refuse,
     body,
   }
 }
@@ -376,6 +395,7 @@ fn instantiate_decl_against_s0(
   param_types~ : Map[String, @ontology.ColumnValueType] = Map([]),
 ) -> Array[Invocation] raise EngineError {
   let eval_ctx_base : EvalCtx = {
+    own_ent: decl.target_ent,
     own_pk: "",
     cause_pk,
     params: input.params,
@@ -1672,6 +1692,7 @@ fn execute_layer_fold(
         obs_base_reads: Map([]),
       }
       let ctx : EvalCtx = {
+        own_ent: decl.target_ent,
         own_pk: inv.target_pk,
         cause_pk: inv.cause_pk,
         params: input.params,

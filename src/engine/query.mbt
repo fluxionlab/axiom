@@ -657,6 +657,7 @@ fn eval_pure_caller_expr(
     | @ontology.Expr::JoinCol(..)
     | @ontology.Expr::ArgField(_)
     | @ontology.Expr::TargetPk
+    | @ontology.Expr::TargetVersion
     | @ontology.Expr::CausePk
     | @ontology.Expr::VisibleOr(..)
     | @ontology.Expr::RoundDiv(..)

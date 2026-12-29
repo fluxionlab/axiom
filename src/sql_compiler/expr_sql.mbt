@@ -86,6 +86,7 @@ fn expr_is_decimal(
     | @ontology.Expr::LitBool(_)
     | @ontology.Expr::LitNull
     | @ontology.Expr::TargetPk
+    | @ontology.Expr::TargetVersion
     | @ontology.Expr::CausePk
     | @ontology.Expr::CallerId
     | @ontology.Expr::NowMs => false
@@ -244,6 +245,7 @@ fn collect_visible_or_refs(
     | @ontology.Expr::Param(_)
     | @ontology.Expr::ArgField(_)
     | @ontology.Expr::TargetPk
+    | @ontology.Expr::TargetVersion
     | @ontology.Expr::CausePk
     | @ontology.Expr::CallerId
     | @ontology.Expr::NowMs => ()
@@ -352,6 +354,7 @@ pub fn compile_expr_sql(
         None => "NULL"
       }
     @ontology.Expr::TargetPk => qual_col(table_alias, "id")
+    @ontology.Expr::TargetVersion => qual_col(table_alias, "_version")
     @ontology.Expr::CausePk =>
       match param_slots.get("__cause_pk") {
         Some(slot) => slot

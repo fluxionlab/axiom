@@ -71,6 +71,7 @@ fn validate_expr_structural_bounds(
     | @ontology.Expr::Param(_)
     | @ontology.Expr::ArgField(_)
     | @ontology.Expr::TargetPk
+    | @ontology.Expr::TargetVersion
     | @ontology.Expr::CausePk
     | @ontology.Expr::CallerId
     | @ontology.Expr::NowMs => ()
@@ -180,6 +181,11 @@ fn validate_partial_unique_where_expr(
         }
       }
     }
+    @ontology.Expr::TargetVersion =>
+      raise PlanError::InvalidCauseTrigger(
+        decl=ctx_label,
+        reason="PartialUnique where_expr cannot reference TargetVersion (system version column)",
+      )
     @ontology.Expr::EntityCol(entity~, col~, ..) =>
       raise PlanError::InvalidCauseTrigger(
         decl=ctx_label,
@@ -297,6 +303,7 @@ fn validate_write_expr(
     | @ontology.Expr::Param(_)
     | @ontology.Expr::ArgField(_)
     | @ontology.Expr::TargetPk
+    | @ontology.Expr::TargetVersion
     | @ontology.Expr::CallerId
     | @ontology.Expr::NowMs => ()
     @ontology.Expr::TargetCol(entity~, col~) => {
@@ -439,6 +446,7 @@ fn validate_gate_predicate_expr(
     | @ontology.Expr::LitBool(_)
     | @ontology.Expr::LitNull
     | @ontology.Expr::TargetPk
+    | @ontology.Expr::TargetVersion
     | @ontology.Expr::CallerId
     | @ontology.Expr::NowMs => ()
     @ontology.Expr::TargetCol(entity~, col~) => {
@@ -751,6 +759,7 @@ fn normalize_and_validate_decl(
   param_expr : @ontology.Expr?,
   from_birth_handle : Bool,
   shared_tag_registry : Map[Int32, (String?, String?)],
+  on_zero_match_refuse~ : String? = None,
 ) -> NormDecl raise PlanError {
   let target_spec = match ctx.entities.get(target_ent) {
     None =>
@@ -829,6 +838,25 @@ fn normalize_and_validate_decl(
   let is_key_or_born = match match_spec {
     @ontology.MatchSpec::MatchKeyOrBorn(..) => true
     _ => false
+  }
+
+  // `F-02` (`D-05.2`): `ActionDecl.on_zero_match_refuse` rejects empty codes and birth match specs.
+  match on_zero_match_refuse {
+    Some(refuse_code) => {
+      if refuse_code.length() == 0 {
+        raise PlanError::InvalidCauseTrigger(
+          decl=name,
+          reason="on_zero_match_refuse code must not be empty",
+        )
+      }
+      if is_pure_born || is_key_or_born {
+        raise PlanError::InvalidCauseTrigger(
+          decl=name,
+          reason="on_zero_match_refuse is not allowed on MatchBorn or MatchKeyOrBorn actions",
+        )
+      }
+    }
+    None => ()
   }
 
   // Only target-owned `NamedBirth` handles may bind to `MatchBorn` / `MatchKeyOrBorn` (DEF-C17-04d).
@@ -1217,6 +1245,13 @@ fn normalize_and_validate_decl(
               @ontology.ColRef::new(target_ent, "id"),
             )
           }
+          if @ontology.expr_uses_target_version(ef) {
+            add_col_if_new(
+              r_seen,
+              r_list,
+              @ontology.ColRef::new(target_ent, "_version"),
+            )
+          }
         }
         None => ()
       }
@@ -1226,10 +1261,24 @@ fn normalize_and_validate_decl(
       if expr_uses_target_pk(id_expr) {
         add_col_if_new(r_seen, r_list, @ontology.ColRef::new(target_ent, "id"))
       }
+      if @ontology.expr_uses_target_version(id_expr) {
+        add_col_if_new(
+          r_seen,
+          r_list,
+          @ontology.ColRef::new(target_ent, "_version"),
+        )
+      }
     }
     @ontology.MatchSpec::MatchKeyOrBorn(id_expr~) => {
       add_expr_cols_if_new(r_seen, r_list, id_expr)
       add_col_if_new(r_seen, r_list, @ontology.ColRef::new(target_ent, "id"))
+      if @ontology.expr_uses_target_version(id_expr) {
+        add_col_if_new(
+          r_seen,
+          r_list,
+          @ontology.ColRef::new(target_ent, "_version"),
+        )
+      }
     }
   }
   if from_states is Some(_) || valid_from_states is Some(_) {
@@ -1247,6 +1296,13 @@ fn normalize_and_validate_decl(
       if expr_uses_target_pk(expr) {
         add_col_if_new(r_seen, r_list, @ontology.ColRef::new(target_ent, "id"))
       }
+      if @ontology.expr_uses_target_version(expr) {
+        add_col_if_new(
+          r_seen,
+          r_list,
+          @ontology.ColRef::new(target_ent, "_version"),
+        )
+      }
     }
     _ => ()
   }
@@ -1255,6 +1311,13 @@ fn normalize_and_validate_decl(
       add_expr_cols_if_new(r_seen, r_list, pe)
       if expr_uses_target_pk(pe) {
         add_col_if_new(r_seen, r_list, @ontology.ColRef::new(target_ent, "id"))
+      }
+      if @ontology.expr_uses_target_version(pe) {
+        add_col_if_new(
+          r_seen,
+          r_list,
+          @ontology.ColRef::new(target_ent, "_version"),
+        )
       }
     }
     None => ()
@@ -1339,9 +1402,9 @@ fn normalize_and_validate_decl(
   }
   ec_ents.sort_by(String::lexical_compare)
 
-  // Verify every read column exists on its declared entity (except implicit `"id"`).
+  // Verify every read column exists on its declared entity (except implicit `"id"` and `"_version"`).
   for rc in r_list {
-    if rc.col != "id" && !ctx.columns.contains(rc) {
+    if rc.col != "id" && rc.col != "_version" && !ctx.columns.contains(rc) {
       raise PlanError::UnknownColumn(
         entity=rc.entity,
         col=rc.col,
@@ -1765,6 +1828,7 @@ pub fn compile_modules(
         a.param_expr(),
         a.from_birth_handle(),
         shared_tag_registry,
+        on_zero_match_refuse=a.on_zero_match_refuse(),
       )
       if !na.pure_born() {
         for wc in na.w_cols {
@@ -1912,10 +1976,7 @@ pub fn compile_modules(
     let inter = ctx.all_interactions[i_idx]
     inter_idx_by_name[inter.name] = i_idx
     let cp_locked = if inter.reverify_caller_in_tx {
-      match inter.caller_policy {
-        Some(cp) => collect_caller_policy_locked_entities(cp)
-        None => []
-      }
+      collect_interaction_caller_locked_entities(inter)
     } else {
       []
     }

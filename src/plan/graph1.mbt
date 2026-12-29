@@ -268,6 +268,8 @@ fn validate_derived_expr_purity(
       Some("derived expression cannot reference ArgField('\{f}')")
     @ontology.Expr::CausePk =>
       Some("derived expression cannot reference CausePk")
+    @ontology.Expr::TargetVersion =>
+      Some("derived expression cannot reference write-side TargetVersion")
     @ontology.Expr::CauseCol(entity~, col~) =>
       Some("derived expression cannot reference CauseCol('\{entity}.\{col}')")
     @ontology.Expr::CallerId =>

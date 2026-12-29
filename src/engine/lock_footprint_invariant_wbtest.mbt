@@ -31,6 +31,7 @@ fn mk_wb_runtime_decl(
     binding_ordinal: 0,
     decl_ordinal: 0,
     is_batch: false,
+    on_zero_match_refuse: None,
     body: @ontology.TransitionStmt::Skip,
   }
 }

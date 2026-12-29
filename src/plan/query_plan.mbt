@@ -508,6 +508,11 @@ fn validate_visible_or_inner_expr(
     | @ontology.Expr::CausePk
     | @ontology.Expr::CallerId
     | @ontology.Expr::NowMs => ()
+    @ontology.Expr::TargetVersion =>
+      raise PlanError::InvalidQuerySpec(
+        query=query_name,
+        reason="TargetVersion is a write-side expression; use TargetCol(entity, \"_version\") in read queries",
+      )
     @ontology.Expr::TargetCol(entity~, col~) => {
       if entity != root_entity {
         raise PlanError::InvalidQuerySpec(
@@ -719,6 +724,11 @@ fn validate_query_expr(
     | @ontology.Expr::CausePk
     | @ontology.Expr::CallerId
     | @ontology.Expr::NowMs => ()
+    @ontology.Expr::TargetVersion =>
+      raise PlanError::InvalidQuerySpec(
+        query=query_name,
+        reason="TargetVersion is a write-side expression; use TargetCol(entity, \"_version\") in read queries",
+      )
     @ontology.Expr::TargetCol(entity~, col~) => {
       if entity != root_entity {
         raise PlanError::InvalidQuerySpec(
@@ -856,6 +866,7 @@ fn find_first_param_in_expr(expr : @ontology.Expr) -> String? {
     | @ontology.Expr::JoinCol(..)
     | @ontology.Expr::ArgField(_)
     | @ontology.Expr::TargetPk
+    | @ontology.Expr::TargetVersion
     | @ontology.Expr::CausePk
     | @ontology.Expr::CallerId
     | @ontology.Expr::NowMs => None
@@ -1026,6 +1037,15 @@ fn validate_policy_inner_expr(
           raise PlanError::InvalidCauseTrigger(
             decl=context,
             reason="top-level caller_policy cannot reference bare TargetPk outside PolicyExpr::Has",
+          )
+      }
+    @ontology.Expr::TargetVersion =>
+      match host_entity {
+        Some(_) => ()
+        None =>
+          raise PlanError::InvalidCauseTrigger(
+            decl=context,
+            reason="top-level caller_policy cannot reference bare TargetVersion outside PolicyExpr::Has",
           )
       }
     @ontology.Expr::TargetCol(entity~, col~) =>
@@ -1377,7 +1397,8 @@ fn validate_vector_indexes_policies_and_outcomes(
     }
   }
 
-  // Q5 + R2-A-05: Validate IsLive / IsLiveEntity and full AST inside every interaction's `caller_policy`
+  // Q5 + R2-A-05 + F-02: Validate IsLive / IsLiveEntity and full AST inside every interaction's
+  // `caller_policy` and ordered `caller_guards` (rejecting empty guard codes).
   for inter in ctx.all_interactions {
     match inter.caller_policy {
       Some(cp) => {
@@ -1397,6 +1418,25 @@ fn validate_vector_indexes_policies_and_outcomes(
         )
       }
       None => ()
+    }
+    for cg in inter.caller_guards {
+      let (guard_code, guard_pe) = cg
+      if guard_code.length() == 0 {
+        raise PlanError::InvalidCauseTrigger(
+          decl="interaction_caller_guard:\{inter.name}",
+          reason="caller_guards entry must declare a non-empty refusal code",
+        )
+      }
+      let gctx = "interaction_caller_guard:\{inter.name}:\{guard_code}"
+      validate_is_live_in_policy_expr(
+        ctx,
+        all_policies,
+        subject_entities,
+        gctx,
+        None,
+        guard_pe,
+      )
+      validate_policy_expr_ast(ctx, gctx, None, guard_pe)
     }
   }
 
