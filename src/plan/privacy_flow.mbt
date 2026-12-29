@@ -1600,15 +1600,127 @@ fn decl_guard_pc(
 }
 
 ///|
-/// Checks that every state column on `entity` declaring `state_val` has bottom confidentiality `(0, ∅)`.
+/// Exhaustively collects deduplicated host column names referenced by `Expr::TargetCol` on `host_entity`.
+fn collect_expr_host_cols(
+  expr : @ontology.Expr,
+  host_entity : String,
+  seen : Map[String, Bool],
+  out : Array[String],
+) -> Unit {
+  match expr {
+    @ontology.Expr::LitInt(_)
+    | @ontology.Expr::LitDecimal(..)
+    | @ontology.Expr::LitString(_)
+    | @ontology.Expr::LitBool(_)
+    | @ontology.Expr::LitNull
+    | @ontology.Expr::Param(_)
+    | @ontology.Expr::ArgField(_)
+    | @ontology.Expr::TargetPk
+    | @ontology.Expr::TargetVersion
+    | @ontology.Expr::CausePk
+    | @ontology.Expr::CallerId
+    | @ontology.Expr::NowMs
+    | @ontology.Expr::CauseCol(..)
+    | @ontology.Expr::JoinCol(..) => ()
+    @ontology.Expr::TargetCol(entity~, col~) =>
+      if entity == host_entity && !seen.contains(col) {
+        seen[col] = true
+        out.push(col)
+      }
+    @ontology.Expr::EntityCol(row_id_expr~, ..) =>
+      collect_expr_host_cols(row_id_expr, host_entity, seen, out)
+    @ontology.Expr::Unary(_, inner) =>
+      collect_expr_host_cols(inner, host_entity, seen, out)
+    @ontology.Expr::Binary(_, lhs, rhs) => {
+      collect_expr_host_cols(lhs, host_entity, seen, out)
+      collect_expr_host_cols(rhs, host_entity, seen, out)
+    }
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
+      collect_expr_host_cols(cond, host_entity, seen, out)
+      collect_expr_host_cols(then_expr, host_entity, seen, out)
+      collect_expr_host_cols(else_expr, host_entity, seen, out)
+    }
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
+      collect_expr_host_cols(col_expr, host_entity, seen, out)
+      collect_expr_host_cols(fallback, host_entity, seen, out)
+    }
+    @ontology.Expr::RoundDiv(lhs~, rhs~, ..) => {
+      collect_expr_host_cols(lhs, host_entity, seen, out)
+      collect_expr_host_cols(rhs, host_entity, seen, out)
+    }
+    @ontology.Expr::JsonObject(fields~) =>
+      for kv in fields {
+        collect_expr_host_cols(kv.1, host_entity, seen, out)
+      }
+    @ontology.Expr::InParam(expr=inner, ..)
+    | @ontology.Expr::NotInParam(expr=inner, ..) =>
+      collect_expr_host_cols(inner, host_entity, seen, out)
+    @ontology.Expr::StartsWith(expr=inner, prefix~) => {
+      collect_expr_host_cols(inner, host_entity, seen, out)
+      collect_expr_host_cols(prefix, host_entity, seen, out)
+    }
+  }
+}
+
+///|
+/// Exhaustively checks whether `expr` references `Expr::TargetPk`.
+fn expr_contains_target_pk(expr : @ontology.Expr) -> Bool {
+  match expr {
+    @ontology.Expr::TargetPk => true
+    @ontology.Expr::LitInt(_)
+    | @ontology.Expr::LitDecimal(..)
+    | @ontology.Expr::LitString(_)
+    | @ontology.Expr::LitBool(_)
+    | @ontology.Expr::LitNull
+    | @ontology.Expr::Param(_)
+    | @ontology.Expr::ArgField(_)
+    | @ontology.Expr::TargetCol(..)
+    | @ontology.Expr::TargetVersion
+    | @ontology.Expr::CauseCol(..)
+    | @ontology.Expr::JoinCol(..)
+    | @ontology.Expr::CausePk
+    | @ontology.Expr::CallerId
+    | @ontology.Expr::NowMs => false
+    @ontology.Expr::EntityCol(row_id_expr~, ..) =>
+      expr_contains_target_pk(row_id_expr)
+    @ontology.Expr::Unary(_, inner) => expr_contains_target_pk(inner)
+    @ontology.Expr::Binary(_, lhs, rhs) =>
+      expr_contains_target_pk(lhs) || expr_contains_target_pk(rhs)
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) =>
+      expr_contains_target_pk(cond) ||
+      expr_contains_target_pk(then_expr) ||
+      expr_contains_target_pk(else_expr)
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) =>
+      expr_contains_target_pk(col_expr) || expr_contains_target_pk(fallback)
+    @ontology.Expr::RoundDiv(lhs~, rhs~, ..) =>
+      expr_contains_target_pk(lhs) || expr_contains_target_pk(rhs)
+    @ontology.Expr::JsonObject(fields~) => {
+      for kv in fields {
+        if expr_contains_target_pk(kv.1) {
+          return true
+        }
+      }
+      false
+    }
+    @ontology.Expr::InParam(expr=inner, ..)
+    | @ontology.Expr::NotInParam(expr=inner, ..) =>
+      expr_contains_target_pk(inner)
+    @ontology.Expr::StartsWith(expr=inner, prefix~) =>
+      expr_contains_target_pk(inner) || expr_contains_target_pk(prefix)
+  }
+}
+
+///|
+/// Checks that every state column on `entity` declaring `state_val` has bottom confidentiality `(0, ∅)`
+/// (respecting optional channel-level `declassified` columns).
 fn check_state_val_col_public(
   ctx : CompileCtx,
   all_policies : Array[@ontology.PolicySpec],
   entity : String,
   state_val : String,
   context : String,
+  declassified~ : Map[@ontology.ColRef, Bool] = Map([]),
 ) -> Unit raise PlanError {
-  let empty_declass : Map[@ontology.ColRef, Bool] = Map([])
   for sc in ctx.entity_state_cols.get(entity).unwrap_or([]) {
     let matches_st = match ctx.state_col_states.get((entity, sc)) {
       Some(st_set) => st_set.contains(state_val)
@@ -1616,7 +1728,7 @@ fn check_state_val_col_public(
     }
     if matches_st {
       let lbl = col_confidentiality_label(
-        ctx, all_policies, entity, sc, empty_declass,
+        ctx, all_policies, entity, sc, declassified,
       )
       if !lbl.is_bottom() {
         raise PlanError::ImplicitConfidentialControlFlowLeak(
@@ -2038,9 +2150,15 @@ fn validate_all_interactions_privacy_flow(
 
     // 5. Validate async port trigger paths (`OutboxDecl`, `ExternalProcessDecl`, `TimerDecl`)
     //    require `L_pc == (0, ∅)` so confidential control flow cannot drive externally observable
-    //    side effects (`C-03`).
+    //    side effects (`C-03`, `F-08`).
     for ob in all_outboxes {
-      if ob.trigger_on_born {
+      // `F-08` (`D-07.3`): Scoped `trigger_interactions` restrict which interactions can trigger `ob`
+      if ob.trigger_interactions.length() > 0 &&
+        !ob.trigger_interactions.contains(inter.name) {
+        continue
+      }
+      if ob.trigger_on_born ||
+        (ob.trigger_state is None && ob.trigger_pred is Some(_)) {
         let b_pc = acc.entity_born_pc
           .get(ob.source_entity)
           .unwrap_or(ConfLabel::bottom())
@@ -2074,12 +2192,49 @@ fn validate_all_interactions_privacy_flow(
             }
           }
         }
+        None =>
+          if !ob.trigger_on_born &&
+            ob.trigger_pred is Some(_) &&
+            !ob.trigger_on_enter_only {
+            let u_pc = acc.entity_update_pc
+              .get(ob.source_entity)
+              .unwrap_or(ConfLabel::bottom())
+            if !u_pc.is_bottom() {
+              raise PlanError::ImplicitConfidentialControlFlowLeak(
+                interaction=inter.name,
+                reason="outbox '\{ob.name}' on '\{ob.source_entity}' (trigger_on_enter_only=false) triggered on update under confidential control-flow label L_pc=\{u_pc.describe()} (F-08)",
+              )
+            }
+          }
+      }
+      match ob.trigger_pred {
+        Some(pred) => {
+          let pcols : Array[String] = []
+          collect_expr_host_cols(pred, ob.source_entity, Map([]), pcols)
+          for pcol in pcols {
+            let w_pc = acc.col_write_pc
+              .get(@ontology.ColRef::new(ob.source_entity, pcol))
+              .unwrap_or(ConfLabel::bottom())
+            if !w_pc.is_bottom() {
+              raise PlanError::ImplicitConfidentialControlFlowLeak(
+                interaction=inter.name,
+                reason="outbox '\{ob.name}' trigger_pred column '\{ob.source_entity}.\{pcol}' written under confidential label L=\{w_pc.describe()} (F-08)",
+              )
+            }
+          }
+        }
         None => ()
       }
     }
 
     for ep in all_external_processes {
-      if ep.trigger_on_born {
+      // `F-08` (`D-07.3`): Scoped `trigger_interactions` restrict which interactions can arm `ep`
+      if ep.trigger_interactions.length() > 0 &&
+        !ep.trigger_interactions.contains(inter.name) {
+        continue
+      }
+      if ep.trigger_on_born ||
+        (ep.trigger_state is None && ep.trigger_pred is Some(_)) {
         let b_pc = acc.entity_born_pc
           .get(ep.host_entity)
           .unwrap_or(ConfLabel::bottom())
@@ -2109,6 +2264,37 @@ fn validate_all_interactions_privacy_flow(
               raise PlanError::ImplicitConfidentialControlFlowLeak(
                 interaction=inter.name,
                 reason="external process '\{ep.name}' on '\{ep.host_entity}' (trigger_on_enter_only=false) triggered on update under confidential control-flow label L_pc=\{u_pc.describe()} (C-03)",
+              )
+            }
+          }
+        }
+        None =>
+          if !ep.trigger_on_born &&
+            ep.trigger_pred is Some(_) &&
+            !ep.trigger_on_enter_only {
+            let u_pc = acc.entity_update_pc
+              .get(ep.host_entity)
+              .unwrap_or(ConfLabel::bottom())
+            if !u_pc.is_bottom() {
+              raise PlanError::ImplicitConfidentialControlFlowLeak(
+                interaction=inter.name,
+                reason="external process '\{ep.name}' on '\{ep.host_entity}' (trigger_on_enter_only=false) triggered on update under confidential control-flow label L_pc=\{u_pc.describe()} (F-08)",
+              )
+            }
+          }
+      }
+      match ep.trigger_pred {
+        Some(pred) => {
+          let pcols : Array[String] = []
+          collect_expr_host_cols(pred, ep.host_entity, Map([]), pcols)
+          for pcol in pcols {
+            let w_pc = acc.col_write_pc
+              .get(@ontology.ColRef::new(ep.host_entity, pcol))
+              .unwrap_or(ConfLabel::bottom())
+            if !w_pc.is_bottom() {
+              raise PlanError::ImplicitConfidentialControlFlowLeak(
+                interaction=inter.name,
+                reason="external process '\{ep.name}' trigger_pred column '\{ep.host_entity}.\{pcol}' written under confidential label L=\{w_pc.describe()} (F-08)",
               )
             }
           }
@@ -2196,9 +2382,13 @@ fn validate_all_interactions_privacy_flow(
     }
   }
 
-  // 6. Static confidentiality checks on async port trigger/schedule/correlation columns (`C-03`, `R2-C-01`)
+  // 6. Static confidentiality checks on async port trigger/schedule/correlation columns (`C-03`, `R2-C-01`, `F-08`)
   let empty_declass : Map[@ontology.ColRef, Bool] = Map([])
   for ob in all_outboxes {
+    let ob_declass : Map[@ontology.ColRef, Bool] = Map([])
+    for dcr in ob.declassified_cols {
+      ob_declass[dcr] = true
+    }
     match ob.trigger_state {
       Some(st) =>
         check_state_val_col_public(
@@ -2207,11 +2397,45 @@ fn validate_all_interactions_privacy_flow(
           ob.source_entity,
           st,
           "outbox:\{ob.name}",
+          declassified=ob_declass,
         )
+      None => ()
+    }
+    match ob.trigger_pred {
+      Some(pred) => {
+        let mut pred_lbl = expr_confidentiality_label(
+          ctx,
+          all_policies,
+          pred,
+          ob_declass,
+          target_ent=Some(ob.source_entity),
+        )
+        if expr_contains_target_pk(pred) {
+          pred_lbl = pred_lbl.join(
+            col_confidentiality_label(
+              ctx,
+              all_policies,
+              ob.source_entity,
+              "id",
+              ob_declass,
+            ),
+          )
+        }
+        if !pred_lbl.is_bottom() {
+          raise PlanError::ImplicitConfidentialControlFlowLeak(
+            interaction="outbox:\{ob.name}",
+            reason="outbox '\{ob.name}' trigger_pred has non-bottom confidentiality label \{pred_lbl.describe()} without declassified_cols (F-08)",
+          )
+        }
+      }
       None => ()
     }
   }
   for ep in all_external_processes {
+    let ep_declass : Map[@ontology.ColRef, Bool] = Map([])
+    for dcr in ep.declassified_cols {
+      ep_declass[dcr] = true
+    }
     match ep.trigger_state {
       Some(st) =>
         check_state_val_col_public(
@@ -2220,6 +2444,7 @@ fn validate_all_interactions_privacy_flow(
           ep.host_entity,
           st,
           "external_process:\{ep.name}",
+          declassified=ep_declass,
         )
       None => ()
     }
@@ -2230,6 +2455,7 @@ fn validate_all_interactions_privacy_flow(
         ep.host_entity,
         st,
         "external_process:\{ep.name}",
+        declassified=ep_declass,
       )
     }
     for st in ep.late_success_host_states {
@@ -2239,7 +2465,37 @@ fn validate_all_interactions_privacy_flow(
         ep.host_entity,
         st,
         "external_process:\{ep.name}",
+        declassified=ep_declass,
       )
+    }
+    match ep.trigger_pred {
+      Some(pred) => {
+        let mut pred_lbl = expr_confidentiality_label(
+          ctx,
+          all_policies,
+          pred,
+          ep_declass,
+          target_ent=Some(ep.host_entity),
+        )
+        if expr_contains_target_pk(pred) {
+          pred_lbl = pred_lbl.join(
+            col_confidentiality_label(
+              ctx,
+              all_policies,
+              ep.host_entity,
+              "id",
+              ep_declass,
+            ),
+          )
+        }
+        if !pred_lbl.is_bottom() {
+          raise PlanError::ImplicitConfidentialControlFlowLeak(
+            interaction="external_process:\{ep.name}",
+            reason="external process '\{ep.name}' trigger_pred has non-bottom confidentiality label \{pred_lbl.describe()} without declassified_cols (F-08)",
+          )
+        }
+      }
+      None => ()
     }
     // `R2-C-01` (`D-04.1`): `ExternalProcessDecl.causal_root_col` MUST have bottom confidentiality
     // `(0, ∅)` (forbidding `Personal`/`Secret`/hidden/`CountOnly`, isomorphic to `TimerDecl.causal_root_col`).

@@ -1314,6 +1314,9 @@ pub(all) struct OutboxDecl {
   trigger_on_born : Bool
   trigger_state : String?
   trigger_on_enter_only : Bool
+  trigger_interactions : ReadOnlyArray[String]
+  trigger_pred : Expr?
+  declassified_cols : ReadOnlyArray[ColRef]
   payload_cols : ReadOnlyArray[ProjectedCol]
   dedup_key_cols : ReadOnlyArray[String]
   subject_id_col : String?
@@ -1330,6 +1333,9 @@ pub fn OutboxDecl::new(
   trigger_on_born~ : Bool = false,
   trigger_state~ : String? = None,
   trigger_on_enter_only~ : Bool = true,
+  trigger_interactions~ : Array[String] = [],
+  trigger_pred~ : Expr? = None,
+  declassified_cols~ : Array[ColRef] = [],
   payload_cols~ : Array[ProjectedCol] = [],
   dedup_key_cols~ : Array[String] = [],
   subject_id_col~ : String? = None,
@@ -1344,6 +1350,9 @@ pub fn OutboxDecl::new(
     trigger_on_born,
     trigger_state,
     trigger_on_enter_only,
+    trigger_interactions: ReadOnlyArray::from_array(trigger_interactions),
+    trigger_pred,
+    declassified_cols: ReadOnlyArray::from_array(declassified_cols),
     payload_cols: ReadOnlyArray::from_array(payload_cols),
     dedup_key_cols: ReadOnlyArray::from_array(dedup_key_cols),
     subject_id_col,
@@ -1532,6 +1541,9 @@ pub(all) struct ExternalProcessDecl {
   trigger_on_born : Bool
   trigger_state : String?
   trigger_on_enter_only : Bool
+  trigger_interactions : ReadOnlyArray[String]
+  trigger_pred : Expr?
+  declassified_cols : ReadOnlyArray[ColRef]
   input_cols : ReadOnlyArray[ProjectedCol]
   idempotency_contract : AdapterIdempotencyContract
   timeout_ms : Int64
@@ -1558,6 +1570,9 @@ pub fn ExternalProcessDecl::new(
   trigger_on_born~ : Bool = false,
   trigger_state~ : String? = None,
   trigger_on_enter_only~ : Bool = true,
+  trigger_interactions~ : Array[String] = [],
+  trigger_pred~ : Expr? = None,
+  declassified_cols~ : Array[ColRef] = [],
   input_cols~ : Array[ProjectedCol] = [],
   idempotency_contract~ : AdapterIdempotencyContract = AdapterIdempotencyContract::AtomicIdempotent,
   timeout_ms~ : Int64 = 30000L,
@@ -1582,6 +1597,9 @@ pub fn ExternalProcessDecl::new(
     trigger_on_born,
     trigger_state,
     trigger_on_enter_only,
+    trigger_interactions: ReadOnlyArray::from_array(trigger_interactions),
+    trigger_pred,
+    declassified_cols: ReadOnlyArray::from_array(declassified_cols),
     input_cols: ReadOnlyArray::from_array(input_cols),
     idempotency_contract,
     timeout_ms,

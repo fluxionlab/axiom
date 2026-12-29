@@ -64,17 +64,167 @@ fn entity_has_declared_state(
 }
 
 ///|
+/// Exhaustively validates `OutboxDecl.trigger_pred` / `ExternalProcessDecl.trigger_pred` (`F-08`, `D-07.3`):
+/// allows only pure same-entity scalar non-Secret host row expressions (`TargetCol` on `host_entity`,
+/// `TargetPk`, literals, `Unary`/`Binary`/`IfElse`/`RoundDiv`/`StartsWith`); rejects cross-entity `TargetCol`,
+/// `EntityCol`, `JoinCol`, `Param`, `ArgField`, `CauseCol`, `CausePk`, `CallerId`, `NowMs`, `TargetVersion`,
+/// `VisibleOr`, `JsonObject`, `InParam`, `NotInParam`, `Secret`/`SecretPersonal` columns, non-scalar column types,
+/// and `Personal` columns when `subject_id_col` is absent.
+fn validate_async_trigger_pred_expr(
+  ctx : CompileCtx,
+  host_entity : String,
+  is_ep : Bool,
+  port_name : String,
+  expr : @ontology.Expr,
+  has_subject_id_col : Bool,
+) -> Unit raise PlanError {
+  let ctx_label = if is_ep {
+    "external_process_trigger_pred:\{port_name}"
+  } else {
+    "outbox_trigger_pred:\{port_name}"
+  }
+  fn fail_spec(reason : String) -> Unit raise PlanError {
+    if is_ep {
+      raise PlanError::InvalidExternalProcessSpec(process=port_name, reason~)
+    } else {
+      raise PlanError::InvalidOutboxSpec(outbox=port_name, reason~)
+    }
+  }
+  match expr {
+    @ontology.Expr::LitInt(_)
+    | @ontology.Expr::LitDecimal(..)
+    | @ontology.Expr::LitString(_)
+    | @ontology.Expr::LitBool(_)
+    | @ontology.Expr::LitNull
+    | @ontology.Expr::TargetPk => ()
+    @ontology.Expr::TargetCol(entity~, col~) => {
+      if entity != host_entity {
+        fail_spec(
+          "trigger_pred TargetCol entity '\{entity}' does not match host entity '\{host_entity}'",
+        )
+      }
+      if col != "id" {
+        match ctx.columns.get(@ontology.ColRef::new(entity, col)) {
+          None =>
+            raise PlanError::UnknownColumn(entity~, col~, context=ctx_label)
+          Some(cdecl) => {
+            if is_secret_sensitivity(cdecl.sensitivity) {
+              raise PlanError::SecretColumnProjectionForbidden(
+                context=ctx_label,
+                entity~,
+                col~,
+              )
+            }
+            if !is_partial_unique_scalar_col_type(cdecl.value_type) {
+              fail_spec(
+                "trigger_pred column '\{entity}.\{col}' must have a scalar column type",
+              )
+            }
+            match cdecl.sensitivity {
+              @ontology.FieldSensitivity::Personal(..) =>
+                if !has_subject_id_col {
+                  fail_spec(
+                    "trigger_pred referencing Personal column '\{col}' must declare subject_id_col for subject erasure",
+                  )
+                }
+              @ontology.FieldSensitivity::Public
+              | @ontology.FieldSensitivity::Secret
+              | @ontology.FieldSensitivity::SecretPersonal(..) => ()
+            }
+          }
+        }
+      }
+    }
+    @ontology.Expr::TargetVersion =>
+      fail_spec("trigger_pred cannot reference TargetVersion")
+    @ontology.Expr::EntityCol(entity~, col~, ..) =>
+      fail_spec("trigger_pred cannot reference EntityCol '\{entity}.\{col}'")
+    @ontology.Expr::JoinCol(join_alias~, col~) =>
+      fail_spec("trigger_pred cannot reference JoinCol '\{join_alias}.\{col}'")
+    @ontology.Expr::Param(p) =>
+      fail_spec("trigger_pred cannot reference Param '\{p}'")
+    @ontology.Expr::ArgField(f) =>
+      fail_spec("trigger_pred cannot reference ArgField '\{f}'")
+    @ontology.Expr::CauseCol(entity~, col~) =>
+      fail_spec("trigger_pred cannot reference CauseCol '\{entity}.\{col}'")
+    @ontology.Expr::CausePk =>
+      fail_spec("trigger_pred cannot reference CausePk")
+    @ontology.Expr::CallerId =>
+      fail_spec("trigger_pred cannot reference CallerId")
+    @ontology.Expr::NowMs => fail_spec("trigger_pred cannot reference NowMs")
+    @ontology.Expr::VisibleOr(..) =>
+      fail_spec("trigger_pred cannot reference VisibleOr")
+    @ontology.Expr::JsonObject(..) =>
+      fail_spec("trigger_pred cannot reference JsonObject")
+    @ontology.Expr::InParam(param~, ..) =>
+      fail_spec("trigger_pred cannot reference InParam '\{param}'")
+    @ontology.Expr::NotInParam(param~, ..) =>
+      fail_spec("trigger_pred cannot reference NotInParam '\{param}'")
+    @ontology.Expr::RoundDiv(lhs~, rhs~, out_scale~, ..) => {
+      if out_scale < 0 || out_scale > 18 {
+        fail_spec("trigger_pred RoundDiv out_scale must be in [0, 18]")
+      }
+      validate_async_trigger_pred_expr(
+        ctx, host_entity, is_ep, port_name, lhs, has_subject_id_col,
+      )
+      validate_async_trigger_pred_expr(
+        ctx, host_entity, is_ep, port_name, rhs, has_subject_id_col,
+      )
+    }
+    @ontology.Expr::StartsWith(expr=s_expr, prefix~) => {
+      validate_async_trigger_pred_expr(
+        ctx, host_entity, is_ep, port_name, s_expr, has_subject_id_col,
+      )
+      validate_async_trigger_pred_expr(
+        ctx, host_entity, is_ep, port_name, prefix, has_subject_id_col,
+      )
+      match check_starts_with_types(ctx, s_expr, prefix, Map([]), Map([])) {
+        Some(reason) => fail_spec(reason)
+        None => ()
+      }
+    }
+    @ontology.Expr::Unary(_, inner) =>
+      validate_async_trigger_pred_expr(
+        ctx, host_entity, is_ep, port_name, inner, has_subject_id_col,
+      )
+    @ontology.Expr::Binary(_, lhs, rhs) => {
+      validate_async_trigger_pred_expr(
+        ctx, host_entity, is_ep, port_name, lhs, has_subject_id_col,
+      )
+      validate_async_trigger_pred_expr(
+        ctx, host_entity, is_ep, port_name, rhs, has_subject_id_col,
+      )
+    }
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
+      validate_async_trigger_pred_expr(
+        ctx, host_entity, is_ep, port_name, cond, has_subject_id_col,
+      )
+      validate_async_trigger_pred_expr(
+        ctx, host_entity, is_ep, port_name, then_expr, has_subject_id_col,
+      )
+      validate_async_trigger_pred_expr(
+        ctx, host_entity, is_ep, port_name, else_expr, has_subject_id_col,
+      )
+    }
+  }
+}
+
+///|
 /// Validates all declarative transactional `OutboxDecl` specifications at compile time:
 /// - Unique non-empty outbox names and non-empty topics
-/// - Known `source_entity` and at least one trigger (`trigger_on_born` or `trigger_state`)
+/// - Known `source_entity` and at least one trigger (`trigger_on_born`, `trigger_state`, or `trigger_pred`)
 /// - Declared `trigger_state` exists on `source_entity`'s state column
+/// - `trigger_interactions` (if non-empty) reference declared interaction names
+/// - `declassified_cols` belong to `source_entity`, exist, and NEVER reference `Secret`/`SecretPersonal`
+/// - `trigger_pred` (if present) is a pure host-row scalar non-Secret expression
 /// - `payload_cols`, `dedup_key_cols`, and `subject_id_col` exist on `source_entity`
-///   and NEVER reference `FieldSensitivity::Secret` columns
+///   and NEVER reference `FieldSensitivity::Secret`/`SecretPersonal` columns
 /// - Valid retry/backoff bounds (`max_attempts >= 1`, `0 <= base_backoff_ms <= max_backoff_ms`)
 fn validate_outboxes(
   ctx : CompileCtx,
   outboxes : Array[@ontology.OutboxDecl],
   all_policies : Array[@ontology.PolicySpec],
+  known_interactions : Map[String, Bool],
 ) -> Unit raise PlanError {
   let seen_names : Map[String, Bool] = Map([])
   for ob in outboxes {
@@ -100,11 +250,27 @@ fn validate_outboxes(
         context="outbox:\{ob.name}",
       )
     }
-    if !ob.trigger_on_born && ob.trigger_state is None {
+    if !ob.trigger_on_born &&
+      ob.trigger_state is None &&
+      ob.trigger_pred is None {
       raise PlanError::InvalidOutboxSpec(
         outbox=ob.name,
-        reason="outbox must specify trigger_on_born=true or a trigger_state",
+        reason="outbox must specify trigger_on_born=true, a trigger_state, or a trigger_pred",
       )
+    }
+    for iname in ob.trigger_interactions {
+      if iname.length() == 0 {
+        raise PlanError::InvalidOutboxSpec(
+          outbox=ob.name,
+          reason="trigger_interactions must not contain an empty interaction name",
+        )
+      }
+      if !known_interactions.contains(iname) {
+        raise PlanError::InvalidOutboxSpec(
+          outbox=ob.name,
+          reason="unknown trigger_interaction '\{iname}'",
+        )
+      }
     }
     match ob.trigger_state {
       Some(st) => {
@@ -142,8 +308,55 @@ fn validate_outboxes(
       )
     }
 
+    // `F-08` (`D-07.3`): Validate `declassified_cols` (belong to source_entity, exist, strictly forbid Secret/SecretPersonal)
+    let declass_set : Map[String, Bool] = Map([])
+    for dcr in ob.declassified_cols {
+      if dcr.entity != ob.source_entity {
+        raise PlanError::InvalidOutboxSpec(
+          outbox=ob.name,
+          reason="declassified column '\{dcr.entity}.\{dcr.col}' does not belong to source_entity '\{ob.source_entity}'",
+        )
+      }
+      if dcr.col == "id" {
+        declass_set["id"] = true
+      } else {
+        match ctx.columns.get(dcr) {
+          None =>
+            raise PlanError::UnknownColumn(
+              entity=ob.source_entity,
+              col=dcr.col,
+              context="outbox_declassified:\{ob.name}",
+            )
+          Some(cdecl) => {
+            if is_secret_sensitivity(cdecl.sensitivity) {
+              raise PlanError::SecretColumnProjectionForbidden(
+                context="outbox_declassified:\{ob.name}",
+                entity=ob.source_entity,
+                col=dcr.col,
+              )
+            }
+            declass_set[dcr.col] = true
+          }
+        }
+      }
+    }
+
+    // Validate `trigger_pred` (pure host-row scalar non-Secret expression)
+    match ob.trigger_pred {
+      Some(pred) =>
+        validate_async_trigger_pred_expr(
+          ctx,
+          ob.source_entity,
+          false,
+          ob.name,
+          pred,
+          ob.subject_id_col is Some(_),
+        )
+      None => ()
+    }
+
     // Validate payload_cols: entity ownership, column existence, strict Secret prohibition,
-    // policy visibility (`O4`), and Personal column erasure subject attribution.
+    // policy visibility (`O4`, respecting `declassified_cols`), and Personal column erasure subject attribution.
     let (src_count_only, src_vis) = compute_entity_visible_cols(
       all_policies,
       ob.source_entity,
@@ -162,7 +375,8 @@ fn validate_outboxes(
           reason="payload column '\{pcol.entity()}.\{pcol.col()}' does not belong to source_entity '\{ob.source_entity}'",
         )
       }
-      if src_count_only {
+      let is_declass = declass_set.contains(pcol.col())
+      if src_count_only && !is_declass {
         raise PlanError::OutboxColumnNotVisible(
           outbox=ob.name,
           entity=ob.source_entity,
@@ -186,16 +400,18 @@ fn validate_outboxes(
                 col=pcol.col(),
               )
             }
-            match src_vis {
-              Some(allowed) =>
-                if !allowed.contains(pcol.col()) {
-                  raise PlanError::OutboxColumnNotVisible(
-                    outbox=ob.name,
-                    entity=ob.source_entity,
-                    col=pcol.col(),
-                  )
-                }
-              None => ()
+            if !is_declass {
+              match src_vis {
+                Some(allowed) =>
+                  if !allowed.contains(pcol.col()) {
+                    raise PlanError::OutboxColumnNotVisible(
+                      outbox=ob.name,
+                      entity=ob.source_entity,
+                      col=pcol.col(),
+                    )
+                  }
+                None => ()
+              }
             }
             match cdecl.sensitivity {
               @ontology.FieldSensitivity::Personal(..) =>
@@ -214,9 +430,10 @@ fn validate_outboxes(
       }
     }
 
-    // Validate dedup_key_cols: column existence, strict Secret prohibition, & policy visibility (`O4`)
+    // Validate dedup_key_cols: column existence, strict Secret prohibition, & policy visibility (`O4`, respecting `declassified_cols`)
     for dk in ob.dedup_key_cols {
-      if src_count_only {
+      let is_declass = declass_set.contains(dk)
+      if src_count_only && !is_declass {
         raise PlanError::OutboxColumnNotVisible(
           outbox=ob.name,
           entity=ob.source_entity,
@@ -240,26 +457,29 @@ fn validate_outboxes(
                 col=dk,
               )
             }
-            match src_vis {
-              Some(allowed) =>
-                if !allowed.contains(dk) {
-                  raise PlanError::OutboxColumnNotVisible(
-                    outbox=ob.name,
-                    entity=ob.source_entity,
-                    col=dk,
-                  )
-                }
-              None => ()
+            if !is_declass {
+              match src_vis {
+                Some(allowed) =>
+                  if !allowed.contains(dk) {
+                    raise PlanError::OutboxColumnNotVisible(
+                      outbox=ob.name,
+                      entity=ob.source_entity,
+                      col=dk,
+                    )
+                  }
+                None => ()
+              }
             }
           }
         }
       }
     }
 
-    // Validate subject_id_col: existence, Text type, strict Secret prohibition, & policy visibility (`C-03`)
+    // Validate subject_id_col: existence, Text type, strict Secret prohibition, & policy visibility (`C-03`, respecting `declassified_cols`)
     match ob.subject_id_col {
       Some(scol) => {
-        if src_count_only {
+        let is_declass = declass_set.contains(scol)
+        if src_count_only && !is_declass {
           raise PlanError::OutboxColumnNotVisible(
             outbox=ob.name,
             entity=ob.source_entity,
@@ -283,16 +503,18 @@ fn validate_outboxes(
                   col=scol,
                 )
               }
-              match src_vis {
-                Some(allowed) =>
-                  if !allowed.contains(scol) {
-                    raise PlanError::OutboxColumnNotVisible(
-                      outbox=ob.name,
-                      entity=ob.source_entity,
-                      col=scol,
-                    )
-                  }
-                None => ()
+              if !is_declass {
+                match src_vis {
+                  Some(allowed) =>
+                    if !allowed.contains(scol) {
+                      raise PlanError::OutboxColumnNotVisible(
+                        outbox=ob.name,
+                        entity=ob.source_entity,
+                        col=scol,
+                      )
+                    }
+                  None => ()
+                }
               }
               if !is_text_col_type(cdecl.value_type) {
                 raise PlanError::InvalidOutboxSpec(
@@ -1306,6 +1528,7 @@ fn validate_external_processes(
   ctx : CompileCtx,
   processes : Array[@ontology.ExternalProcessDecl],
   all_policies : Array[@ontology.PolicySpec],
+  known_interactions : Map[String, Bool],
 ) -> Unit raise PlanError {
   let by_name : Map[String, @ontology.ExternalProcessDecl] = Map([])
   let comp_targets : Map[String, Bool] = Map([])
@@ -1348,11 +1571,28 @@ fn validate_external_processes(
     // Trigger requirement (unless solely used as a compensation target process)
     if !ep.trigger_on_born &&
       ep.trigger_state is None &&
+      ep.trigger_pred is None &&
       !comp_targets.contains(ep.name) {
       raise PlanError::InvalidExternalProcessSpec(
         process=ep.name,
-        reason="external process must declare trigger_on_born=true, a trigger_state, or be referenced as a compensation_process_name",
+        reason="external process must declare trigger_on_born=true, a trigger_state, a trigger_pred, or be referenced as a compensation_process_name",
       )
+    }
+
+    // `F-08` (`D-07.3`): Validate `trigger_interactions`
+    for iname in ep.trigger_interactions {
+      if iname.length() == 0 {
+        raise PlanError::InvalidExternalProcessSpec(
+          process=ep.name,
+          reason="trigger_interactions must not contain an empty interaction name",
+        )
+      }
+      if !known_interactions.contains(iname) {
+        raise PlanError::InvalidExternalProcessSpec(
+          process=ep.name,
+          reason="unknown trigger_interaction '\{iname}'",
+        )
+      }
     }
 
     match ep.trigger_state {
@@ -1474,8 +1714,55 @@ fn validate_external_processes(
       None => ()
     }
 
-    // Validate input_cols: belong to host_entity, exist, NEVER Secret, policy-visible (`O5`),
-    // and Personal columns require `subject_id_col` for erasure.
+    // `F-08` (`D-07.3`): Validate `declassified_cols` (belong to host_entity, exist, strictly forbid Secret/SecretPersonal)
+    let declass_set : Map[String, Bool] = Map([])
+    for dcr in ep.declassified_cols {
+      if dcr.entity != ep.host_entity {
+        raise PlanError::InvalidExternalProcessSpec(
+          process=ep.name,
+          reason="declassified column '\{dcr.entity}.\{dcr.col}' does not belong to host_entity '\{ep.host_entity}'",
+        )
+      }
+      if dcr.col == "id" {
+        declass_set["id"] = true
+      } else {
+        match ctx.columns.get(dcr) {
+          None =>
+            raise PlanError::UnknownColumn(
+              entity=ep.host_entity,
+              col=dcr.col,
+              context="external_process_declassified:\{ep.name}",
+            )
+          Some(cdecl) => {
+            if is_secret_sensitivity(cdecl.sensitivity) {
+              raise PlanError::SecretColumnProjectionForbidden(
+                context="external_process_declassified:\{ep.name}",
+                entity=ep.host_entity,
+                col=dcr.col,
+              )
+            }
+            declass_set[dcr.col] = true
+          }
+        }
+      }
+    }
+
+    // Validate `trigger_pred` (pure host-row scalar non-Secret expression)
+    match ep.trigger_pred {
+      Some(pred) =>
+        validate_async_trigger_pred_expr(
+          ctx,
+          ep.host_entity,
+          true,
+          ep.name,
+          pred,
+          ep.subject_id_col is Some(_),
+        )
+      None => ()
+    }
+
+    // Validate input_cols: belong to host_entity, exist, NEVER Secret, policy-visible (`O5`,
+    // respecting `declassified_cols`), and Personal columns require `subject_id_col` for erasure.
     let (host_count_only, host_vis) = compute_entity_visible_cols(
       all_policies,
       ep.host_entity,
@@ -1494,7 +1781,8 @@ fn validate_external_processes(
           reason="input column '\{pcol.entity()}.\{pcol.col()}' does not belong to host_entity '\{ep.host_entity}'",
         )
       }
-      if host_count_only {
+      let is_declass = declass_set.contains(pcol.col())
+      if host_count_only && !is_declass {
         raise PlanError::ExternalProcessColumnNotVisible(
           process=ep.name,
           entity=ep.host_entity,
@@ -1518,16 +1806,18 @@ fn validate_external_processes(
                 col=pcol.col(),
               )
             }
-            match host_vis {
-              Some(allowed) =>
-                if !allowed.contains(pcol.col()) {
-                  raise PlanError::ExternalProcessColumnNotVisible(
-                    process=ep.name,
-                    entity=ep.host_entity,
-                    col=pcol.col(),
-                  )
-                }
-              None => ()
+            if !is_declass {
+              match host_vis {
+                Some(allowed) =>
+                  if !allowed.contains(pcol.col()) {
+                    raise PlanError::ExternalProcessColumnNotVisible(
+                      process=ep.name,
+                      entity=ep.host_entity,
+                      col=pcol.col(),
+                    )
+                  }
+                None => ()
+              }
             }
             match cdecl.sensitivity {
               @ontology.FieldSensitivity::Personal(..) =>
@@ -1546,7 +1836,7 @@ fn validate_external_processes(
       }
     }
 
-    // Validate optional causal_root_entity / causal_root_col
+    // Validate optional causal_root_entity / causal_root_col (`R2-C-01`: strict bottom confidentiality, never declassified)
     match ep.causal_root_entity {
       Some(re) =>
         if re.length() == 0 || !ctx.entities.contains(re) {
@@ -1613,10 +1903,11 @@ fn validate_external_processes(
       None => ()
     }
 
-    // Validate optional subject_id_col (`C-03`: policy visibility & non-CountOnly)
+    // Validate optional subject_id_col (`C-03`: policy visibility & non-CountOnly, respecting `declassified_cols`)
     match ep.subject_id_col {
       Some(scol) => {
-        if host_count_only {
+        let is_declass = declass_set.contains(scol)
+        if host_count_only && !is_declass {
           raise PlanError::ExternalProcessColumnNotVisible(
             process=ep.name,
             entity=ep.host_entity,
@@ -1640,16 +1931,18 @@ fn validate_external_processes(
                   col=scol,
                 )
               }
-              match host_vis {
-                Some(allowed) =>
-                  if !allowed.contains(scol) {
-                    raise PlanError::ExternalProcessColumnNotVisible(
-                      process=ep.name,
-                      entity=ep.host_entity,
-                      col=scol,
-                    )
-                  }
-                None => ()
+              if !is_declass {
+                match host_vis {
+                  Some(allowed) =>
+                    if !allowed.contains(scol) {
+                      raise PlanError::ExternalProcessColumnNotVisible(
+                        process=ep.name,
+                        entity=ep.host_entity,
+                        col=scol,
+                      )
+                    }
+                  None => ()
+                }
               }
               if !is_text_col_type(cdecl.value_type) {
                 raise PlanError::InvalidExternalProcessSpec(

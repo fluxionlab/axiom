@@ -318,6 +318,9 @@ pub(all) struct ExternalProcessDecl {
   trigger_on_born : Bool
   trigger_state : String?
   trigger_on_enter_only : Bool
+  trigger_interactions : ReadOnlyArray[String]
+  trigger_pred : Expr?
+  declassified_cols : ReadOnlyArray[ColRef]
   input_cols : ReadOnlyArray[ProjectedCol]
   idempotency_contract : AdapterIdempotencyContract
   timeout_ms : Int64
@@ -336,7 +339,7 @@ pub(all) struct ExternalProcessDecl {
   compensation_process_name : String?
   on_late_success_interaction : String?
 }
-pub fn ExternalProcessDecl::new(name~ : String, host_entity~ : String, trigger_on_born? : Bool, trigger_state? : String?, trigger_on_enter_only? : Bool, input_cols? : Array[ProjectedCol], idempotency_contract? : AdapterIdempotencyContract, timeout_ms? : Int64, max_attempts? : Int32, base_backoff_ms? : Int64, max_backoff_ms? : Int64, causal_root_entity? : String?, causal_root_col? : String?, subject_id_col? : String?, on_success_interaction? : String?, on_failure_interaction? : String?, host_id_param? : String, active_states? : Array[String], late_success_host_states? : Array[String], compensation_kind? : String?, compensation_process_name? : String?, on_late_success_interaction? : String?) -> Self
+pub fn ExternalProcessDecl::new(name~ : String, host_entity~ : String, trigger_on_born? : Bool, trigger_state? : String?, trigger_on_enter_only? : Bool, trigger_interactions? : Array[String], trigger_pred? : Expr?, declassified_cols? : Array[ColRef], input_cols? : Array[ProjectedCol], idempotency_contract? : AdapterIdempotencyContract, timeout_ms? : Int64, max_attempts? : Int32, base_backoff_ms? : Int64, max_backoff_ms? : Int64, causal_root_entity? : String?, causal_root_col? : String?, subject_id_col? : String?, on_success_interaction? : String?, on_failure_interaction? : String?, host_id_param? : String, active_states? : Array[String], late_success_host_states? : Array[String], compensation_kind? : String?, compensation_process_name? : String?, on_late_success_interaction? : String?) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ExtremumKind {
@@ -555,6 +558,9 @@ pub(all) struct OutboxDecl {
   trigger_on_born : Bool
   trigger_state : String?
   trigger_on_enter_only : Bool
+  trigger_interactions : ReadOnlyArray[String]
+  trigger_pred : Expr?
+  declassified_cols : ReadOnlyArray[ColRef]
   payload_cols : ReadOnlyArray[ProjectedCol]
   dedup_key_cols : ReadOnlyArray[String]
   subject_id_col : String?
@@ -562,7 +568,7 @@ pub(all) struct OutboxDecl {
   base_backoff_ms : Int64
   max_backoff_ms : Int64
 }
-pub fn OutboxDecl::new(name~ : String, topic~ : String, source_entity~ : String, trigger_on_born? : Bool, trigger_state? : String?, trigger_on_enter_only? : Bool, payload_cols? : Array[ProjectedCol], dedup_key_cols? : Array[String], subject_id_col? : String?, max_attempts? : Int32, base_backoff_ms? : Int64, max_backoff_ms? : Int64) -> Self
+pub fn OutboxDecl::new(name~ : String, topic~ : String, source_entity~ : String, trigger_on_born? : Bool, trigger_state? : String?, trigger_on_enter_only? : Bool, trigger_interactions? : Array[String], trigger_pred? : Expr?, declassified_cols? : Array[ColRef], payload_cols? : Array[ProjectedCol], dedup_key_cols? : Array[String], subject_id_col? : String?, max_attempts? : Int32, base_backoff_ms? : Int64, max_backoff_ms? : Int64) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum OutcomeSpec {

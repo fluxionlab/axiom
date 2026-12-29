@@ -222,25 +222,87 @@ fn is_state_in_active_list(
 }
 
 ///|
-/// Returns the deduplicated, sorted list of timer schedule trigger columns declared on `entity`
-/// (`due_at_col` for `DirectDueCol`, `source_ts_col` for `DelayFromSource`/`CalendarDayCutover`,
-/// and `timezone_col` when present on `CalendarDayCutover`). Returns empty array for entities
-/// without timers (zero overhead for non-timer entities).
+/// Exhaustively collects all host column names referenced by `Expr::TargetCol` on `host_entity`
+/// inside an async `OutboxDecl.trigger_pred` / `ExternalProcessDecl.trigger_pred` (`F-08`).
+fn collect_async_pred_host_cols(
+  expr : @ontology.Expr,
+  host_entity : String,
+  push_col : (String) -> Unit,
+) -> Unit {
+  match expr {
+    @ontology.Expr::LitInt(_)
+    | @ontology.Expr::LitDecimal(..)
+    | @ontology.Expr::LitString(_)
+    | @ontology.Expr::LitBool(_)
+    | @ontology.Expr::LitNull
+    | @ontology.Expr::Param(_)
+    | @ontology.Expr::ArgField(_)
+    | @ontology.Expr::TargetPk
+    | @ontology.Expr::TargetVersion
+    | @ontology.Expr::CausePk
+    | @ontology.Expr::CallerId
+    | @ontology.Expr::NowMs
+    | @ontology.Expr::CauseCol(..)
+    | @ontology.Expr::JoinCol(..) => ()
+    @ontology.Expr::TargetCol(entity~, col~) =>
+      if entity == host_entity {
+        push_col(col)
+      }
+    @ontology.Expr::EntityCol(row_id_expr~, ..) =>
+      collect_async_pred_host_cols(row_id_expr, host_entity, push_col)
+    @ontology.Expr::Unary(_, inner) =>
+      collect_async_pred_host_cols(inner, host_entity, push_col)
+    @ontology.Expr::Binary(_, lhs, rhs) => {
+      collect_async_pred_host_cols(lhs, host_entity, push_col)
+      collect_async_pred_host_cols(rhs, host_entity, push_col)
+    }
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
+      collect_async_pred_host_cols(cond, host_entity, push_col)
+      collect_async_pred_host_cols(then_expr, host_entity, push_col)
+      collect_async_pred_host_cols(else_expr, host_entity, push_col)
+    }
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
+      collect_async_pred_host_cols(col_expr, host_entity, push_col)
+      collect_async_pred_host_cols(fallback, host_entity, push_col)
+    }
+    @ontology.Expr::RoundDiv(lhs~, rhs~, ..) => {
+      collect_async_pred_host_cols(lhs, host_entity, push_col)
+      collect_async_pred_host_cols(rhs, host_entity, push_col)
+    }
+    @ontology.Expr::JsonObject(fields~) =>
+      for kv in fields {
+        collect_async_pred_host_cols(kv.1, host_entity, push_col)
+      }
+    @ontology.Expr::InParam(expr=inner, ..)
+    | @ontology.Expr::NotInParam(expr=inner, ..) =>
+      collect_async_pred_host_cols(inner, host_entity, push_col)
+    @ontology.Expr::StartsWith(expr=inner, prefix~) => {
+      collect_async_pred_host_cols(inner, host_entity, push_col)
+      collect_async_pred_host_cols(prefix, host_entity, push_col)
+    }
+  }
+}
+
+///|
+/// Returns the deduplicated, sorted list of pre-image watched columns declared on `entity`:
+/// - Timer schedule trigger columns (`due_at_col` for `DirectDueCol`, `source_ts_col` for
+///   `DelayFromSource`/`CalendarDayCutover`, and `timezone_col` when present)
+/// - `OutboxDecl.trigger_pred` and `ExternalProcessDecl.trigger_pred` host columns (`F-08`)
+/// Returns empty array for entities without timers or `trigger_pred` async ports (zero overhead).
 fn timer_watch_cols_for_entity(
   engine : Engine,
   entity : String,
 ) -> Array[String] {
+  let seen : Map[String, Bool] = Map([])
+  let out : Array[String] = []
+  fn push_col(c : String) -> Unit {
+    if c.length() > 0 && c != "id" && !seen.contains(c) {
+      seen[c] = true
+      out.push(c)
+    }
+  }
   match engine.timers_by_ent.get(entity) {
-    None => []
-    Some(tms) => {
-      let seen : Map[String, Bool] = Map([])
-      let out : Array[String] = []
-      fn push_col(c : String) -> Unit {
-        if c.length() > 0 && !seen.contains(c) {
-          seen[c] = true
-          out.push(c)
-        }
-      }
+    Some(tms) =>
       for tm in tms {
         match tm.schedule {
           @ontology.TimerSchedule::DirectDueCol => push_col(tm.due_at_col)
@@ -259,10 +321,32 @@ fn timer_watch_cols_for_entity(
           }
         }
       }
-      out.sort_by(String::lexical_compare)
-      out
-    }
+    None => ()
   }
+  match engine.outboxes_by_ent.get(entity) {
+    Some(obs) =>
+      for ob in obs {
+        match ob.trigger_pred {
+          Some(pred) => collect_async_pred_host_cols(pred, entity, push_col)
+          None => ()
+        }
+      }
+    None => ()
+  }
+  match engine.external_processes_by_ent.get(entity) {
+    Some(eps) =>
+      for ep in eps {
+        match ep.trigger_pred {
+          Some(pred) => collect_async_pred_host_cols(pred, entity, push_col)
+          None => ()
+        }
+      }
+    None => ()
+  }
+  if out.length() > 1 {
+    out.sort_by(String::lexical_compare)
+  }
+  out
 }
 
 ///|
@@ -344,8 +428,78 @@ fn record_tx_initial_col_val(
 }
 
 ///|
+/// Parses a PostgreSQL `numeric::text` string (e.g. `"-12.34"`, `"100.00"`, `"0"`) into an exact
+/// `@driver.SqlValue::Decimal` preserving scale and arbitrary precision.
+fn parse_pg_decimal_text(s : String) -> @driver.SqlValue {
+  let trimmed = s.trim().to_owned()
+  if trimmed.length() == 0 {
+    return @driver.SqlValue::Text(s)
+  }
+  let mut neg = false
+  let mut start = 0
+  if trimmed.code_unit_at(0) == '-' {
+    neg = true
+    start = 1
+  } else if trimmed.code_unit_at(0) == '+' {
+    start = 1
+  }
+  let digits = StringBuilder()
+  if neg {
+    digits.write_char('-')
+  }
+  let mut seen_dot = false
+  let mut scale : Int32 = 0
+  let mut has_digit = false
+  for i = start; i < trimmed.length(); i = i + 1 {
+    let cu = trimmed.code_unit_at(i).to_int()
+    if cu == 0x2E && !seen_dot {
+      seen_dot = true
+    } else if cu >= 0x30 && cu <= 0x39 {
+      has_digit = true
+      digits.write_char(Int32::unsafe_to_char(cu))
+      if seen_dot {
+        scale = scale + 1
+      }
+    } else {
+      return @driver.SqlValue::Text(s)
+    }
+  }
+  if !has_digit {
+    return @driver.SqlValue::Text(s)
+  }
+  @driver.SqlValue::decimal_from_unscaled(
+    parse_decimal_bigint(digits.to_string()),
+    scale~,
+  )
+}
+
+///|
+/// Parses a PostgreSQL `bytea::text` hex string (`"\\x<even-hex>"`) back into `@driver.SqlValue::Bytes`.
+fn parse_pg_bytea_hex_text(s : String) -> @driver.SqlValue {
+  if s.length() >= 2 && s.code_unit_at(0) == '\\' && s.code_unit_at(1) == 'x' {
+    let hex_len = s.length() - 2
+    if hex_len % 2 == 0 {
+      let arr : Array[Byte] = Array::make(hex_len / 2, b'\x00')
+      for i = 0; i < hex_len; i = i + 2 {
+        match
+          (
+            hex_nibble_decode(s.code_unit_at(2 + i)),
+            hex_nibble_decode(s.code_unit_at(2 + i + 1)),
+          ) {
+          (Some(hi), Some(lo)) => arr[i / 2] = ((hi << 4) | lo).to_byte()
+          _ => return @driver.SqlValue::Text(s)
+        }
+      }
+      return @driver.SqlValue::Bytes(Bytes::from_array(arr))
+    }
+  }
+  @driver.SqlValue::Text(s)
+}
+
+///|
 /// Converts a PostgreSQL `OLD."col"::text` value back to its typed `@driver.SqlValue`
-/// preserving exact 64-bit `Int64` precision and distinguishing SQL `NULL` from `""`.
+/// preserving exact 64-bit `Int64`, `Bool`, `Decimal`, and `Bytes` representations and
+/// distinguishing SQL `NULL` from `""`.
 fn parse_old_text_sql_value(
   raw : @driver.SqlValue,
   col_type : @ontology.ColumnValueType?,
@@ -359,10 +513,180 @@ fn parse_old_text_sql_value(
           @driver.SqlValue::Int(parse_int64_simple(s))
         Some(@ontology.ColumnValueType::Bool) =>
           @driver.SqlValue::Bool(s == "true" || s == "t" || s == "TRUE")
+        Some(@ontology.ColumnValueType::Decimal(..)) => parse_pg_decimal_text(s)
+        Some(@ontology.ColumnValueType::Bytes) => parse_pg_bytea_hex_text(s)
         _ => @driver.SqlValue::Text(s)
       }
     other => other
   }
+}
+
+///|
+/// Evaluates a compiled pure host-row scalar expression directly against a materialized row map
+/// (reading both base and derived host columns directly without recomputing child tables),
+/// matching PostgreSQL 18 3VL semantics for `OutboxDecl`/`ExternalProcessDecl` `trigger_pred` (`F-08`).
+fn eval_host_row_expr(
+  rid : String,
+  row : Map[String, @driver.SqlValue],
+  expr : @ontology.Expr,
+) -> @driver.SqlValue {
+  match expr {
+    @ontology.Expr::LitInt(n) => @driver.SqlValue::Int(n)
+    @ontology.Expr::LitDecimal(unscaled~, scale~) =>
+      @driver.SqlValue::decimal_from_unscaled(
+        parse_decimal_bigint(unscaled),
+        scale~,
+      )
+    @ontology.Expr::LitString(s) => @driver.SqlValue::Text(s)
+    @ontology.Expr::LitBool(b) => @driver.SqlValue::Bool(b)
+    @ontology.Expr::LitNull => @driver.SqlValue::Null
+    @ontology.Expr::TargetPk => @driver.SqlValue::Text(rid)
+    @ontology.Expr::TargetCol(col~, ..) =>
+      if col == "id" {
+        row.get("id").unwrap_or(@driver.SqlValue::Text(rid))
+      } else {
+        row.get(col).unwrap_or(@driver.SqlValue::Null)
+      }
+    @ontology.Expr::Unary(op, inner) =>
+      eval_unary_op(op, eval_host_row_expr(rid, row, inner))
+    @ontology.Expr::Binary(op, lhs, rhs) =>
+      match op {
+        @ontology.BinaryOp::And => {
+          let lv = eval_host_row_expr(rid, row, lhs)
+          match sql_value_as_bool(lv) {
+            Some(false) => @driver.SqlValue::Bool(false)
+            Some(true) =>
+              match sql_value_as_bool(eval_host_row_expr(rid, row, rhs)) {
+                Some(b) => @driver.SqlValue::Bool(b)
+                None => @driver.SqlValue::Null
+              }
+            None =>
+              match sql_value_as_bool(eval_host_row_expr(rid, row, rhs)) {
+                Some(false) => @driver.SqlValue::Bool(false)
+                _ => @driver.SqlValue::Null
+              }
+          }
+        }
+        @ontology.BinaryOp::Or => {
+          let lv = eval_host_row_expr(rid, row, lhs)
+          match sql_value_as_bool(lv) {
+            Some(true) => @driver.SqlValue::Bool(true)
+            Some(false) =>
+              match sql_value_as_bool(eval_host_row_expr(rid, row, rhs)) {
+                Some(b) => @driver.SqlValue::Bool(b)
+                None => @driver.SqlValue::Null
+              }
+            None =>
+              match sql_value_as_bool(eval_host_row_expr(rid, row, rhs)) {
+                Some(true) => @driver.SqlValue::Bool(true)
+                _ => @driver.SqlValue::Null
+              }
+          }
+        }
+        @ontology.BinaryOp::Coalesce => {
+          let lv = eval_host_row_expr(rid, row, lhs)
+          if !lv.is_null() {
+            lv
+          } else {
+            eval_host_row_expr(rid, row, rhs)
+          }
+        }
+        _ =>
+          eval_binary_op(
+            op,
+            eval_host_row_expr(rid, row, lhs),
+            eval_host_row_expr(rid, row, rhs),
+          )
+      }
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) =>
+      if sql_value_as_bool(eval_host_row_expr(rid, row, cond)) == Some(true) {
+        eval_host_row_expr(rid, row, then_expr)
+      } else {
+        eval_host_row_expr(rid, row, else_expr)
+      }
+    @ontology.Expr::RoundDiv(lhs~, rhs~, rounding~, out_scale~) => {
+      let lv = eval_host_row_expr(rid, row, lhs)
+      let rv = eval_host_row_expr(rid, row, rhs)
+      if lv.is_null() || rv.is_null() {
+        @driver.SqlValue::Null
+      } else {
+        match (sql_value_as_decimal_pair(lv), sql_value_as_decimal_pair(rv)) {
+          (Some((ua, sa)), Some((ub, sb))) =>
+            decimal_div_exact(ua, sa, ub, sb, out_scale, rounding)
+          _ => @driver.SqlValue::Null
+        }
+      }
+    }
+    @ontology.Expr::StartsWith(expr=inner, prefix~) => {
+      let lv = eval_host_row_expr(rid, row, inner)
+      let rv = eval_host_row_expr(rid, row, prefix)
+      if lv.is_null() || rv.is_null() {
+        @driver.SqlValue::Null
+      } else {
+        match (lv, rv) {
+          (@driver.SqlValue::Text(s), @driver.SqlValue::Text(p)) =>
+            @driver.SqlValue::Bool(s.has_prefix(p))
+          _ => @driver.SqlValue::Null
+        }
+      }
+    }
+    @ontology.Expr::CauseCol(..)
+    | @ontology.Expr::JoinCol(..)
+    | @ontology.Expr::EntityCol(..)
+    | @ontology.Expr::Param(_)
+    | @ontology.Expr::ArgField(_)
+    | @ontology.Expr::TargetVersion
+    | @ontology.Expr::CausePk
+    | @ontology.Expr::CallerId
+    | @ontology.Expr::NowMs
+    | @ontology.Expr::VisibleOr(..)
+    | @ontology.Expr::JsonObject(..)
+    | @ontology.Expr::InParam(..)
+    | @ontology.Expr::NotInParam(..) => @driver.SqlValue::Null
+  }
+}
+
+///|
+fn eval_trigger_pred_on_row(
+  rid : String,
+  row : Map[String, @driver.SqlValue],
+  pred : @ontology.Expr,
+) -> Bool {
+  eval_host_row_expr(rid, row, pred) == @driver.SqlValue::Bool(true)
+}
+
+///|
+/// Reconstructs a non-born host row's exact transaction pre-image (`s0`) by overlaying captured
+/// `tx_initial_state` and `tx_initial_col_vals` onto its post-transaction row map `rmap`.
+fn build_pre_tx_row(
+  rmap : Map[String, @driver.SqlValue],
+  ent : String,
+  rid : String,
+  state_col_opt : String?,
+  pred_cols : Array[String],
+  tx_initial_state : Map[(String, String), String?],
+  tx_initial_col_vals : Map[(String, String, String), @driver.SqlValue],
+) -> Map[String, @driver.SqlValue] {
+  let pre : Map[String, @driver.SqlValue] = Map([])
+  for k, v in rmap {
+    pre[k] = v
+  }
+  match state_col_opt {
+    Some(sc) =>
+      match tx_initial_state.get((ent, rid)) {
+        Some(Some(st)) => pre[sc] = @driver.SqlValue::Text(st)
+        Some(None) => pre[sc] = @driver.SqlValue::Null
+        None => ()
+      }
+    None => ()
+  }
+  for pc in pred_cols {
+    match tx_initial_col_vals.get((ent, rid, pc)) {
+      Some(old_v) => pre[pc] = old_v
+      None => ()
+    }
+  }
+  pre
 }
 
 ///|
@@ -481,6 +805,7 @@ fn row_visited_any_active_state(
 async fn Engine::apply_outboxes_and_timers_in_tx(
   self : Engine,
   tx : &@driver.TransactionConn,
+  interaction_name : String,
   now_ms : Int64,
   created_ids_by_ent : Map[String, Array[String]],
   touched_ids_by_ent : Map[String, Map[String, Bool]],
@@ -576,9 +901,31 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
     }
     rids.sort_by(String::lexical_compare)
 
-    let ent_outboxes = self.outboxes_by_ent.get(ent).unwrap_or([])
+    let ent_outboxes_all = self.outboxes_by_ent.get(ent).unwrap_or([])
     let ent_timers = self.timers_by_ent.get(ent).unwrap_or([])
-    let ent_eps = self.external_processes_by_ent.get(ent).unwrap_or([])
+    let ent_eps_all = self.external_processes_by_ent.get(ent).unwrap_or([])
+
+    // `F-08` (`D-07.3`): Filter outboxes and external processes by `trigger_interactions`
+    // before issuing any batched SELECT so non-matching interactions incur 0 SQL overhead.
+    let ent_outboxes : Array[@ontology.OutboxDecl] = []
+    for ob in ent_outboxes_all {
+      if ob.trigger_interactions.length() == 0 ||
+        ob.trigger_interactions.contains(interaction_name) {
+        ent_outboxes.push(ob)
+      }
+    }
+    let ent_eps : Array[@ontology.ExternalProcessDecl] = []
+    for ep in ent_eps_all {
+      if ep.trigger_interactions.length() == 0 ||
+        ep.trigger_interactions.contains(interaction_name) {
+        ent_eps.push(ep)
+      }
+    }
+    if ent_outboxes.length() == 0 &&
+      ent_timers.length() == 0 &&
+      ent_eps.length() == 0 {
+      continue
+    }
 
     // Determine the exact minimal set of columns to read for this entity in 1 batched SELECT
     let col_seen : Map[String, Bool] = Map([("id", true)])
@@ -623,6 +970,10 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
         Some(sc) => add_fetch_col(sc)
         None => ()
       }
+      match ob.trigger_pred {
+        Some(pred) => collect_async_pred_host_cols(pred, ent, add_fetch_col)
+        None => ()
+      }
     }
     for ep in ent_eps {
       for ic in ep.input_cols {
@@ -634,6 +985,10 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
       }
       match ep.subject_id_col {
         Some(sc) => add_fetch_col(sc)
+        None => ()
+      }
+      match ep.trigger_pred {
+        Some(pred) => collect_async_pred_host_cols(pred, ent, add_fetch_col)
         None => ()
       }
     }
@@ -898,6 +1253,19 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
 
     // 2. Evaluate outbox triggers and assemble deterministic `@text` sorted-key JSON payloads
     for ob in ent_outboxes {
+      let ob_pred_cols : Array[String] = []
+      match ob.trigger_pred {
+        Some(pred) => {
+          let seen_pc : Map[String, Bool] = Map([])
+          collect_async_pred_host_cols(pred, ent, fn(c) {
+            if !seen_pc.contains(c) {
+              seen_pc[c] = true
+              ob_pred_cols.push(c)
+            }
+          })
+        }
+        None => ()
+      }
       for entry in row_maps {
         let rid = entry.0
         let rmap = entry.1
@@ -911,15 +1279,75 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
           None => None
         }
 
-        let born_fires = ob.trigger_on_born && is_born
-        let state_fires = match ob.trigger_state {
-          None => false
-          Some(target_st) =>
-            if ob.trigger_on_enter_only {
-              tx_entered_states.contains((ent, target_st, rid))
-            } else {
-              cur_state == Some(target_st)
+        let (born_fires, state_fires) = match ob.trigger_pred {
+          None => {
+            let bf = ob.trigger_on_born && is_born
+            let sf = match ob.trigger_state {
+              None => false
+              Some(target_st) =>
+                if ob.trigger_on_enter_only {
+                  tx_entered_states.contains((ent, target_st, rid))
+                } else {
+                  cur_state == Some(target_st)
+                }
             }
+            (bf, sf)
+          }
+          Some(pred) => {
+            let post_pred_ok = eval_trigger_pred_on_row(rid, rmap, pred)
+            let bf = ob.trigger_on_born && is_born && post_pred_ok
+            let sf = match ob.trigger_state {
+              Some(target_st) => {
+                let post_match = cur_state == Some(target_st) && post_pred_ok
+                if !post_match {
+                  false
+                } else if !ob.trigger_on_enter_only || is_born {
+                  true
+                } else {
+                  let init_st = match tx_initial_state.get((ent, rid)) {
+                    Some(s) => s
+                    None => cur_state
+                  }
+                  let pre_row = build_pre_tx_row(
+                    rmap, ent, rid, state_col_opt, ob_pred_cols, tx_initial_state,
+                    tx_initial_col_vals,
+                  )
+                  let pre_pred_ok = eval_trigger_pred_on_row(rid, pre_row, pred)
+                  let pre_match = init_st == Some(target_st) && pre_pred_ok
+                  if !pre_match {
+                    true
+                  } else {
+                    let visited = tx_visited_states_by_row
+                      .get((ent, rid))
+                      .unwrap_or([])
+                    let mut left_target = false
+                    for vst in visited {
+                      if vst != Some(target_st) {
+                        left_target = true
+                        break
+                      }
+                    }
+                    left_target
+                  }
+                }
+              }
+              None =>
+                if ob.trigger_on_born {
+                  false
+                } else if !post_pred_ok {
+                  false
+                } else if !ob.trigger_on_enter_only || is_born {
+                  true
+                } else {
+                  let pre_row = build_pre_tx_row(
+                    rmap, ent, rid, state_col_opt, ob_pred_cols, tx_initial_state,
+                    tx_initial_col_vals,
+                  )
+                  !eval_trigger_pred_on_row(rid, pre_row, pred)
+                }
+            }
+            (bf, sf)
+          }
         }
 
         if !born_fires && !state_fires {
@@ -931,7 +1359,7 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
         } else if state_fires {
           match ob.trigger_state {
             Some(st) => "entered:\{st}"
-            None => "born"
+            None => if is_born { "born" } else { "pred_matched" }
           }
         } else {
           "born"
@@ -988,10 +1416,25 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
       }
     }
 
-    // 3. Evaluate and arm fenced `ExternalProcessDecl`s (`D-08.3`, `N-15` exact state entry detection)
+    // 3. Evaluate and arm fenced `ExternalProcessDecl`s (`D-08.3`, `N-15` exact state entry detection, `F-08` `trigger_pred` rising edge)
     for ep in ent_eps {
-      if !ep.trigger_on_born && ep.trigger_state is None {
+      if !ep.trigger_on_born &&
+        ep.trigger_state is None &&
+        ep.trigger_pred is None {
         continue
+      }
+      let ep_pred_cols : Array[String] = []
+      match ep.trigger_pred {
+        Some(pred) => {
+          let seen_pc : Map[String, Bool] = Map([])
+          collect_async_pred_host_cols(pred, ent, fn(c) {
+            if !seen_pc.contains(c) {
+              seen_pc[c] = true
+              ep_pred_cols.push(c)
+            }
+          })
+        }
+        None => ()
       }
       let triggered_rows : Array[(String, Map[String, @driver.SqlValue])] = []
       for entry in row_maps {
@@ -1010,35 +1453,95 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
             }
           None => None
         }
-        let born_fires = ep.trigger_on_born && is_born
-        let state_fires = match ep.trigger_state {
-          None => false
-          Some(target_st) =>
-            if cur_state != Some(target_st) {
-              false
-            } else if !ep.trigger_on_enter_only || is_born {
-              true
-            } else {
-              let init_st = match tx_initial_state.get((ent, rid)) {
-                Some(s) => s
-                None => cur_state
-              }
-              if init_st != Some(target_st) {
-                true
-              } else {
-                let visited = tx_visited_states_by_row
-                  .get((ent, rid))
-                  .unwrap_or([])
-                let mut left_target = false
-                for vst in visited {
-                  if vst != Some(target_st) {
-                    left_target = true
-                    break
+        let (born_fires, state_fires) = match ep.trigger_pred {
+          None => {
+            let bf = ep.trigger_on_born && is_born
+            let sf = match ep.trigger_state {
+              None => false
+              Some(target_st) =>
+                if cur_state != Some(target_st) {
+                  false
+                } else if !ep.trigger_on_enter_only || is_born {
+                  true
+                } else {
+                  let init_st = match tx_initial_state.get((ent, rid)) {
+                    Some(s) => s
+                    None => cur_state
+                  }
+                  if init_st != Some(target_st) {
+                    true
+                  } else {
+                    let visited = tx_visited_states_by_row
+                      .get((ent, rid))
+                      .unwrap_or([])
+                    let mut left_target = false
+                    for vst in visited {
+                      if vst != Some(target_st) {
+                        left_target = true
+                        break
+                      }
+                    }
+                    left_target
                   }
                 }
-                left_target
-              }
             }
+            (bf, sf)
+          }
+          Some(pred) => {
+            let post_pred_ok = eval_trigger_pred_on_row(rid, rmap, pred)
+            let bf = ep.trigger_on_born && is_born && post_pred_ok
+            let sf = match ep.trigger_state {
+              Some(target_st) => {
+                let post_match = cur_state == Some(target_st) && post_pred_ok
+                if !post_match {
+                  false
+                } else if !ep.trigger_on_enter_only || is_born {
+                  true
+                } else {
+                  let init_st = match tx_initial_state.get((ent, rid)) {
+                    Some(s) => s
+                    None => cur_state
+                  }
+                  let pre_row = build_pre_tx_row(
+                    rmap, ent, rid, state_col_opt, ep_pred_cols, tx_initial_state,
+                    tx_initial_col_vals,
+                  )
+                  let pre_pred_ok = eval_trigger_pred_on_row(rid, pre_row, pred)
+                  let pre_match = init_st == Some(target_st) && pre_pred_ok
+                  if !pre_match {
+                    true
+                  } else {
+                    let visited = tx_visited_states_by_row
+                      .get((ent, rid))
+                      .unwrap_or([])
+                    let mut left_target = false
+                    for vst in visited {
+                      if vst != Some(target_st) {
+                        left_target = true
+                        break
+                      }
+                    }
+                    left_target
+                  }
+                }
+              }
+              None =>
+                if ep.trigger_on_born {
+                  false
+                } else if !post_pred_ok {
+                  false
+                } else if !ep.trigger_on_enter_only || is_born {
+                  true
+                } else {
+                  let pre_row = build_pre_tx_row(
+                    rmap, ent, rid, state_col_opt, ep_pred_cols, tx_initial_state,
+                    tx_initial_col_vals,
+                  )
+                  !eval_trigger_pred_on_row(rid, pre_row, pred)
+                }
+            }
+            (bf, sf)
+          }
         }
         if born_fires || state_fires {
           triggered_rows.push((rid, rmap))

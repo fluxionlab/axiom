@@ -5003,6 +5003,7 @@ async fn Engine::execute_dispatch_body_in_tx(
   // & enqueue transactional `"_Outbox_"` messages inside the SAME transaction (D-08.1..3)
   self.apply_outboxes_and_timers_in_tx(
     tx,
+    inter_decl.name,
     input.now_ms,
     created_ids_by_ent,
     touched_ids_by_ent,

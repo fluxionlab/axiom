@@ -2456,10 +2456,23 @@ pub fn compile_modules(
     interaction_norm_actions.push(acts)
   }
 
+  // Build complete set of declared interaction names (user interactions + synthetic timer interactions)
+  let known_interactions : Map[String, Bool] = Map([])
+  for inter in ctx.all_interactions {
+    known_interactions[inter.name] = true
+  }
+  for tm in all_timers {
+    if tm.target_action is Some(_) && tm.name.length() > 0 {
+      known_interactions["__timer__:\{tm.name}"] = true
+    }
+  }
+
   // Validate declarative transactional Outboxes, column-fenced Timers, & fenced ExternalProcesses
-  validate_outboxes(ctx, all_outboxes, all_policies)
+  validate_outboxes(ctx, all_outboxes, all_policies, known_interactions)
   let timer_targets = validate_timers(ctx, all_timers, shared_tag_registry)
-  validate_external_processes(ctx, all_external_processes, all_policies)
+  validate_external_processes(
+    ctx, all_external_processes, all_policies, known_interactions,
+  )
   for tt in timer_targets {
     match tt.synthetic {
       Some((_, norm_act)) => {
