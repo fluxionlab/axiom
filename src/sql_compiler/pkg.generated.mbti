@@ -187,7 +187,7 @@ pub fn compile_set_update_with_change_op(@ontology.EntitySpec, ReadOnlyArray[Set
 
 pub fn compile_subject_erase_business_table_op(@ontology.EntitySpec, @plan.SubjectErasureTarget) -> SqlPlanOp
 
-pub fn compile_subject_erase_causal_root_table_op(@plan.SubjectErasurePlan) -> SqlPlanOp
+pub fn compile_subject_erase_causal_root_table_op(@plan.SubjectErasurePlan, has_external_processes? : Bool) -> SqlPlanOp
 
 pub fn compile_subject_erase_change_table_op(@plan.SubjectErasurePlan) -> SqlPlanOp
 

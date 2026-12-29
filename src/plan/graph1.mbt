@@ -492,6 +492,193 @@ fn expr_eq_modulo_entity(a : @ontology.Expr, b : @ontology.Expr) -> Bool {
 }
 
 ///|
+fn hops_tail_equal(
+  a : Array[SubjectPathHop],
+  a_start : Int32,
+  b : Array[SubjectPathHop],
+  b_start : Int32,
+) -> Bool {
+  let len_a = a.length() - a_start
+  let len_b = b.length() - b_start
+  if len_a != len_b {
+    return false
+  }
+  for i = 0; i < len_a; i = i + 1 {
+    if a[a_start + i] != b[b_start + i] {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// Enforces `R2-C-02` (`D-04.2`) & `L-06` subject-path composition compatibility for
+/// `KeyedProjection` (both derived columns and verbatim-copied host key columns):
+/// - Non-empty `src_hops`: `src_hops[0].fk_col` MUST be in `key_cols` (otherwise multi-subject
+///   source rows merge onto one host row, `L-06`), and `tgt_hops` must match `src_hops[0]`'s
+///   `(fk_col, to_entity, parent_ref_col)` and identical tail hops (or `key_cols` contains `"id"`
+///   on same entity with identical hops);
+/// - Empty `src_hops` (`source_entity == src_subj`): host must either be same entity with empty
+///   hops, or navigate via a single hop whose `fk_col` is in `key_cols` and matches `parent_ref_col`.
+fn kp_personal_paths_compatible(
+  ctx : CompileCtx,
+  source_entity : String,
+  key_cols : ReadOnlyArray[String],
+  host_ent : String,
+  src_subj : String,
+  src_path : ReadOnlyArray[String],
+  tgt_subj : String,
+  tgt_path : ReadOnlyArray[String],
+) -> Bool {
+  if tgt_subj != src_subj {
+    return false
+  }
+  let (src_hops, tgt_hops) = match
+    (
+      resolve_personal_subject_hops(ctx, source_entity, src_subj, src_path),
+      resolve_personal_subject_hops(ctx, host_ent, tgt_subj, tgt_path),
+    ) {
+    (Some(sh), Some(th)) => (sh, th)
+    _ => return false
+  }
+  let key_set : Map[String, Bool] = Map([])
+  for kc in key_cols {
+    key_set[kc] = true
+  }
+  if src_hops.length() > 0 {
+    let first = src_hops[0]
+    if key_set.contains(first.fk_col) {
+      tgt_hops.length() == src_hops.length() &&
+      tgt_hops[0].fk_col == first.fk_col &&
+      tgt_hops[0].to_entity == first.to_entity &&
+      tgt_hops[0].parent_ref_col == first.parent_ref_col &&
+      hops_tail_equal(src_hops, 1, tgt_hops, 1)
+    } else if key_set.contains("id") {
+      host_ent == source_entity && hops_tail_equal(src_hops, 0, tgt_hops, 0)
+    } else {
+      false
+    }
+  } else if host_ent == source_entity && tgt_hops.length() == 0 {
+    true
+  } else {
+    tgt_hops.length() == 1 &&
+    tgt_hops[0].to_entity == src_subj &&
+    key_set.contains(tgt_hops[0].fk_col) &&
+    tgt_hops[0].parent_ref_col == tgt_hops[0].fk_col
+  }
+}
+
+///|
+/// Enforces `R2-C-02` (`D-04.2`, `L-06`) Graph 1 `O1` subject-path composition across ALL 5
+/// `DerivedDef` kinds (`SameRowScalar`, `GroupAggregate`, `Extremum`, `Lookup`, `KeyedProjection`).
+fn derived_personal_paths_compatible(
+  ctx : CompileCtx,
+  dn : @ontology.ColRef,
+  src : @ontology.ColRef,
+  src_subj : String,
+  src_path : ReadOnlyArray[String],
+  tgt_subj : String,
+  tgt_path : ReadOnlyArray[String],
+) -> Bool {
+  if tgt_subj != src_subj {
+    return false
+  }
+  let (src_hops, tgt_hops) = match
+    (
+      resolve_personal_subject_hops(ctx, src.entity, src_subj, src_path),
+      resolve_personal_subject_hops(ctx, dn.entity, tgt_subj, tgt_path),
+    ) {
+    (Some(sh), Some(th)) => (sh, th)
+    _ => return false
+  }
+  match ctx.derived_defs.get(dn) {
+    Some(@ontology.DerivedDef::SameRowScalar(..)) =>
+      hops_tail_equal(src_hops, 0, tgt_hops, 0)
+    Some(
+      @ontology.DerivedDef::GroupAggregate(source_entity~, group_by_fks~, ..),
+    )
+    | Some(@ontology.DerivedDef::Extremum(source_entity~, group_by_fks~, ..)) => {
+      if src.entity == dn.entity && src.entity != source_entity {
+        return hops_tail_equal(src_hops, 0, tgt_hops, 0)
+      }
+      for fk in group_by_fks {
+        // Case A: child `src_hops` starts with `(source_entity, fk.child_fk_col -> dn.entity, fk.parent_ref_col)` + `tgt_hops`
+        if src_hops.length() >= 1 &&
+          src_hops[0].from_entity == source_entity &&
+          src_hops[0].fk_col == fk.child_fk_col &&
+          src_hops[0].to_entity == dn.entity &&
+          src_hops[0].parent_ref_col == fk.parent_ref_col &&
+          hops_tail_equal(src_hops, 1, tgt_hops, 0) {
+          return true
+        }
+        // Case B: shared natural-key hop aligned by `group_by_fks` (`src.child_fk == host.parent_ref`)
+        if src_hops.length() >= 1 &&
+          tgt_hops.length() >= 1 &&
+          src_hops[0].fk_col == fk.child_fk_col &&
+          tgt_hops[0].fk_col == fk.parent_ref_col &&
+          src_hops[0].to_entity == tgt_hops[0].to_entity &&
+          src_hops[0].parent_ref_col == tgt_hops[0].parent_ref_col &&
+          hops_tail_equal(src_hops, 1, tgt_hops, 1) {
+          return true
+        }
+        // Case C: aggregating subject rows directly via `child_fk_col == "id"`
+        if src_hops.length() == 0 &&
+          tgt_hops.length() == 1 &&
+          fk.child_fk_col == "id" &&
+          tgt_hops[0].from_entity == dn.entity &&
+          tgt_hops[0].fk_col == fk.parent_ref_col &&
+          tgt_hops[0].to_entity == src_subj &&
+          tgt_hops[0].parent_ref_col == "id" {
+          return true
+        }
+      }
+      false
+    }
+    Some(@ontology.DerivedDef::Lookup(pointer_fk~, target_entity~, ..)) => {
+      if src.entity == dn.entity && src.col == pointer_fk.child_fk_col {
+        return hops_tail_equal(src_hops, 0, tgt_hops, 0)
+      }
+      // Case A: host `tgt_hops` starts with `(dn.entity, pointer_fk -> target_entity)` + `src_hops`
+      if tgt_hops.length() >= 1 &&
+        tgt_hops[0].from_entity == dn.entity &&
+        tgt_hops[0].fk_col == pointer_fk.child_fk_col &&
+        tgt_hops[0].to_entity == target_entity &&
+        tgt_hops[0].parent_ref_col == pointer_fk.parent_ref_col &&
+        hops_tail_equal(tgt_hops, 1, src_hops, 0) {
+        return true
+      }
+      // Case B: shared unique natural-key hop aligned by `pointer_fk`
+      if tgt_hops.length() >= 1 &&
+        src_hops.length() >= 1 &&
+        tgt_hops[0].fk_col == pointer_fk.child_fk_col &&
+        src_hops[0].fk_col == pointer_fk.parent_ref_col &&
+        tgt_hops[0].to_entity == src_hops[0].to_entity &&
+        tgt_hops[0].parent_ref_col == src_hops[0].parent_ref_col &&
+        hops_tail_equal(tgt_hops, 1, src_hops, 1) {
+        return true
+      }
+      false
+    }
+    Some(@ontology.DerivedDef::KeyedProjection(key_cols~, ..)) =>
+      if src.entity == dn.entity {
+        hops_tail_equal(src_hops, 0, tgt_hops, 0)
+      } else {
+        kp_personal_paths_compatible(
+          ctx,
+          src.entity,
+          key_cols,
+          dn.entity,
+          src_subj,
+          src_path,
+          tgt_subj,
+          tgt_path,
+        )
+      }
+    None => false
+  }
+}
+
+///|
 fn validate_kp_source_stream(
   ctx : CompileCtx,
   host_ent : String,
@@ -586,10 +773,19 @@ fn validate_kp_source_stream(
                 required_sensitivity="Secret",
               )
           }
-        @ontology.FieldSensitivity::Personal(subject_entity=src_subj, ..) =>
+        @ontology.FieldSensitivity::Personal(
+          subject_entity=src_subj,
+          subject_path=src_path,
+        ) =>
           match hdecl.sensitivity {
-            @ontology.FieldSensitivity::Personal(subject_entity=tgt_subj, ..) =>
-              if tgt_subj != src_subj {
+            @ontology.FieldSensitivity::Personal(
+              subject_entity=tgt_subj,
+              subject_path=tgt_path,
+            ) =>
+              if !kp_personal_paths_compatible(
+                  ctx, source_entity, key_cols, host_ent, src_subj, src_path, tgt_subj,
+                  tgt_path,
+                ) {
                 raise PlanError::DerivedSensitivityLeak(
                   entity=host_ent,
                   col=kcol,
@@ -1338,22 +1534,15 @@ fn validate_and_build_graph1(
   }
 
   // O1: Enforce derived column (`SameRowScalar`, `GroupAggregate`, `Extremum`, `Lookup`,
-  // `KeyedProjection`) sensitivity AND `shows_cols` policy-visibility inheritance along the full
-  // Graph 1 topological order (`D-09.2` O1, `DEF-C40-03`).
-  let empty_declass : Map[@ontology.ColRef, Bool] = Map([])
+  // `KeyedProjection`) sensitivity, subject-path composition (`R2-C-02`/`L-06`), AND `shows_cols`
+  // policy-visibility inheritance along the full Graph 1 topological order (`D-09.2` O1, `DEF-C40-03`).
   for dn in topo {
     let target_sens = match ctx.columns.get(dn) {
       Some(cdecl) => cdecl.sensitivity
       None => @ontology.FieldSensitivity::Public
     }
     let val_deps = value_deps_map.get(dn).unwrap_or(Map([]))
-    let tgt_lvl = col_confidentiality_level(
-      ctx,
-      all_policies,
-      dn.entity,
-      dn.col,
-      empty_declass,
-    )
+    let tgt_lvl = col_vis_level(ctx, all_policies, dn.entity, dn.col)
     for src in direct_deps_map.get(dn).unwrap_or([]) {
       let src_decl_opt = ctx.columns.get(src)
       let src_sens = match src_decl_opt {
@@ -1374,10 +1563,18 @@ fn validate_and_build_graph1(
                 required_sensitivity="Secret",
               )
           }
-        @ontology.FieldSensitivity::Personal(subject_entity=src_subj, ..) =>
+        @ontology.FieldSensitivity::Personal(
+          subject_entity=src_subj,
+          subject_path=src_path,
+        ) =>
           match target_sens {
-            @ontology.FieldSensitivity::Personal(subject_entity=tgt_subj, ..) =>
-              if tgt_subj != src_subj {
+            @ontology.FieldSensitivity::Personal(
+              subject_entity=tgt_subj,
+              subject_path=tgt_path,
+            ) =>
+              if !derived_personal_paths_compatible(
+                  ctx, dn, src, src_subj, src_path, tgt_subj, tgt_path,
+                ) {
                 raise PlanError::DerivedSensitivityLeak(
                   entity=dn.entity,
                   col=dn.col,
@@ -1398,10 +1595,11 @@ fn validate_and_build_graph1(
           }
         @ontology.FieldSensitivity::Public => ()
       }
-      // `DEF-C41-02`: Enforce policy-visibility confidentiality lattice (`shows_cols` hidden base
-      // columns cannot flow into publicly visible derived columns). Exempt ONLY pure structural
-      // addressing keys (`group_by_fks` / `pointer_fk` / `key_cols`) that are `Public` `ImmutableRef`
-      // AND are NEVER referenced as a value, aggregate, order, or filter source (`!val_deps.contains(src)`).
+      // `DEF-C41-02` + `R2-C-02`: Enforce policy-visibility confidentiality lattice (`shows_cols`
+      // hidden base columns cannot flow into publicly visible derived columns, including visible
+      // `Personal` columns). Exempt ONLY pure structural addressing keys (`group_by_fks` /
+      // `pointer_fk` / `key_cols`) that are `Public` `ImmutableRef` AND are NEVER referenced as a
+      // value, aggregate, order, or filter source (`!val_deps.contains(src)`).
       let is_pure_structural_addressing_key = if val_deps.contains(src) {
         false
       } else {
@@ -1418,13 +1616,7 @@ fn validate_and_build_graph1(
         }
       }
       if !is_pure_structural_addressing_key {
-        let src_lvl = col_confidentiality_level(
-          ctx,
-          all_policies,
-          src.entity,
-          src.col,
-          empty_declass,
-        )
+        let src_lvl = col_vis_level(ctx, all_policies, src.entity, src.col)
         if src_lvl > tgt_lvl {
           raise PlanError::DerivedSensitivityLeak(
             entity=dn.entity,

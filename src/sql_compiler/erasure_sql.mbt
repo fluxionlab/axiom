@@ -46,12 +46,15 @@ pub fn compile_subject_erased_guard_check_op(entity : String) -> SqlPlanOp {
 ///|
 /// Collects all columns of `spec` participating in `UniqueCols`, `SymmetricUnique`,
 /// `KeyedProjection` natural keys (`_kp_nat_key`), or `NeqCols` / `col_a <> col_b` checks
-/// so `NOT NULL` `Personal` anonymization generates per-`(t."id", col_name)` unique values (`C-07`).
-fn collect_erasure_unique_cols(
+/// so `NOT NULL` `Personal` anonymization generates per-`(t."id", col_name)` unique values (`C-07`),
+/// AND runs deterministic BFS 2-coloring scoped to `target_personal_cols` (`R2-C-05`, `L-02`) to
+/// generate conflict-free SQL expressions for non-null `Personal Bool` columns under `NeqCols`.
+fn collect_erasure_unique_and_bool_coloring(
   spec : @ontology.EntitySpec,
-) -> (Map[String, Bool], Map[String, Bool]) {
+  target_personal_cols : ReadOnlyArray[String],
+) -> (Map[String, Bool], Map[String, String]) {
   let needs_unique : Map[String, Bool] = Map([])
-  let neq_bool_flip : Map[String, Bool] = Map([])
+  let neq_edges : Array[(String, String)] = []
   for uq in spec.uniques() {
     match uq {
       @ontology.UniqueConstraint::UniqueCols(cols~, ..) =>
@@ -85,7 +88,25 @@ fn collect_erasure_unique_cols(
           ) => {
             needs_unique[ca] = true
             needs_unique[cb] = true
-            neq_bool_flip[cb] = true
+            neq_edges.push((ca, cb))
+          }
+          _ => {
+            scan_neq_expr(lhs)
+            scan_neq_expr(rhs)
+          }
+        }
+      @ontology.Expr::Unary(
+        @ontology.UnaryOp::Not,
+        @ontology.Expr::Binary(@ontology.BinaryOp::Eq, lhs, rhs),
+      ) =>
+        match (lhs, rhs) {
+          (
+            @ontology.Expr::TargetCol(col=ca, ..),
+            @ontology.Expr::TargetCol(col=cb, ..),
+          ) => {
+            needs_unique[ca] = true
+            needs_unique[cb] = true
+            neq_edges.push((ca, cb))
           }
           _ => {
             scan_neq_expr(lhs)
@@ -102,6 +123,10 @@ fn collect_erasure_unique_cols(
         scan_neq_expr(then_expr)
         scan_neq_expr(else_expr)
       }
+      @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
+        scan_neq_expr(col_expr)
+        scan_neq_expr(fallback)
+      }
       _ => ()
     }
   }
@@ -110,17 +135,127 @@ fn collect_erasure_unique_cols(
       @ontology.CheckConstraint::NeqCols(col_a~, col_b~, ..) => {
         needs_unique[col_a] = true
         needs_unique[col_b] = true
-        neq_bool_flip[col_b] = true
+        neq_edges.push((col_a, col_b))
       }
       @ontology.CheckConstraint::Predicate(expr~, ..) => scan_neq_expr(expr)
     }
   }
-  (needs_unique, neq_bool_flip)
+
+  // Deterministic BFS 2-coloring scoped strictly to `target_personal_cols` (`R2-C-05`, `L-02`)
+  let bool_anon_sql : Map[String, String] = Map([])
+  let col_by_name : Map[String, @ontology.ColumnDecl] = Map([])
+  for c in spec.columns() {
+    col_by_name[c.name] = c
+  }
+  let erased_nonnull_bools : Array[String] = []
+  let erased_nonnull_set : Map[String, Bool] = Map([])
+  let erased_nullable_set : Map[String, Bool] = Map([])
+  for cname in target_personal_cols {
+    match col_by_name.get(cname) {
+      Some(cdecl) =>
+        if cdecl.nullable {
+          erased_nullable_set[cname] = true
+        } else if cdecl.value_type == @ontology.ColumnValueType::Bool {
+          erased_nonnull_bools.push(cname)
+          erased_nonnull_set[cname] = true
+        }
+      None => ()
+    }
+  }
+  if erased_nonnull_bools.length() > 0 && neq_edges.length() > 0 {
+    erased_nonnull_bools.sort_by(String::lexical_compare)
+    let adj : Map[String, Array[String]] = Map([])
+    let ext_adj : Map[String, Array[String]] = Map([])
+    for b in erased_nonnull_bools {
+      adj[b] = []
+      ext_adj[b] = []
+    }
+    let is_bool_col = fn(name : String) -> Bool {
+      match col_by_name.get(name) {
+        Some(cdecl) => cdecl.value_type == @ontology.ColumnValueType::Bool
+        None => false
+      }
+    }
+    for edge in neq_edges {
+      let (ca, cb) = edge
+      if !is_bool_col(ca) || !is_bool_col(cb) {
+        continue
+      }
+      let a_in = erased_nonnull_set.contains(ca)
+      let b_in = erased_nonnull_set.contains(cb)
+      if a_in && b_in && ca != cb {
+        if !adj[ca].contains(cb) {
+          adj[ca].push(cb)
+        }
+        if !adj[cb].contains(ca) {
+          adj[cb].push(ca)
+        }
+      } else if a_in && !erased_nullable_set.contains(cb) {
+        if !ext_adj[ca].contains(cb) {
+          ext_adj[ca].push(cb)
+        }
+      } else if b_in && !erased_nullable_set.contains(ca) {
+        if !ext_adj[cb].contains(ca) {
+          ext_adj[cb].push(ca)
+        }
+      }
+    }
+    for b in erased_nonnull_bools {
+      adj[b].sort_by(String::lexical_compare)
+      ext_adj[b].sort_by(String::lexical_compare)
+    }
+    let color : Map[String, Int32] = Map([])
+    for root in erased_nonnull_bools {
+      if color.contains(root) {
+        continue
+      }
+      color[root] = 0
+      let queue : Array[String] = [root]
+      let mut head : Int32 = 0
+      let comp_nodes : Array[String] = []
+      while head < queue.length() {
+        let u = queue[head]
+        head = head + 1
+        comp_nodes.push(u)
+        let cu = color[u]
+        for w in adj[u] {
+          if !color.contains(w) {
+            color[w] = 1 - cu
+            queue.push(w)
+          }
+        }
+      }
+      let mut ext_anchor : (String, Int32)? = None
+      for u in comp_nodes {
+        let cu = color[u]
+        if ext_adj[u].length() > 0 && ext_anchor is None {
+          ext_anchor = Some((ext_adj[u][0], cu))
+        }
+      }
+      match ext_anchor {
+        None =>
+          for u in comp_nodes {
+            bool_anon_sql[u] = if color[u] == 0 { "FALSE" } else { "TRUE" }
+          }
+        Some((ext_col, adj_color)) => {
+          let qext = quote_pg_ident(ext_col)
+          for u in comp_nodes {
+            bool_anon_sql[u] = if color[u] == adj_color {
+              "COALESCE(NOT t.\{qext}, FALSE)"
+            } else {
+              "COALESCE(t.\{qext}, TRUE)"
+            }
+          }
+        }
+      }
+    }
+  }
+  (needs_unique, bool_anon_sql)
 }
 
 ///|
 /// Produces a type-safe anonymized SQL expression for a `Personal` column across all 8
-/// `ColumnValueType` variants (`C-07`, `D-05.2`):
+/// `ColumnValueType` variants (`C-07`, `D-05.2`, `R2-C-05`):
 /// - `nullable == true` -> `NULL` (PG `UNIQUE` permits multiple `NULL`s);
 /// - `nullable == false` + `needs_unique` -> deterministic per-`(t."id", col_name)` non-PII
 ///   unique value satisfying `UniqueCols`, `SymmetricUnique`, `_kp_nat_key`, and `NeqCols`;
@@ -129,7 +264,7 @@ fn collect_erasure_unique_cols(
 fn anonymized_value_sql(
   col : @ontology.ColumnDecl,
   needs_unique : Bool,
-  neq_bool_flip : Bool,
+  bool_override_sql : String?,
 ) -> String {
   if col.nullable {
     return "NULL"
@@ -149,12 +284,7 @@ fn anonymized_value_sql(
       } else {
         "0::bigint"
       }
-    @ontology.ColumnValueType::Bool =>
-      if neq_bool_flip {
-        "TRUE"
-      } else {
-        "FALSE"
-      }
+    @ontology.ColumnValueType::Bool => bool_override_sql.unwrap_or("FALSE")
     @ontology.ColumnValueType::Decimal(precision~, scale~) =>
       if needs_unique {
         let eff_p = if precision > 15 {
@@ -286,7 +416,10 @@ pub fn compile_subject_erase_business_table_op(
   for d in spec.derived() {
     derived_by_col[d.col()] = d.def()
   }
-  let (needs_unique, neq_bool_flip) = collect_erasure_unique_cols(spec)
+  let (needs_unique, bool_anon_sql) = collect_erasure_unique_and_bool_coloring(
+    spec,
+    target.personal_cols,
+  )
   let tbl = quote_pg_ident(spec.name())
   let where_sql = build_subject_match_where_sql("_e", target.path_hops)
   let buf = StringBuilder()
@@ -300,7 +433,7 @@ pub fn compile_subject_erase_business_table_op(
         let anon = anonymized_value_sql(
           cdecl,
           needs_unique.contains(cname),
-          neq_bool_flip.contains(cname),
+          bool_anon_sql.get(cname),
         )
         buf.write_string(", \{q} = \{anon}")
         // C-06 + N-02: Reset hidden accumulator columns backing derived `Personal` columns
@@ -505,13 +638,20 @@ pub fn compile_subject_erase_receipt_table_op(
 ///|
 /// Compiles set-level indexed erasure of `"_CausalRoot_"` (`1` SQL, `1` param `$1::text`, `0 Seq Scan`,
 /// locking matching rows in ascending `"causal_root_key" COLLATE "C" ASC` PK order per `N-03`).
+/// When `has_external_processes` is `true` (`R2-C-01`, `D-04.1`), also deletes any `"_CausalRoot_"`
+/// rows referenced by `"_ExternalProcessAttempt_"."causal_root_key"` for attempts belonging to the
+/// erased subject (MUST execute BEFORE `compile_subject_erase_ep_attempt_table_op` clears
+/// `"causal_root_key" = NULL`).
 pub fn compile_subject_erase_causal_root_table_op(
   erasure_plan : @plan.SubjectErasurePlan,
+  has_external_processes~ : Bool = false,
 ) -> SqlPlanOp {
+  let subj_lit = quote_pg_literal(erasure_plan.subject_entity)
   let subj_pfx = quote_pg_literal("\{erasure_plan.subject_entity}:")
+  let child_preds = collect_all_child_match_preds(erasure_plan)
   let buf = StringBuilder()
   buf.write_string("WITH \"_cr_raw\" AS (SELECT (\{subj_pfx} || $1::text) AS k")
-  for pair in collect_all_child_match_preds(erasure_plan) {
+  for pair in child_preds {
     let (cent, where_e) = pair
     let ctbl = quote_pg_ident(cent)
     let cpfx = quote_pg_literal("\{cent}:")
@@ -519,15 +659,29 @@ pub fn compile_subject_erase_causal_root_table_op(
       " UNION SELECT (\{cpfx} || e.\"id\") AS k FROM \{ctbl} AS e WHERE \{where_e}",
     )
   }
+  if has_external_processes {
+    buf.write_string(
+      " UNION SELECT a.\"causal_root_key\" AS k FROM \"_ExternalProcessAttempt_\" AS a WHERE a.\"subject_id\" = $1::text AND a.\"causal_root_key\" IS NOT NULL UNION SELECT a.\"causal_root_key\" AS k FROM \"_ExternalProcessAttempt_\" AS a WHERE a.\"host_entity\" = \{subj_lit} AND a.\"host_id\" = $1::text AND a.\"causal_root_key\" IS NOT NULL",
+    )
+    for pair in child_preds {
+      let (cent, where_e) = pair
+      let ctbl = quote_pg_ident(cent)
+      let clit = quote_pg_literal(cent)
+      buf.write_string(
+        " UNION SELECT a.\"causal_root_key\" AS k FROM \{ctbl} AS e JOIN \"_ExternalProcessAttempt_\" AS a ON a.\"host_entity\" = \{clit} AND a.\"host_id\" = e.\"id\" WHERE \{where_e} AND a.\"causal_root_key\" IS NOT NULL",
+      )
+    }
+  }
   buf.write_string(
-    "), \"_cr_keys\" AS MATERIALIZED (SELECT l.\"causal_root_key\" AS k FROM (SELECT _r.k FROM \"_cr_raw\" AS _r ORDER BY _r.k COLLATE \"C\" ASC) AS _k CROSS JOIN LATERAL (SELECT _x.\"causal_root_key\" FROM \"_CausalRoot_\" AS _x WHERE _x.\"causal_root_key\" = _k.k FOR UPDATE) AS l) DELETE FROM \"_CausalRoot_\" AS cr USING \"_cr_keys\" AS t WHERE cr.\"causal_root_key\" = t.k",
+    "), \"_cr_keys\" AS MATERIALIZED (SELECT l.\"causal_root_key\" AS k FROM (SELECT _r.k FROM \"_cr_raw\" AS _r ORDER BY _r.k COLLATE \"C\" ASC) AS _k CROSS JOIN LATERAL (SELECT _x.\"causal_root_key\" FROM \"_CausalRoot_\" AS _x WHERE _x.\"causal_root_key\" = _k.k FOR UPDATE) AS l) DELETE FROM \"_CausalRoot_\" AS cr WHERE cr.\"causal_root_key\" = ANY(ARRAY(SELECT t.k FROM \"_cr_keys\" AS t))",
   )
   SqlPlanOp::SubjectEraseTable(entity="_CausalRoot_", sql=buf.to_string())
 }
 
 ///|
 /// Compiles set-level indexed erasure of `"_ExternalProcessAttempt_"` (`1` SQL, `1` param `$1::text`, `0 Seq Scan`,
-/// locking matching rows in ascending `"id" COLLATE "C" ASC` PK order per `N-03`).
+/// locking matching rows in ascending `"id" COLLATE "C" ASC` PK order per `N-03`, and clearing
+/// `"causal_root_key" = NULL` per `R2-C-01`).
 pub fn compile_subject_erase_ep_attempt_table_op(
   erasure_plan : @plan.SubjectErasurePlan,
 ) -> SqlPlanOp {
@@ -545,7 +699,7 @@ pub fn compile_subject_erase_ep_attempt_table_op(
     )
   }
   buf.write_string(
-    "), \"_ep_ids\" AS MATERIALIZED (SELECT l.\"id\" FROM (SELECT _r.\"id\" FROM \"_ep_raw\" AS _r ORDER BY _r.\"id\" COLLATE \"C\" ASC) AS _k CROSS JOIN LATERAL (SELECT _a.\"id\" FROM \"_ExternalProcessAttempt_\" AS _a WHERE _a.\"id\" = _k.\"id\" FOR UPDATE) AS l) UPDATE \"_ExternalProcessAttempt_\" AS a SET \"payload_json\" = '{}', \"last_error\" = NULL, \"subject_id\" = NULL FROM \"_ep_ids\" AS t WHERE a.\"id\" = t.\"id\"",
+    "), \"_ep_ids\" AS MATERIALIZED (SELECT l.\"id\" FROM (SELECT _r.\"id\" FROM \"_ep_raw\" AS _r ORDER BY _r.\"id\" COLLATE \"C\" ASC) AS _k CROSS JOIN LATERAL (SELECT _a.\"id\" FROM \"_ExternalProcessAttempt_\" AS _a WHERE _a.\"id\" = _k.\"id\" FOR UPDATE) AS l) UPDATE \"_ExternalProcessAttempt_\" AS a SET \"payload_json\" = '{}', \"last_error\" = NULL, \"subject_id\" = NULL, \"causal_root_key\" = NULL FROM \"_ep_ids\" AS t WHERE a.\"id\" = t.\"id\"",
   )
   SqlPlanOp::SubjectEraseTable(
     entity="_ExternalProcessAttempt_",

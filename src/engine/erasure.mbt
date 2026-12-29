@@ -867,10 +867,14 @@ pub async fn Engine::erase_subject(
   internal_ops.push(
     @sql_compiler.compile_subject_erase_receipt_table_op(erasure_plan),
   )
+  let has_eps = self.plan.external_processes().length() > 0
   internal_ops.push(
-    @sql_compiler.compile_subject_erase_causal_root_table_op(erasure_plan),
+    @sql_compiler.compile_subject_erase_causal_root_table_op(
+      erasure_plan,
+      has_external_processes=has_eps,
+    ),
   )
-  if self.plan.external_processes().length() > 0 {
+  if has_eps {
     internal_ops.push(
       @sql_compiler.compile_subject_erase_ep_attempt_table_op(erasure_plan),
     )
@@ -1098,10 +1102,14 @@ pub fn Engine::compile_erase_subject_sql(
     @sql_compiler.compile_subject_erase_idempotency_table_op(erasure_plan),
   )
   ops.push(@sql_compiler.compile_subject_erase_receipt_table_op(erasure_plan))
+  let has_eps = self.plan.external_processes().length() > 0
   ops.push(
-    @sql_compiler.compile_subject_erase_causal_root_table_op(erasure_plan),
+    @sql_compiler.compile_subject_erase_causal_root_table_op(
+      erasure_plan,
+      has_external_processes=has_eps,
+    ),
   )
-  if self.plan.external_processes().length() > 0 {
+  if has_eps {
     ops.push(
       @sql_compiler.compile_subject_erase_ep_attempt_table_op(erasure_plan),
     )

@@ -2953,6 +2953,7 @@ test "hardening_def_c8_02: MatchKeyOrBorn without KeyOrBornBranch and empty Patc
             ),
           ],
           outcome=@ontology.OutcomeSpec::CreatedIds(entity="c8_kob_host"),
+          declassified_cols=[@ontology.ColRef::new("c8_kob_host", "id")],
         ),
       ],
       outboxes=[
