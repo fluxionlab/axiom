@@ -674,6 +674,7 @@ fn eval_pure_caller_expr(
             @ontology.UnaryOp::Not =>
               match v {
                 @driver.SqlValue::Bool(b) => Some(@driver.SqlValue::Bool(!b))
+                @driver.SqlValue::Null => Some(@driver.SqlValue::Null)
                 _ => None
               }
             @ontology.UnaryOp::Neg
@@ -682,48 +683,99 @@ fn eval_pure_caller_expr(
           }
       }
     @ontology.Expr::Binary(op, lhs, rhs) =>
-      match
-        (eval_pure_caller_expr(lhs, input), eval_pure_caller_expr(rhs, input)) {
-        (Some(lv), Some(rv)) =>
-          match op {
-            @ontology.BinaryOp::Eq =>
+      match op {
+        @ontology.BinaryOp::And =>
+          match
+            (
+              eval_pure_caller_expr(lhs, input),
+              eval_pure_caller_expr(rhs, input),
+            ) {
+            (Some(@driver.SqlValue::Bool(false)), _)
+            | (_, Some(@driver.SqlValue::Bool(false))) =>
+              Some(@driver.SqlValue::Bool(false))
+            (
+              Some(@driver.SqlValue::Bool(true)),
+              Some(@driver.SqlValue::Bool(true)),
+            ) => Some(@driver.SqlValue::Bool(true))
+            (Some(@driver.SqlValue::Bool(true)), Some(@driver.SqlValue::Null))
+            | (Some(@driver.SqlValue::Null), Some(@driver.SqlValue::Bool(true)))
+            | (Some(@driver.SqlValue::Null), Some(@driver.SqlValue::Null)) =>
+              Some(@driver.SqlValue::Null)
+            _ => None
+          }
+        @ontology.BinaryOp::Or =>
+          match
+            (
+              eval_pure_caller_expr(lhs, input),
+              eval_pure_caller_expr(rhs, input),
+            ) {
+            (Some(@driver.SqlValue::Bool(true)), _)
+            | (_, Some(@driver.SqlValue::Bool(true))) =>
+              Some(@driver.SqlValue::Bool(true))
+            (
+              Some(@driver.SqlValue::Bool(false)),
+              Some(@driver.SqlValue::Bool(false)),
+            ) => Some(@driver.SqlValue::Bool(false))
+            (Some(@driver.SqlValue::Bool(false)), Some(@driver.SqlValue::Null))
+            | (Some(@driver.SqlValue::Null), Some(@driver.SqlValue::Bool(false))
+            )
+            | (Some(@driver.SqlValue::Null), Some(@driver.SqlValue::Null)) =>
+              Some(@driver.SqlValue::Null)
+            _ => None
+          }
+        @ontology.BinaryOp::Eq =>
+          match
+            (
+              eval_pure_caller_expr(lhs, input),
+              eval_pure_caller_expr(rhs, input),
+            ) {
+            (Some(lv), Some(rv)) =>
               if lv.is_null() || rv.is_null() {
-                Some(@driver.SqlValue::Bool(false))
+                Some(@driver.SqlValue::Null)
               } else {
                 Some(@driver.SqlValue::Bool(lv == rv))
               }
-            @ontology.BinaryOp::Neq =>
+            _ => None
+          }
+        @ontology.BinaryOp::Neq =>
+          match
+            (
+              eval_pure_caller_expr(lhs, input),
+              eval_pure_caller_expr(rhs, input),
+            ) {
+            (Some(lv), Some(rv)) =>
               if lv.is_null() || rv.is_null() {
-                Some(@driver.SqlValue::Bool(false))
+                Some(@driver.SqlValue::Null)
               } else {
                 Some(@driver.SqlValue::Bool(lv != rv))
               }
-            @ontology.BinaryOp::And =>
-              match (lv, rv) {
-                (@driver.SqlValue::Bool(a), @driver.SqlValue::Bool(b)) =>
-                  Some(@driver.SqlValue::Bool(a && b))
-                _ => None
-              }
-            @ontology.BinaryOp::Or =>
-              match (lv, rv) {
-                (@driver.SqlValue::Bool(a), @driver.SqlValue::Bool(b)) =>
-                  Some(@driver.SqlValue::Bool(a || b))
-                _ => None
-              }
-            @ontology.BinaryOp::Add
-            | @ontology.BinaryOp::Sub
-            | @ontology.BinaryOp::Mul
-            | @ontology.BinaryOp::Div
-            | @ontology.BinaryOp::Mod
-            | @ontology.BinaryOp::Lt
-            | @ontology.BinaryOp::Lte
-            | @ontology.BinaryOp::Gt
-            | @ontology.BinaryOp::Gte
-            | @ontology.BinaryOp::Min
-            | @ontology.BinaryOp::Max
-            | @ontology.BinaryOp::Coalesce => None
+            _ => None
           }
-        _ => None
+        @ontology.BinaryOp::Lt
+        | @ontology.BinaryOp::Lte
+        | @ontology.BinaryOp::Gt
+        | @ontology.BinaryOp::Gte =>
+          match
+            (
+              eval_pure_caller_expr(lhs, input),
+              eval_pure_caller_expr(rhs, input),
+            ) {
+            (Some(lv), Some(rv)) =>
+              if lv.is_null() || rv.is_null() {
+                Some(@driver.SqlValue::Null)
+              } else {
+                None
+              }
+            _ => None
+          }
+        @ontology.BinaryOp::Add
+        | @ontology.BinaryOp::Sub
+        | @ontology.BinaryOp::Mul
+        | @ontology.BinaryOp::Div
+        | @ontology.BinaryOp::Mod
+        | @ontology.BinaryOp::Min
+        | @ontology.BinaryOp::Max
+        | @ontology.BinaryOp::Coalesce => None
       }
     @ontology.Expr::IfElse(..) => None
     @ontology.Expr::InParam(expr=inner, param~) =>
@@ -965,53 +1017,120 @@ fn validate_declared_params_and_arrays(
 }
 
 ///|
-/// Statically evaluates whether a `PolicyExpr` is definitely FALSE for the current caller
-/// BEFORE touching any database row (`sql_count == 0`, `D-09.2` Q12).
-/// Returns `Some(false)` when provably inapplicable, `Some(true)` when provably applicable,
-/// or `None` when row-dependent (so conservatively treated as potentially applicable).
+/// Five-state Kleene 3VL abstract domain for zero-SQL policy pre-evaluation (`R3-D-05`):
+/// - `TriTrue` (`{T}`), `TriFalse` (`{F}`), `TriUnknown` (`{U}`): exact caller-only 3VL outcomes (`NOT U = U`);
+/// - `TriNotTrue` (`{F, U}`): provably never `True` (e.g. `NULL AND row_pred`), so rejected at top-level
+///   while `Not(TriNotTrue)` widens safely to `TriIndeterminate`;
+/// - `TriIndeterminate` (`{T, F, U}`): row-dependent predicates that cannot be ruled out without SQL.
+priv enum PreSqlTriBool {
+  TriTrue
+  TriFalse
+  TriUnknown
+  TriNotTrue
+  TriIndeterminate
+}
+
+///|
+fn eval_pre_sql_and(a : PreSqlTriBool, b : PreSqlTriBool) -> PreSqlTriBool {
+  match (a, b) {
+    (TriFalse, _) | (_, TriFalse) => TriFalse
+    (TriTrue, TriTrue) => TriTrue
+    (TriTrue, TriUnknown) | (TriUnknown, TriTrue) | (TriUnknown, TriUnknown) =>
+      TriUnknown
+    (TriNotTrue, _)
+    | (_, TriNotTrue)
+    | (TriUnknown, TriIndeterminate)
+    | (TriIndeterminate, TriUnknown) => TriNotTrue
+    _ => TriIndeterminate
+  }
+}
+
+///|
+fn eval_pre_sql_or(a : PreSqlTriBool, b : PreSqlTriBool) -> PreSqlTriBool {
+  match (a, b) {
+    (TriTrue, _) | (_, TriTrue) => TriTrue
+    (TriFalse, TriFalse) => TriFalse
+    (TriFalse, TriUnknown)
+    | (TriUnknown, TriFalse)
+    | (TriUnknown, TriUnknown) => TriUnknown
+    (TriNotTrue, TriFalse)
+    | (TriFalse, TriNotTrue)
+    | (TriNotTrue, TriUnknown)
+    | (TriUnknown, TriNotTrue)
+    | (TriNotTrue, TriNotTrue) => TriNotTrue
+    _ => TriIndeterminate
+  }
+}
+
+///|
+fn eval_pre_sql_not(v : PreSqlTriBool) -> PreSqlTriBool {
+  match v {
+    TriTrue => TriFalse
+    TriFalse => TriTrue
+    TriUnknown => TriUnknown
+    TriNotTrue | TriIndeterminate => TriIndeterminate
+  }
+}
+
+///|
+fn eval_predicate_expr_pre_sql(
+  expr : @ontology.Expr,
+  input : QueryInput,
+) -> PreSqlTriBool {
+  match expr {
+    @ontology.Expr::Binary(@ontology.BinaryOp::And, a, b) =>
+      eval_pre_sql_and(
+        eval_predicate_expr_pre_sql(a, input),
+        eval_predicate_expr_pre_sql(b, input),
+      )
+    @ontology.Expr::Binary(@ontology.BinaryOp::Or, a, b) =>
+      eval_pre_sql_or(
+        eval_predicate_expr_pre_sql(a, input),
+        eval_predicate_expr_pre_sql(b, input),
+      )
+    @ontology.Expr::Unary(@ontology.UnaryOp::Not, inner) =>
+      eval_pre_sql_not(eval_predicate_expr_pre_sql(inner, input))
+    _ =>
+      match eval_pure_caller_expr(expr, input) {
+        Some(@driver.SqlValue::Bool(true)) => TriTrue
+        Some(@driver.SqlValue::Bool(false)) => TriFalse
+        Some(@driver.SqlValue::Null) => TriUnknown
+        Some(_) => TriFalse
+        None => TriIndeterminate
+      }
+  }
+}
+
+///|
+/// Statically evaluates whether a `PolicyExpr` is definitely `False`, `Unknown` (`NULL`), or
+/// `NotTrue` (`{False, Unknown}`) for the current caller BEFORE touching any database row
+/// (`sql_count == 0`, `D-09.2` Q12, `R3-D-05`).
 fn eval_policy_branch_for_caller_pre_sql(
   pe : @ontology.PolicyExpr,
   input : QueryInput,
-) -> Bool? {
+) -> PreSqlTriBool {
   match pe {
-    @ontology.PolicyExpr::AllowAll => Some(true)
+    @ontology.PolicyExpr::AllowAll => TriTrue
     @ontology.PolicyExpr::DenyAll | @ontology.PolicyExpr::OnlyToExclude =>
-      Some(false)
+      TriFalse
     @ontology.PolicyExpr::OnlyBy(..)
     | @ontology.PolicyExpr::Has(..)
     | @ontology.PolicyExpr::IsLive(..)
-    | @ontology.PolicyExpr::IsLiveEntity(..) => None
+    | @ontology.PolicyExpr::IsLiveEntity(..) => TriIndeterminate
     @ontology.PolicyExpr::Predicate(expr) =>
-      match eval_pure_caller_expr(expr, input) {
-        Some(@driver.SqlValue::Bool(b)) => Some(b)
-        Some(_) => Some(false)
-        None => None
-      }
+      eval_predicate_expr_pre_sql(expr, input)
     @ontology.PolicyExpr::And(a, b) =>
-      match
-        (
-          eval_policy_branch_for_caller_pre_sql(a, input),
-          eval_policy_branch_for_caller_pre_sql(b, input),
-        ) {
-        (Some(false), _) | (_, Some(false)) => Some(false)
-        (Some(true), Some(true)) => Some(true)
-        _ => None
-      }
+      eval_pre_sql_and(
+        eval_policy_branch_for_caller_pre_sql(a, input),
+        eval_policy_branch_for_caller_pre_sql(b, input),
+      )
     @ontology.PolicyExpr::Or(a, b) =>
-      match
-        (
-          eval_policy_branch_for_caller_pre_sql(a, input),
-          eval_policy_branch_for_caller_pre_sql(b, input),
-        ) {
-        (Some(true), _) | (_, Some(true)) => Some(true)
-        (Some(false), Some(false)) => Some(false)
-        _ => None
-      }
+      eval_pre_sql_or(
+        eval_policy_branch_for_caller_pre_sql(a, input),
+        eval_policy_branch_for_caller_pre_sql(b, input),
+      )
     @ontology.PolicyExpr::Not(inner) =>
-      match eval_policy_branch_for_caller_pre_sql(inner, input) {
-        Some(b) => Some(!b)
-        None => None
-      }
+      eval_pre_sql_not(eval_policy_branch_for_caller_pre_sql(inner, input))
   }
 }
 
@@ -1069,8 +1188,8 @@ fn Engine::authorize_optional_query_col_pre_sql(
       @ontology.PolicyMode::Allow | @ontology.PolicyMode::OnlyBy(..) => {
         has_any_allow_policy = true
         match eval_policy_branch_for_caller_pre_sql(pol.predicate, input) {
-          Some(false) => ()
-          Some(true) | None => active_allow.push(pol)
+          TriFalse | TriUnknown | TriNotTrue => ()
+          TriTrue | TriIndeterminate => active_allow.push(pol)
         }
       }
       @ontology.PolicyMode::CountOnly | @ontology.PolicyMode::OnlyToExclude =>
@@ -1466,8 +1585,15 @@ fn Engine::compile_and_bind_query(
               reason="Nearest query requires Text vector parameter '\{param_name}' (e.g. \"[0.1,0.2,...]\")",
             )
         }
-      @sql_compiler.QueryParamBinding::NearestAnnK(ann_k~) =>
-        bound.push(@driver.SqlValue::Int(ann_k.to_int64()))
+      @sql_compiler.QueryParamBinding::NearestAnnK(ann_k~) => {
+        if ann_k <= 0L {
+          raise EngineError::InvalidParam(
+            name="ann_k",
+            reason="Nearest query ann_k must be > 0",
+          )
+        }
+        bound.push(@driver.SqlValue::Int(ann_k))
+      }
       @sql_compiler.QueryParamBinding::NearestLimit(limit~) => {
         if limit <= 0 {
           raise EngineError::InvalidParam(

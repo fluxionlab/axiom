@@ -1214,7 +1214,18 @@ pub fn NearestSpec::new(
   partition_literal~ : (String, String)? = None,
   force_exact~ : Bool = false,
 ) -> NearestSpec {
-  let eff_ann_k = if ann_k > 0 { ann_k } else { limit * 2 }
+  let eff_ann_k : Int32 = if ann_k > 0 {
+    ann_k
+  } else if limit > 0 {
+    let doubled = limit.to_int64() * 2L
+    if doubled > 2_147_483_647L {
+      2_147_483_647
+    } else {
+      doubled.to_int()
+    }
+  } else {
+    limit * 2
+  }
   {
     vector_col,
     metric,

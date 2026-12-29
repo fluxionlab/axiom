@@ -66,7 +66,7 @@ fn sql_value_to_outbox_json(
       @json.Json::number(n.to_double(), repr=n.to_string())
     @driver.SqlValue::Bool(b) => @json.Json::boolean(b)
     @driver.SqlValue::Float(f) => @json.Json::number(f)
-    @driver.SqlValue::Bytes(bs) => @json.Json::string(bs.to_string())
+    @driver.SqlValue::Bytes(bs) => @json.Json::string(encode_bytes_pg_hex(bs))
     @driver.SqlValue::Decimal(_) =>
       match v.as_decimal_unscaled() {
         Some((u, sc)) =>
@@ -107,7 +107,7 @@ fn sql_value_to_dedup_json(
     @driver.SqlValue::Bytes(bs) =>
       @json.Json::array([
         @json.Json::string("y"),
-        @json.Json::string(bs.to_string()),
+        @json.Json::string(encode_bytes_pg_hex(bs)),
       ])
     @driver.SqlValue::Decimal(_) =>
       match v.as_decimal_unscaled() {

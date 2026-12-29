@@ -16,7 +16,7 @@ pub(all) enum QueryParamBinding {
   QueryLimit(default_limit~ : Int32)
   QueryOffset(offset~ : Int32)
   NearestVector(param_name~ : String)
-  NearestAnnK(ann_k~ : Int32)
+  NearestAnnK(ann_k~ : Int64)
   NearestLimit(limit~ : Int32)
 }
 
@@ -224,14 +224,14 @@ fn QuerySlotAlloc::alloc_nearest_vector(
 ///|
 fn QuerySlotAlloc::alloc_nearest_ann_k(
   self : QuerySlotAlloc,
-  ann_k : Int32,
+  ann_k : Int64,
 ) -> String {
   match self.slots.get("__nearest_ann_k") {
     Some(s) => s
     None => {
       let idx = self.next_slot
       self.next_slot = idx + 1
-      let s = "$\{idx}::integer"
+      let s = "$\{idx}::bigint"
       self.slots["__nearest_ann_k"] = s
       self.bindings.push(QueryParamBinding::NearestAnnK(ann_k~))
       s
@@ -687,6 +687,543 @@ fn build_unconditional_join_witness_sql(
 }
 
 ///|
+fn build_chain_witness_sql(
+  join_alias : String,
+  chains : Map[String, Array[String]],
+) -> String {
+  match chains.get(join_alias) {
+    Some(ch) => {
+      let buf = StringBuilder()
+      for i = 0; i < ch.length(); i = i + 1 {
+        if i > 0 {
+          buf.write_string(" AND ")
+        }
+        buf.write_string("\{quote_pg_ident(ch[i])}.\"id\" IS NOT NULL")
+      }
+      buf.to_string()
+    }
+    None => "\{quote_pg_ident(join_alias)}.\"id\" IS NOT NULL"
+  }
+}
+
+///|
+fn combine_witness_and(w1 : String?, w2 : String?) -> String? {
+  match (w1, w2) {
+    (None, None) => None
+    (Some(a), None) => Some(a)
+    (None, Some(b)) => Some(b)
+    (Some(a), Some(b)) =>
+      if a == b {
+        Some(a)
+      } else {
+        Some("((\{a}) AND (\{b}))")
+      }
+  }
+}
+
+///|
+/// Recursively constructs a branch-aware 2-valued (`TRUE`/`FALSE`) `LEFT JOIN` existence
+/// witness SQL predicate for `expr` (`R3-D-01`):
+/// - Returns `None` when no joined hop is referenced on any evaluation path (zero overhead);
+/// - `JoinCol(alias, _)` validates the full ancestor chain in `join_chains`;
+/// - `IfElse(c, t, f)` binds `witness(c) AND CASE WHEN (c_3vl) THEN witness(t) ELSE witness(f) END`;
+/// - `And`/`Or` respect Kleene 3VL absorption (`FALSE` absorbs `And`, `TRUE` absorbs `Or`);
+/// - `Coalesce(a, b)` requires `witness(a)` and only requires `witness(b)` when `a IS NULL`;
+/// - Strict ops (`Unary`/`Binary`/`RoundDiv`/`StartsWith`/`Min`/`Max`/`JsonObject`) conjoin
+///   child witnesses without exponential AST expansion.
+fn build_branch_aware_join_witness_sql(
+  expr : @ontology.Expr,
+  table_alias : String,
+  col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
+  param_slots : Map[String, String],
+  join_chains : Map[String, Array[String]],
+  join_entities : Map[String, String],
+  is_filter_context : Bool,
+  visible_or_conds~ : Map[@ontology.ColRef, String] = Map([]),
+  join_visible_or_conds~ : Map[(String, String), String] = Map([]),
+) -> String? {
+  match expr {
+    @ontology.Expr::JoinCol(join_alias~, ..) =>
+      Some(build_chain_witness_sql(join_alias, join_chains))
+    @ontology.Expr::EntityCol(row_id_expr~, ..) =>
+      build_branch_aware_join_witness_sql(
+        row_id_expr,
+        table_alias,
+        col_types,
+        param_slots,
+        join_chains,
+        join_entities,
+        is_filter_context,
+        visible_or_conds~,
+        join_visible_or_conds~,
+      )
+    @ontology.Expr::Unary(op, inner) => {
+      let skip_explicit_hop = match (op, inner) {
+        (
+          @ontology.UnaryOp::IsNull
+          | @ontology.UnaryOp::IsNotNull,
+          @ontology.Expr::JoinCol(col="id", ..),
+        ) => true
+        _ => false
+      }
+      if skip_explicit_hop {
+        None
+      } else {
+        build_branch_aware_join_witness_sql(
+          inner,
+          table_alias,
+          col_types,
+          param_slots,
+          join_chains,
+          join_entities,
+          is_filter_context,
+          visible_or_conds~,
+          join_visible_or_conds~,
+        )
+      }
+    }
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
+      let w_cond = build_branch_aware_join_witness_sql(
+        cond,
+        table_alias,
+        col_types,
+        param_slots,
+        join_chains,
+        join_entities,
+        is_filter_context,
+        visible_or_conds~,
+        join_visible_or_conds~,
+      )
+      let w_then = build_branch_aware_join_witness_sql(
+        then_expr,
+        table_alias,
+        col_types,
+        param_slots,
+        join_chains,
+        join_entities,
+        is_filter_context,
+        visible_or_conds~,
+        join_visible_or_conds~,
+      )
+      let w_else = build_branch_aware_join_witness_sql(
+        else_expr,
+        table_alias,
+        col_types,
+        param_slots,
+        join_chains,
+        join_entities,
+        is_filter_context,
+        visible_or_conds~,
+        join_visible_or_conds~,
+      )
+      let w_branch : String? = match (w_then, w_else) {
+        (None, None) => None
+        (Some(wt), Some(we)) if wt == we => Some(wt)
+        _ => {
+          let cs = compile_query_expr_3vl_sql(
+            cond,
+            table_alias,
+            col_types,
+            param_slots,
+            join_chains,
+            join_entities,
+            true,
+            is_filter_context,
+            visible_or_conds~,
+            join_visible_or_conds~,
+          )
+          let wt_sql = w_then.unwrap_or("TRUE")
+          let we_sql = w_else.unwrap_or("TRUE")
+          Some("(CASE WHEN (\{cs}) THEN (\{wt_sql}) ELSE (\{we_sql}) END)")
+        }
+      }
+      combine_witness_and(w_cond, w_branch)
+    }
+    @ontology.Expr::Binary(@ontology.BinaryOp::And, l, r) => {
+      let wl = build_branch_aware_join_witness_sql(
+        l,
+        table_alias,
+        col_types,
+        param_slots,
+        join_chains,
+        join_entities,
+        is_filter_context,
+        visible_or_conds~,
+        join_visible_or_conds~,
+      )
+      let wr = build_branch_aware_join_witness_sql(
+        r,
+        table_alias,
+        col_types,
+        param_slots,
+        join_chains,
+        join_entities,
+        is_filter_context,
+        visible_or_conds~,
+        join_visible_or_conds~,
+      )
+      match (wl, wr) {
+        (None, None) => None
+        (None, Some(wb)) => {
+          let ls = compile_query_expr_3vl_sql(
+            l,
+            table_alias,
+            col_types,
+            param_slots,
+            join_chains,
+            join_entities,
+            true,
+            is_filter_context,
+            visible_or_conds~,
+            join_visible_or_conds~,
+          )
+          Some("(((\{ls}) IS FALSE) OR (\{wb}))")
+        }
+        (Some(wa), None) => {
+          let rs = compile_query_expr_3vl_sql(
+            r,
+            table_alias,
+            col_types,
+            param_slots,
+            join_chains,
+            join_entities,
+            true,
+            is_filter_context,
+            visible_or_conds~,
+            join_visible_or_conds~,
+          )
+          Some("(((\{rs}) IS FALSE) OR (\{wa}))")
+        }
+        (Some(wa), Some(wb)) =>
+          if wa == wb {
+            Some(wa)
+          } else {
+            let ls = compile_query_expr_3vl_sql(
+              l,
+              table_alias,
+              col_types,
+              param_slots,
+              join_chains,
+              join_entities,
+              true,
+              is_filter_context,
+              visible_or_conds~,
+              join_visible_or_conds~,
+            )
+            let rs = compile_query_expr_3vl_sql(
+              r,
+              table_alias,
+              col_types,
+              param_slots,
+              join_chains,
+              join_entities,
+              true,
+              is_filter_context,
+              visible_or_conds~,
+              join_visible_or_conds~,
+            )
+            Some(
+              "(((\{wa}) AND ((\{ls}) IS FALSE)) OR ((\{wb}) AND ((\{rs}) IS FALSE)) OR ((\{wa}) AND (\{wb})))",
+            )
+          }
+      }
+    }
+    @ontology.Expr::Binary(@ontology.BinaryOp::Or, l, r) => {
+      let wl = build_branch_aware_join_witness_sql(
+        l,
+        table_alias,
+        col_types,
+        param_slots,
+        join_chains,
+        join_entities,
+        is_filter_context,
+        visible_or_conds~,
+        join_visible_or_conds~,
+      )
+      let wr = build_branch_aware_join_witness_sql(
+        r,
+        table_alias,
+        col_types,
+        param_slots,
+        join_chains,
+        join_entities,
+        is_filter_context,
+        visible_or_conds~,
+        join_visible_or_conds~,
+      )
+      match (wl, wr) {
+        (None, None) => None
+        (None, Some(wb)) => {
+          let ls = compile_query_expr_3vl_sql(
+            l,
+            table_alias,
+            col_types,
+            param_slots,
+            join_chains,
+            join_entities,
+            true,
+            is_filter_context,
+            visible_or_conds~,
+            join_visible_or_conds~,
+          )
+          Some("(((\{ls}) IS TRUE) OR (\{wb}))")
+        }
+        (Some(wa), None) => {
+          let rs = compile_query_expr_3vl_sql(
+            r,
+            table_alias,
+            col_types,
+            param_slots,
+            join_chains,
+            join_entities,
+            true,
+            is_filter_context,
+            visible_or_conds~,
+            join_visible_or_conds~,
+          )
+          Some("(((\{rs}) IS TRUE) OR (\{wa}))")
+        }
+        (Some(wa), Some(wb)) =>
+          if wa == wb {
+            Some(wa)
+          } else {
+            let ls = compile_query_expr_3vl_sql(
+              l,
+              table_alias,
+              col_types,
+              param_slots,
+              join_chains,
+              join_entities,
+              true,
+              is_filter_context,
+              visible_or_conds~,
+              join_visible_or_conds~,
+            )
+            let rs = compile_query_expr_3vl_sql(
+              r,
+              table_alias,
+              col_types,
+              param_slots,
+              join_chains,
+              join_entities,
+              true,
+              is_filter_context,
+              visible_or_conds~,
+              join_visible_or_conds~,
+            )
+            Some(
+              "(((\{wa}) AND ((\{ls}) IS TRUE)) OR ((\{wb}) AND ((\{rs}) IS TRUE)) OR ((\{wa}) AND (\{wb})))",
+            )
+          }
+      }
+    }
+    @ontology.Expr::Binary(@ontology.BinaryOp::Coalesce, l, r) => {
+      let wl = build_branch_aware_join_witness_sql(
+        l,
+        table_alias,
+        col_types,
+        param_slots,
+        join_chains,
+        join_entities,
+        is_filter_context,
+        visible_or_conds~,
+        join_visible_or_conds~,
+      )
+      let wr = build_branch_aware_join_witness_sql(
+        r,
+        table_alias,
+        col_types,
+        param_slots,
+        join_chains,
+        join_entities,
+        is_filter_context,
+        visible_or_conds~,
+        join_visible_or_conds~,
+      )
+      match (wl, wr) {
+        (None, None) => None
+        (Some(wa), None) => Some(wa)
+        (None, Some(wb)) => {
+          let ls = compile_query_expr_3vl_sql(
+            l,
+            table_alias,
+            col_types,
+            param_slots,
+            join_chains,
+            join_entities,
+            true,
+            is_filter_context,
+            visible_or_conds~,
+            join_visible_or_conds~,
+          )
+          Some("(CASE WHEN ((\{ls}) IS NOT NULL) THEN TRUE ELSE (\{wb}) END)")
+        }
+        (Some(wa), Some(wb)) =>
+          if wa == wb {
+            Some(wa)
+          } else {
+            let ls = compile_query_expr_3vl_sql(
+              l,
+              table_alias,
+              col_types,
+              param_slots,
+              join_chains,
+              join_entities,
+              true,
+              is_filter_context,
+              visible_or_conds~,
+              join_visible_or_conds~,
+            )
+            Some(
+              "((\{wa}) AND (CASE WHEN ((\{ls}) IS NOT NULL) THEN TRUE ELSE (\{wb}) END))",
+            )
+          }
+      }
+    }
+    @ontology.Expr::Binary(_, l, r) =>
+      combine_witness_and(
+        build_branch_aware_join_witness_sql(
+          l,
+          table_alias,
+          col_types,
+          param_slots,
+          join_chains,
+          join_entities,
+          is_filter_context,
+          visible_or_conds~,
+          join_visible_or_conds~,
+        ),
+        build_branch_aware_join_witness_sql(
+          r,
+          table_alias,
+          col_types,
+          param_slots,
+          join_chains,
+          join_entities,
+          is_filter_context,
+          visible_or_conds~,
+          join_visible_or_conds~,
+        ),
+      )
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
+      let wf = build_branch_aware_join_witness_sql(
+        fallback,
+        table_alias,
+        col_types,
+        param_slots,
+        join_chains,
+        join_entities,
+        is_filter_context,
+        visible_or_conds~,
+        join_visible_or_conds~,
+      )
+      if is_filter_context {
+        combine_witness_and(
+          build_branch_aware_join_witness_sql(
+            col_expr,
+            table_alias,
+            col_types,
+            param_slots,
+            join_chains,
+            join_entities,
+            is_filter_context,
+            visible_or_conds~,
+            join_visible_or_conds~,
+          ),
+          wf,
+        )
+      } else {
+        wf
+      }
+    }
+    @ontology.Expr::RoundDiv(lhs~, rhs~, ..) =>
+      combine_witness_and(
+        build_branch_aware_join_witness_sql(
+          lhs,
+          table_alias,
+          col_types,
+          param_slots,
+          join_chains,
+          join_entities,
+          is_filter_context,
+          visible_or_conds~,
+          join_visible_or_conds~,
+        ),
+        build_branch_aware_join_witness_sql(
+          rhs,
+          table_alias,
+          col_types,
+          param_slots,
+          join_chains,
+          join_entities,
+          is_filter_context,
+          visible_or_conds~,
+          join_visible_or_conds~,
+        ),
+      )
+    @ontology.Expr::JsonObject(fields~) => {
+      let mut acc : String? = None
+      for kv in fields {
+        acc = combine_witness_and(
+          acc,
+          build_branch_aware_join_witness_sql(
+            kv.1,
+            table_alias,
+            col_types,
+            param_slots,
+            join_chains,
+            join_entities,
+            is_filter_context,
+            visible_or_conds~,
+            join_visible_or_conds~,
+          ),
+        )
+      }
+      acc
+    }
+    @ontology.Expr::InParam(expr=inner, ..)
+    | @ontology.Expr::NotInParam(expr=inner, ..) =>
+      build_branch_aware_join_witness_sql(
+        inner,
+        table_alias,
+        col_types,
+        param_slots,
+        join_chains,
+        join_entities,
+        is_filter_context,
+        visible_or_conds~,
+        join_visible_or_conds~,
+      )
+    @ontology.Expr::StartsWith(expr=inner, prefix~) =>
+      combine_witness_and(
+        build_branch_aware_join_witness_sql(
+          inner,
+          table_alias,
+          col_types,
+          param_slots,
+          join_chains,
+          join_entities,
+          is_filter_context,
+          visible_or_conds~,
+          join_visible_or_conds~,
+        ),
+        build_branch_aware_join_witness_sql(
+          prefix,
+          table_alias,
+          col_types,
+          param_slots,
+          join_chains,
+          join_entities,
+          is_filter_context,
+          visible_or_conds~,
+          join_visible_or_conds~,
+        ),
+      )
+    _ => None
+  }
+}
+
+///|
 /// Compiles a read-query expression (both `WHERE` predicates and `computed_projections`)
 /// to PostgreSQL 18 SQL with Kleene 3VL multi-hop `LEFT JOIN` existence witness protection
 /// (`D-07.2`, `DEF-C31-04`, `R2-C-06`):
@@ -795,9 +1332,8 @@ fn compile_query_expr_3vl_sql(
     }
     @ontology.Expr::Unary(@ontology.UnaryOp::IsNull, inner) => {
       // Preserve explicit hop-absence test `JoinCol(alias, "id") IS NULL`,
-      // while binding multi-hop path existence witnesses for any non-PK attribute
-      // `JoinCol(alias, col != "id") IS NULL` so it stays 100% consistent with
-      // `NOT (JoinCol(alias, col) IS NOT NULL)` (`DEF-C31-04`, `R2-C-06`).
+      // while binding recursive branch-aware multi-hop path existence witnesses for any non-PK
+      // expression (`DEF-C31-04`, `R2-C-06`, `R3-D-01`).
       let is_explicit_hop_id = match inner {
         @ontology.Expr::JoinCol(col="id", ..) => true
         _ => false
@@ -813,20 +1349,12 @@ fn compile_query_expr_3vl_sql(
         )
         "((\{inner_sql}) IS NULL)"
       } else {
-        match (attach_witnesses, inner) {
-          (true, @ontology.Expr::IfElse(cond~, then_expr~, else_expr~)) =>
+        let inner_sql = match inner {
+          @ontology.Expr::JoinCol(join_alias~, col~) =>
+            qual_col(quote_pg_ident(join_alias), col)
+          _ =>
             compile_query_expr_3vl_sql(
-              @ontology.Expr::IfElse(
-                cond~,
-                then_expr=@ontology.Expr::Unary(
-                  @ontology.UnaryOp::IsNull,
-                  then_expr,
-                ),
-                else_expr=@ontology.Expr::Unary(
-                  @ontology.UnaryOp::IsNull,
-                  else_expr,
-                ),
-              ),
+              inner,
               table_alias,
               col_types,
               param_slots,
@@ -837,36 +1365,25 @@ fn compile_query_expr_3vl_sql(
               visible_or_conds~,
               join_visible_or_conds~,
             )
-          _ => {
-            let inner_sql = match inner {
-              @ontology.Expr::JoinCol(join_alias~, col~) =>
-                qual_col(quote_pg_ident(join_alias), col)
-              _ =>
-                compile_query_expr_3vl_sql(
-                  inner,
-                  table_alias,
-                  col_types,
-                  param_slots,
-                  join_chains,
-                  join_entities,
-                  attach_witnesses,
-                  is_filter_context,
-                  visible_or_conds~,
-                  join_visible_or_conds~,
-                )
-            }
-            let base = "((\{inner_sql}) IS NULL)"
-            if attach_witnesses {
-              wrap_join_witness_3vl(
-                base,
-                build_unconditional_join_witness_sql(
-                  inner, join_chains, is_filter_context,
-                ),
-              )
-            } else {
-              base
-            }
-          }
+        }
+        let base = "((\{inner_sql}) IS NULL)"
+        if attach_witnesses {
+          wrap_join_witness_3vl(
+            base,
+            build_branch_aware_join_witness_sql(
+              inner,
+              table_alias,
+              col_types,
+              param_slots,
+              join_chains,
+              join_entities,
+              is_filter_context,
+              visible_or_conds~,
+              join_visible_or_conds~,
+            ),
+          )
+        } else {
+          base
         }
       }
     }
@@ -886,20 +1403,12 @@ fn compile_query_expr_3vl_sql(
         )
         "((\{inner_sql}) IS NOT NULL)"
       } else {
-        match (attach_witnesses, inner) {
-          (true, @ontology.Expr::IfElse(cond~, then_expr~, else_expr~)) =>
+        let inner_sql = match inner {
+          @ontology.Expr::JoinCol(join_alias~, col~) =>
+            qual_col(quote_pg_ident(join_alias), col)
+          _ =>
             compile_query_expr_3vl_sql(
-              @ontology.Expr::IfElse(
-                cond~,
-                then_expr=@ontology.Expr::Unary(
-                  @ontology.UnaryOp::IsNotNull,
-                  then_expr,
-                ),
-                else_expr=@ontology.Expr::Unary(
-                  @ontology.UnaryOp::IsNotNull,
-                  else_expr,
-                ),
-              ),
+              inner,
               table_alias,
               col_types,
               param_slots,
@@ -910,36 +1419,25 @@ fn compile_query_expr_3vl_sql(
               visible_or_conds~,
               join_visible_or_conds~,
             )
-          _ => {
-            let inner_sql = match inner {
-              @ontology.Expr::JoinCol(join_alias~, col~) =>
-                qual_col(quote_pg_ident(join_alias), col)
-              _ =>
-                compile_query_expr_3vl_sql(
-                  inner,
-                  table_alias,
-                  col_types,
-                  param_slots,
-                  join_chains,
-                  join_entities,
-                  attach_witnesses,
-                  is_filter_context,
-                  visible_or_conds~,
-                  join_visible_or_conds~,
-                )
-            }
-            let base = "((\{inner_sql}) IS NOT NULL)"
-            if attach_witnesses {
-              wrap_join_witness_3vl(
-                base,
-                build_unconditional_join_witness_sql(
-                  inner, join_chains, is_filter_context,
-                ),
-              )
-            } else {
-              base
-            }
-          }
+        }
+        let base = "((\{inner_sql}) IS NOT NULL)"
+        if attach_witnesses {
+          wrap_join_witness_3vl(
+            base,
+            build_branch_aware_join_witness_sql(
+              inner,
+              table_alias,
+              col_types,
+              param_slots,
+              join_chains,
+              join_entities,
+              is_filter_context,
+              visible_or_conds~,
+              join_visible_or_conds~,
+            ),
+          )
+        } else {
+          base
         }
       }
     }
@@ -1009,8 +1507,16 @@ fn compile_query_expr_3vl_sql(
       )
       if attach_witnesses {
         match
-          build_unconditional_join_witness_sql(
-            cond, join_chains, is_filter_context,
+          build_branch_aware_join_witness_sql(
+            cond,
+            table_alias,
+            col_types,
+            param_slots,
+            join_chains,
+            join_entities,
+            is_filter_context,
+            visible_or_conds~,
+            join_visible_or_conds~,
           ) {
           Some(w_cond) =>
             "(CASE WHEN (\{cs}) THEN (\{ts}) WHEN ((NOT (\{cs})) OR (\{w_cond})) THEN (\{es}) ELSE NULL END)"
@@ -1101,7 +1607,17 @@ fn compile_query_expr_3vl_sql(
       if attach_witnesses && is_filter_context {
         wrap_join_witness_3vl(
           vo_sql,
-          build_unconditional_join_witness_sql(col_expr, join_chains, true),
+          build_branch_aware_join_witness_sql(
+            col_expr,
+            table_alias,
+            col_types,
+            param_slots,
+            join_chains,
+            join_entities,
+            true,
+            visible_or_conds~,
+            join_visible_or_conds~,
+          ),
         )
       } else {
         vo_sql
@@ -1169,48 +1685,6 @@ fn compile_query_expr_3vl_sql(
         @ontology.BinaryOp::Coalesce
         | @ontology.BinaryOp::Min
         | @ontology.BinaryOp::Max => {
-          if attach_witnesses {
-            match l {
-              @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) =>
-                return compile_query_expr_3vl_sql(
-                  @ontology.Expr::IfElse(
-                    cond~,
-                    then_expr=@ontology.Expr::Binary(op, then_expr, r),
-                    else_expr=@ontology.Expr::Binary(op, else_expr, r),
-                  ),
-                  table_alias,
-                  col_types,
-                  param_slots,
-                  join_chains,
-                  join_entities,
-                  attach_witnesses,
-                  is_filter_context,
-                  visible_or_conds~,
-                  join_visible_or_conds~,
-                )
-              _ => ()
-            }
-            match r {
-              @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) =>
-                return compile_query_expr_3vl_sql(
-                  @ontology.Expr::IfElse(
-                    cond~,
-                    then_expr=@ontology.Expr::Binary(op, l, then_expr),
-                    else_expr=@ontology.Expr::Binary(op, l, else_expr),
-                  ),
-                  table_alias,
-                  col_types,
-                  param_slots,
-                  join_chains,
-                  join_entities,
-                  attach_witnesses,
-                  is_filter_context,
-                  visible_or_conds~,
-                  join_visible_or_conds~,
-                )
-              _ => ()
-            }
-          }
           let ls = compile_query_expr_3vl_sql(
             l,
             table_alias,
@@ -1244,8 +1718,16 @@ fn compile_query_expr_3vl_sql(
           if attach_witnesses {
             wrap_join_witness_3vl(
               base,
-              build_unconditional_join_witness_sql(
-                expr, join_chains, is_filter_context,
+              build_branch_aware_join_witness_sql(
+                expr,
+                table_alias,
+                col_types,
+                param_slots,
+                join_chains,
+                join_entities,
+                is_filter_context,
+                visible_or_conds~,
+                join_visible_or_conds~,
               ),
             )
           } else {
@@ -1403,8 +1885,16 @@ fn compile_query_expr_3vl_sql(
       if attach_witnesses {
         wrap_join_witness_3vl(
           base,
-          build_unconditional_join_witness_sql(
-            expr, join_chains, is_filter_context,
+          build_branch_aware_join_witness_sql(
+            inner,
+            table_alias,
+            col_types,
+            param_slots,
+            join_chains,
+            join_entities,
+            is_filter_context,
+            visible_or_conds~,
+            join_visible_or_conds~,
           ),
         )
       } else {
@@ -1429,8 +1919,16 @@ fn compile_query_expr_3vl_sql(
       if attach_witnesses {
         wrap_join_witness_3vl(
           base,
-          build_unconditional_join_witness_sql(
-            expr, join_chains, is_filter_context,
+          build_branch_aware_join_witness_sql(
+            inner,
+            table_alias,
+            col_types,
+            param_slots,
+            join_chains,
+            join_entities,
+            is_filter_context,
+            visible_or_conds~,
+            join_visible_or_conds~,
           ),
         )
       } else {
@@ -1466,8 +1964,16 @@ fn compile_query_expr_3vl_sql(
       if attach_witnesses {
         wrap_join_witness_3vl(
           base,
-          build_unconditional_join_witness_sql(
-            expr, join_chains, is_filter_context,
+          build_branch_aware_join_witness_sql(
+            expr,
+            table_alias,
+            col_types,
+            param_slots,
+            join_chains,
+            join_entities,
+            is_filter_context,
+            visible_or_conds~,
+            join_visible_or_conds~,
           ),
         )
       } else {
@@ -2887,9 +3393,11 @@ pub fn compile_read_query(
           // `R2-C-07`: Exclude NULL vectors even when PG planner chooses Seq Scan on small tables
           // (pgvector HNSW index preserves Index Scan with `col IS NOT NULL`).
           extra_where.push("t.\{qvcol} IS NOT NULL")
-          let needed_ann_k = eff_limit + offset.unwrap_or(0)
-          let eff_ann_k = if ns.ann_k >= needed_ann_k {
-            ns.ann_k
+          let needed_ann_k : Int64 = eff_limit.to_int64() +
+            offset.unwrap_or(0).to_int64()
+          let declared_ann_k : Int64 = ns.ann_k.to_int64()
+          let eff_ann_k : Int64 = if declared_ann_k >= needed_ann_k {
+            declared_ann_k
           } else {
             needed_ann_k
           }

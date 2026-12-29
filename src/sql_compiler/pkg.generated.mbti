@@ -383,7 +383,7 @@ pub(all) enum QueryParamBinding {
   QueryLimit(default_limit~ : Int32)
   QueryOffset(offset~ : Int32)
   NearestVector(param_name~ : String)
-  NearestAnnK(ann_k~ : Int32)
+  NearestAnnK(ann_k~ : Int64)
   NearestLimit(limit~ : Int32)
 }
 

@@ -188,7 +188,9 @@ test "phase3_f03_sql: InParam, NotInParam, StartsWith, and OFFSET pushdown acros
   )
   assert_true(cnh.sql.contains("OFFSET $"))
   assert_true(
-    cnh.bindings.contains(@sql_compiler.QueryParamBinding::NearestAnnK(ann_k=7)),
+    cnh.bindings.contains(
+      @sql_compiler.QueryParamBinding::NearestAnnK(ann_k=7L),
+    ),
   )
   assert_true(
     cnh.bindings.contains(
