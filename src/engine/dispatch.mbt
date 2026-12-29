@@ -3543,6 +3543,7 @@ async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
           p_idx,
           items[p_idx],
           input,
+          param_types~,
         )
         for inv in insts {
           invs.push(inv)
@@ -3554,14 +3555,31 @@ async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
         None => Map([])
       }
       let insts = instantiate_decl_against_s0(
-        self, s0, reached, fd, "root", "", 0, single_args, input,
+        self,
+        s0,
+        reached,
+        fd,
+        "root",
+        "",
+        0,
+        single_args,
+        input,
+        param_types~,
       )
       for inv in insts {
         invs.push(inv)
       }
     }
   }
-  let fold_res = execute_layer_fold(self, s0, reached, invs, input, 0)
+  let fold_res = execute_layer_fold(
+    self,
+    s0,
+    reached,
+    invs,
+    input,
+    0,
+    param_types~,
+  )
   let births = fold_res.net_births.get(mixed_ent).unwrap_or([])
   let upds = fold_res.net_updates.get(mixed_ent).unwrap_or([])
   for b in births {
@@ -4334,6 +4352,7 @@ async fn Engine::execute_dispatch_body_in_tx(
                             own_pk: "",
                             cause_pk: cpk,
                             params: input.params,
+                            param_types,
                             arg_fields: item,
                             caller_id: input.caller_id,
                             now_ms: input.now_ms,
@@ -4491,6 +4510,7 @@ async fn Engine::execute_dispatch_body_in_tx(
                       p_idx,
                       items[p_idx],
                       input,
+                      param_types~,
                     )
                     for inv in insts {
                       invs.push(inv)
@@ -4502,7 +4522,16 @@ async fn Engine::execute_dispatch_body_in_tx(
                     None => Map([])
                   }
                   let insts = instantiate_decl_against_s0(
-                    self, s0, reached, act, "root", "", 0, single_args, input,
+                    self,
+                    s0,
+                    reached,
+                    act,
+                    "root",
+                    "",
+                    0,
+                    single_args,
+                    input,
+                    param_types~,
                   )
                   for inv in insts {
                     invs.push(inv)
@@ -4533,6 +4562,7 @@ async fn Engine::execute_dispatch_body_in_tx(
                       0,
                       Map([]),
                       input,
+                      param_types~,
                     )
                     for inv in insts {
                       invs.push(inv)
@@ -4551,6 +4581,7 @@ async fn Engine::execute_dispatch_body_in_tx(
               input,
               layer,
               defer_refusals=true,
+              param_types~,
             )
             if fold_res.refusals.length() > 0 {
               for rf in fold_res.refusals {
@@ -5120,6 +5151,7 @@ async fn Engine::enforce_caller_policy_in_tx(
       own_pk: "",
       cause_pk: "",
       params: input.params,
+      param_types,
       arg_fields: Map([]),
       caller_id: input.caller_id,
       now_ms: input.now_ms,
@@ -5170,6 +5202,14 @@ async fn Engine::enforce_caller_policy_in_tx(
           collect_expr_lock_targets(col_expr)
           collect_expr_lock_targets(fallback)
         }
+        @ontology.Expr::RoundDiv(lhs~, rhs~, ..) => {
+          collect_expr_lock_targets(lhs)
+          collect_expr_lock_targets(rhs)
+        }
+        @ontology.Expr::JsonObject(fields~) =>
+          for kv in fields {
+            collect_expr_lock_targets(kv.1)
+          }
         _ => ()
       }
     }

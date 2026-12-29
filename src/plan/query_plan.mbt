@@ -661,6 +661,39 @@ fn validate_visible_or_inner_expr(
         fallback,
       )
     }
+    @ontology.Expr::RoundDiv(lhs~, rhs~, out_scale~, ..) => {
+      match check_round_div_scale(out_scale) {
+        Some(reason) =>
+          raise PlanError::InvalidQuerySpec(query=query_name, reason~)
+        None => ()
+      }
+      validate_visible_or_inner_expr(
+        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        lhs,
+      )
+      validate_visible_or_inner_expr(
+        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        rhs,
+      )
+    }
+    @ontology.Expr::JsonObject(fields~) => {
+      match check_json_object_keys(fields) {
+        Some(reason) =>
+          raise PlanError::InvalidQuerySpec(query=query_name, reason~)
+        None => ()
+      }
+      for kv in fields {
+        validate_visible_or_inner_expr(
+          ctx,
+          query_name,
+          root_entity,
+          join_entities,
+          root_visible_cols,
+          all_policies,
+          kv.1,
+        )
+      }
+    }
   }
 }
 
@@ -772,6 +805,39 @@ fn validate_query_expr(
         fallback,
       )
     }
+    @ontology.Expr::RoundDiv(lhs~, rhs~, out_scale~, ..) => {
+      match check_round_div_scale(out_scale) {
+        Some(reason) =>
+          raise PlanError::InvalidQuerySpec(query=query_name, reason~)
+        None => ()
+      }
+      validate_query_expr(
+        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        lhs,
+      )
+      validate_query_expr(
+        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        rhs,
+      )
+    }
+    @ontology.Expr::JsonObject(fields~) => {
+      match check_json_object_keys(fields) {
+        Some(reason) =>
+          raise PlanError::InvalidQuerySpec(query=query_name, reason~)
+        None => ()
+      }
+      for kv in fields {
+        validate_query_expr(
+          ctx,
+          query_name,
+          root_entity,
+          join_entities,
+          root_visible_cols,
+          all_policies,
+          kv.1,
+        )
+      }
+    }
   }
 }
 
@@ -815,6 +881,20 @@ fn find_first_param_in_expr(expr : @ontology.Expr) -> String? {
         Some(p) => Some(p)
         None => find_first_param_in_expr(fallback)
       }
+    @ontology.Expr::RoundDiv(lhs~, rhs~, ..) =>
+      match find_first_param_in_expr(lhs) {
+        Some(p) => Some(p)
+        None => find_first_param_in_expr(rhs)
+      }
+    @ontology.Expr::JsonObject(fields~) => {
+      for kv in fields {
+        match find_first_param_in_expr(kv.1) {
+          Some(p) => return Some(p)
+          None => ()
+        }
+      }
+      None
+    }
   }
 }
 
@@ -1014,6 +1094,25 @@ fn validate_policy_inner_expr(
     @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
       validate_policy_inner_expr(ctx, context, host_entity, col_expr)
       validate_policy_inner_expr(ctx, context, host_entity, fallback)
+    }
+    @ontology.Expr::RoundDiv(lhs~, rhs~, out_scale~, ..) => {
+      match check_round_div_scale(out_scale) {
+        Some(reason) =>
+          raise PlanError::InvalidCauseTrigger(decl=context, reason~)
+        None => ()
+      }
+      validate_policy_inner_expr(ctx, context, host_entity, lhs)
+      validate_policy_inner_expr(ctx, context, host_entity, rhs)
+    }
+    @ontology.Expr::JsonObject(fields~) => {
+      match check_json_object_keys(fields) {
+        Some(reason) =>
+          raise PlanError::InvalidCauseTrigger(decl=context, reason~)
+        None => ()
+      }
+      for kv in fields {
+        validate_policy_inner_expr(ctx, context, host_entity, kv.1)
+      }
     }
   }
 }

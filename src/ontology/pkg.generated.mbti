@@ -37,6 +37,8 @@ pub fn[E, Cols] define_entity(E, String, (FieldMinter[E]) -> Cols) -> (EntityAut
 
 pub fn expr_has_cross_row_or_entity_read(Expr, String) -> Bool
 
+pub fn expr_json_object(Array[(String, Expr)]) -> Expr
+
 pub fn expr_uses_external_input(Expr) -> Bool
 
 pub fn extract_body_effects(Int32, String, TransitionStmt, is_pure_born? : Bool, state_cols? : Array[String]) -> BodyEffects
@@ -290,6 +292,8 @@ pub(all) enum Expr {
   Binary(BinaryOp, Expr, Expr)
   IfElse(cond~ : Expr, then_expr~ : Expr, else_expr~ : Expr)
   VisibleOr(col_expr~ : Expr, fallback~ : Expr)
+  RoundDiv(lhs~ : Expr, rhs~ : Expr, rounding~ : RoundingMode, out_scale~ : Int32)
+  JsonObject(fields~ : ReadOnlyArray[(String, Expr)])
 }
 
 #derive(Eq, @debug.Debug)
@@ -783,7 +787,9 @@ pub(all) enum UnaryOp {
 pub(all) enum UniqueConstraint {
   UniqueCols(name~ : String, cols~ : ReadOnlyArray[String])
   SymmetricUnique(name~ : String, col_a~ : String, col_b~ : String)
+  PartialUnique(name~ : String, cols~ : ReadOnlyArray[String], where_expr~ : Expr)
 }
+pub fn UniqueConstraint::partial_unique(name~ : String, cols~ : Array[String], where_expr~ : Expr) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct VectorIndexDecl {

@@ -658,7 +658,9 @@ fn eval_pure_caller_expr(
     | @ontology.Expr::ArgField(_)
     | @ontology.Expr::TargetPk
     | @ontology.Expr::CausePk
-    | @ontology.Expr::VisibleOr(..) => None
+    | @ontology.Expr::VisibleOr(..)
+    | @ontology.Expr::RoundDiv(..)
+    | @ontology.Expr::JsonObject(..) => None
     @ontology.Expr::Unary(op, inner) =>
       match eval_pure_caller_expr(inner, input) {
         None => None

@@ -32,6 +32,16 @@ fn expr_has_dynamic_row_dep(expr : @ontology.Expr) -> Bool {
       expr_has_dynamic_row_dep(else_expr)
     @ontology.Expr::VisibleOr(col_expr~, fallback~) =>
       expr_has_dynamic_row_dep(col_expr) || expr_has_dynamic_row_dep(fallback)
+    @ontology.Expr::RoundDiv(lhs~, rhs~, ..) =>
+      expr_has_dynamic_row_dep(lhs) || expr_has_dynamic_row_dep(rhs)
+    @ontology.Expr::JsonObject(fields~) => {
+      for kv in fields {
+        if expr_has_dynamic_row_dep(kv.1) {
+          return true
+        }
+      }
+      false
+    }
     _ => false
   }
 }
@@ -72,6 +82,14 @@ fn collect_caller_policy_locked_entities(
         walk_expr(col_expr)
         walk_expr(fallback)
       }
+      @ontology.Expr::RoundDiv(lhs~, rhs~, ..) => {
+        walk_expr(lhs)
+        walk_expr(rhs)
+      }
+      @ontology.Expr::JsonObject(fields~) =>
+        for kv in fields {
+          walk_expr(kv.1)
+        }
       _ => ()
     }
   }

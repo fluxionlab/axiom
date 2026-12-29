@@ -65,6 +65,10 @@ fn collect_erasure_unique_and_bool_coloring(
         needs_unique[col_a] = true
         needs_unique[col_b] = true
       }
+      @ontology.UniqueConstraint::PartialUnique(cols~, ..) =>
+        for c in cols {
+          needs_unique[c] = true
+        }
     }
   }
   for d in spec.derived() {
@@ -127,6 +131,14 @@ fn collect_erasure_unique_and_bool_coloring(
         scan_neq_expr(col_expr)
         scan_neq_expr(fallback)
       }
+      @ontology.Expr::RoundDiv(lhs~, rhs~, ..) => {
+        scan_neq_expr(lhs)
+        scan_neq_expr(rhs)
+      }
+      @ontology.Expr::JsonObject(fields~) =>
+        for kv in fields {
+          scan_neq_expr(kv.1)
+        }
       _ => ()
     }
   }

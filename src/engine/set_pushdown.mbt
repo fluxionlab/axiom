@@ -20,7 +20,11 @@ fn pg_type_for_sql_value(
   hint_ty : @ontology.ColumnValueType?,
 ) -> String {
   match val {
-    @driver.SqlValue::Text(_) => "text"
+    @driver.SqlValue::Text(_) =>
+      match hint_ty {
+        Some(@ontology.ColumnValueType::Json) => "jsonb"
+        _ => "text"
+      }
     @driver.SqlValue::Int(_) => "bigint"
     @driver.SqlValue::Bool(_) => "boolean"
     @driver.SqlValue::Decimal(_) => "numeric"
@@ -193,6 +197,9 @@ fn infer_expr_val_type(
         Some(t) => Some(t)
         None => infer_expr_val_type(fallback, col_types, param_types, input)
       }
+    @ontology.Expr::RoundDiv(out_scale~, ..) =>
+      Some(@ontology.ColumnValueType::Decimal(precision=38, scale=out_scale))
+    @ontology.Expr::JsonObject(..) => Some(@ontology.ColumnValueType::Json)
   }
 }
 
@@ -381,6 +388,43 @@ fn ParamBinder::bind_expr_params(
         },
       )
     }
+    @ontology.Expr::RoundDiv(lhs~, rhs~, ..) => {
+      let lt = infer_expr_val_type(lhs, col_types, param_types, input)
+      let rt = infer_expr_val_type(rhs, col_types, param_types, input)
+      let fallback = Some(
+        @ontology.ColumnValueType::Decimal(precision=38, scale=18),
+      )
+      self.bind_expr_params(
+        lhs,
+        input,
+        param_types,
+        col_types~,
+        inferred_ty=match rt {
+          Some(t) => Some(t)
+          None => fallback
+        },
+      )
+      self.bind_expr_params(
+        rhs,
+        input,
+        param_types,
+        col_types~,
+        inferred_ty=match lt {
+          Some(t) => Some(t)
+          None => fallback
+        },
+      )
+    }
+    @ontology.Expr::JsonObject(fields~) =>
+      for kv in fields {
+        self.bind_expr_params(
+          kv.1,
+          input,
+          param_types,
+          col_types~,
+          inferred_ty=None,
+        )
+      }
     _ => ()
   }
 }
@@ -483,6 +527,16 @@ fn expr_has_db_read(expr : @ontology.Expr) -> Bool {
       expr_has_db_read(else_expr)
     @ontology.Expr::VisibleOr(col_expr~, fallback~) =>
       expr_has_db_read(col_expr) || expr_has_db_read(fallback)
+    @ontology.Expr::RoundDiv(lhs~, rhs~, ..) =>
+      expr_has_db_read(lhs) || expr_has_db_read(rhs)
+    @ontology.Expr::JsonObject(fields~) => {
+      for kv in fields {
+        if expr_has_db_read(kv.1) {
+          return true
+        }
+      }
+      false
+    }
     _ => false
   }
 }
@@ -502,6 +556,16 @@ fn expr_uses_target_pk(expr : @ontology.Expr) -> Bool {
       expr_uses_target_pk(else_expr)
     @ontology.Expr::VisibleOr(col_expr~, fallback~) =>
       expr_uses_target_pk(col_expr) || expr_uses_target_pk(fallback)
+    @ontology.Expr::RoundDiv(lhs~, rhs~, ..) =>
+      expr_uses_target_pk(lhs) || expr_uses_target_pk(rhs)
+    @ontology.Expr::JsonObject(fields~) => {
+      for kv in fields {
+        if expr_uses_target_pk(kv.1) {
+          return true
+        }
+      }
+      false
+    }
     _ => false
   }
 }
@@ -528,6 +592,16 @@ fn expr_uses_cause_pk(expr : @ontology.Expr) -> Bool {
       expr_uses_cause_pk(else_expr)
     @ontology.Expr::VisibleOr(col_expr~, fallback~) =>
       expr_uses_cause_pk(col_expr) || expr_uses_cause_pk(fallback)
+    @ontology.Expr::RoundDiv(lhs~, rhs~, ..) =>
+      expr_uses_cause_pk(lhs) || expr_uses_cause_pk(rhs)
+    @ontology.Expr::JsonObject(fields~) => {
+      for kv in fields {
+        if expr_uses_cause_pk(kv.1) {
+          return true
+        }
+      }
+      false
+    }
     _ => false
   }
 }
@@ -578,6 +652,16 @@ fn expr_uses_cause_col_or_arg(expr : @ontology.Expr) -> Bool {
     @ontology.Expr::VisibleOr(col_expr~, fallback~) =>
       expr_uses_cause_col_or_arg(col_expr) ||
       expr_uses_cause_col_or_arg(fallback)
+    @ontology.Expr::RoundDiv(lhs~, rhs~, ..) =>
+      expr_uses_cause_col_or_arg(lhs) || expr_uses_cause_col_or_arg(rhs)
+    @ontology.Expr::JsonObject(fields~) => {
+      for kv in fields {
+        if expr_uses_cause_col_or_arg(kv.1) {
+          return true
+        }
+      }
+      false
+    }
     _ => false
   }
 }
@@ -639,6 +723,14 @@ fn expr_collect_entities(
       expr_collect_entities(col_expr, out)
       expr_collect_entities(fallback, out)
     }
+    @ontology.Expr::RoundDiv(lhs~, rhs~, ..) => {
+      expr_collect_entities(lhs, out)
+      expr_collect_entities(rhs, out)
+    }
+    @ontology.Expr::JsonObject(fields~) =>
+      for kv in fields {
+        expr_collect_entities(kv.1, out)
+      }
     _ => ()
   }
 }
@@ -712,7 +804,9 @@ fn entity_participates_in_deferred_constraints(
     }
   }
   for uq in engine.plan.unique_constraints() {
-    if uq.entity == entity && uq.mode == @plan.UniqueMode::DeferredMutable {
+    if uq.entity == entity &&
+      uq.mode == @plan.UniqueMode::DeferredMutable &&
+      uq.partial_where is None {
       return true
     }
   }
@@ -1382,6 +1476,16 @@ fn expr_uses_cause_col_only(expr : @ontology.Expr) -> Bool {
       expr_uses_cause_col_only(else_expr)
     @ontology.Expr::VisibleOr(col_expr~, fallback~) =>
       expr_uses_cause_col_only(col_expr) || expr_uses_cause_col_only(fallback)
+    @ontology.Expr::RoundDiv(lhs~, rhs~, ..) =>
+      expr_uses_cause_col_only(lhs) || expr_uses_cause_col_only(rhs)
+    @ontology.Expr::JsonObject(fields~) => {
+      for kv in fields {
+        if expr_uses_cause_col_only(kv.1) {
+          return true
+        }
+      }
+      false
+    }
     _ => false
   }
 }
@@ -3375,7 +3479,7 @@ fn prepare_flat_birth_plan(
   spec : @ontology.EntitySpec,
   ads : Array[ActiveLayerDecl],
   input : DispatchInput,
-  _param_types : Map[String, @ontology.ColumnValueType],
+  param_types : Map[String, @ontology.ColumnValueType],
 ) -> FlatEntityExecPlan? raise EngineError {
   let entity = spec.name()
   let cols = @sql_compiler.non_derived_columns(spec)
@@ -3462,6 +3566,7 @@ fn prepare_flat_birth_plan(
           own_pk: "",
           cause_pk: cpk,
           params: input.params,
+          param_types,
           arg_fields: item,
           caller_id: input.caller_id,
           now_ms: input.now_ms,
@@ -5082,6 +5187,14 @@ fn compute_fold_entity_scopes(
         scan_expr_entity_cols(col_expr, ectx, ad_idx, cause_ent, cause_pks)
         scan_expr_entity_cols(fallback, ectx, ad_idx, cause_ent, cause_pks)
       }
+      @ontology.Expr::RoundDiv(lhs~, rhs~, ..) => {
+        scan_expr_entity_cols(lhs, ectx, ad_idx, cause_ent, cause_pks)
+        scan_expr_entity_cols(rhs, ectx, ad_idx, cause_ent, cause_pks)
+      }
+      @ontology.Expr::JsonObject(fields~) =>
+        for kv in fields {
+          scan_expr_entity_cols(kv.1, ectx, ad_idx, cause_ent, cause_pks)
+        }
       _ => ()
     }
   }
@@ -5146,6 +5259,7 @@ fn compute_fold_entity_scopes(
           own_pk: "",
           cause_pk: cpk,
           params: input.params,
+          param_types,
           arg_fields: item,
           caller_id: input.caller_id,
           now_ms: input.now_ms,
@@ -5485,6 +5599,7 @@ fn compute_fold_entity_scopes(
                           own_pk: "",
                           cause_pk: cpk,
                           params: input.params,
+                          param_types,
                           arg_fields: item,
                           caller_id: input.caller_id,
                           now_ms: input.now_ms,

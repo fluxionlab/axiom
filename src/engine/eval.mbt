@@ -109,9 +109,77 @@ priv struct EvalCtx {
   own_pk : String
   cause_pk : String
   params : Map[String, @driver.SqlValue]
+  param_types : Map[String, @ontology.ColumnValueType]
   arg_fields : Map[String, @driver.SqlValue]
   caller_id : String?
   now_ms : Int64
+}
+
+///|
+fn expr_is_json_in_eval(
+  expr : @ontology.Expr,
+  col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
+  param_types : Map[String, @ontology.ColumnValueType],
+) -> Bool {
+  match expr {
+    @ontology.Expr::JsonObject(..) => true
+    @ontology.Expr::TargetCol(entity~, col~)
+    | @ontology.Expr::CauseCol(entity~, col~)
+    | @ontology.Expr::EntityCol(entity~, col~, ..) =>
+      match col_types.get(@ontology.ColRef::new(entity, col)) {
+        Some(@ontology.ColumnValueType::Json) => true
+        _ => false
+      }
+    @ontology.Expr::Param(name) =>
+      match param_types.get(name) {
+        Some(@ontology.ColumnValueType::Json) => true
+        _ => false
+      }
+    @ontology.Expr::Binary(@ontology.BinaryOp::Coalesce, l, r) =>
+      expr_is_json_in_eval(l, col_types, param_types) ||
+      expr_is_json_in_eval(r, col_types, param_types)
+    @ontology.Expr::IfElse(then_expr~, else_expr~, ..) =>
+      expr_is_json_in_eval(then_expr, col_types, param_types) ||
+      expr_is_json_in_eval(else_expr, col_types, param_types)
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) =>
+      expr_is_json_in_eval(col_expr, col_types, param_types) ||
+      expr_is_json_in_eval(fallback, col_types, param_types)
+    _ => false
+  }
+}
+
+///|
+/// Converts an evaluated `SqlValue` into `@json.Json` for `Expr::JsonObject` Mode D evaluation,
+/// matching PostgreSQL 18 `jsonb_build_object(...)` across scalar, numeric, nested JSON, bytes,
+/// and NULL values (`F-09`, `D-05.4`).
+fn sql_value_to_expr_json(
+  v : @driver.SqlValue,
+  is_json_expr : Bool,
+) -> @json.Json {
+  match v {
+    @driver.SqlValue::Null => @json.Json::null()
+    @driver.SqlValue::Text(s) =>
+      if is_json_expr {
+        @text.parse_json_strict(s) catch {
+          _ => @json.Json::string(s)
+        }
+      } else {
+        @json.Json::string(s)
+      }
+    @driver.SqlValue::Int(n) =>
+      @json.Json::number(n.to_double(), repr=n.to_string())
+    @driver.SqlValue::Bool(b) => @json.Json::boolean(b)
+    @driver.SqlValue::Float(f) => @json.Json::number(f)
+    @driver.SqlValue::Bytes(bs) => @json.Json::string(encode_bytes_pg_hex(bs))
+    @driver.SqlValue::Decimal(_) =>
+      match v.as_decimal_unscaled() {
+        Some((u, sc)) => {
+          let s = decimal_unscaled_to_pg_string(u, sc)
+          @json.Json::number(0.0, repr=s)
+        }
+        None => @json.Json::null()
+      }
+  }
 }
 
 ///|
@@ -449,6 +517,52 @@ fn eval_expr_on_single_state(
           target_div_scale~,
         )
       }
+    @ontology.Expr::RoundDiv(lhs~, rhs~, rounding~, out_scale~) => {
+      let lv = eval_expr_on_single_state(
+        engine,
+        st,
+        lhs,
+        own_ent,
+        own_pk,
+        same_row_only~,
+      )
+      let rv = eval_expr_on_single_state(
+        engine,
+        st,
+        rhs,
+        own_ent,
+        own_pk,
+        same_row_only~,
+      )
+      if lv.is_null() || rv.is_null() {
+        @driver.SqlValue::Null
+      } else {
+        match (sql_value_as_decimal_pair(lv), sql_value_as_decimal_pair(rv)) {
+          (Some((ua, sa)), Some((ub, sb))) =>
+            decimal_div_exact(ua, sa, ub, sb, out_scale, rounding)
+          _ => @driver.SqlValue::Null
+        }
+      }
+    }
+    @ontology.Expr::JsonObject(fields~) => {
+      let obj : Map[String, @json.Json] = Map([])
+      let empty_pt : Map[String, @ontology.ColumnValueType] = Map([])
+      for kv in fields {
+        let v = eval_expr_on_single_state(
+          engine,
+          st,
+          kv.1,
+          own_ent,
+          own_pk,
+          same_row_only~,
+        )
+        let is_j = expr_is_json_in_eval(kv.1, engine.col_types, empty_pt)
+        obj[kv.0] = sql_value_to_expr_json(v, is_j)
+      }
+      @driver.SqlValue::Text(
+        @text.json_text(@text.json_with_sorted_keys(@json.Json::object(obj))),
+      )
+    }
     _ => @driver.SqlValue::Null
   }
 }
@@ -1639,6 +1753,34 @@ fn eval_expr_checked(
       } else {
         eval_expr_checked(view, fallback, ctx, target_div_scale~)
       }
+    @ontology.Expr::RoundDiv(lhs~, rhs~, rounding~, out_scale~) => {
+      let lv = eval_expr_checked(view, lhs, ctx)
+      let rv = eval_expr_checked(view, rhs, ctx)
+      if lv.is_null() || rv.is_null() {
+        @driver.SqlValue::Null
+      } else {
+        match (sql_value_as_decimal_pair(lv), sql_value_as_decimal_pair(rv)) {
+          (Some((ua, sa)), Some((ub, sb))) =>
+            decimal_div_exact(ua, sa, ub, sb, out_scale, rounding)
+          _ => @driver.SqlValue::Null
+        }
+      }
+    }
+    @ontology.Expr::JsonObject(fields~) => {
+      let obj : Map[String, @json.Json] = Map([])
+      for kv in fields {
+        let v = eval_expr_checked(view, kv.1, ctx)
+        let is_j = expr_is_json_in_eval(
+          kv.1,
+          view.engine.col_types,
+          ctx.param_types,
+        )
+        obj[kv.0] = sql_value_to_expr_json(v, is_j)
+      }
+      @driver.SqlValue::Text(
+        @text.json_text(@text.json_with_sorted_keys(@json.Json::object(obj))),
+      )
+    }
   }
 }
 
@@ -1671,6 +1813,16 @@ fn expr_has_col_ref_in_eval(expr : @ontology.Expr) -> Bool {
       expr_has_col_ref_in_eval(else_expr)
     @ontology.Expr::VisibleOr(col_expr~, fallback~) =>
       expr_has_col_ref_in_eval(col_expr) || expr_has_col_ref_in_eval(fallback)
+    @ontology.Expr::RoundDiv(lhs~, rhs~, ..) =>
+      expr_has_col_ref_in_eval(lhs) || expr_has_col_ref_in_eval(rhs)
+    @ontology.Expr::JsonObject(fields~) => {
+      for kv in fields {
+        if expr_has_col_ref_in_eval(kv.1) {
+          return true
+        }
+      }
+      false
+    }
   }
 }
 

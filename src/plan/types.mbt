@@ -59,6 +59,7 @@ pub(all) struct CompiledUniqueConstraint {
   entity : String
   cols : ReadOnlyArray[String]
   is_symmetric : Bool
+  partial_where : @ontology.Expr?
   mode : UniqueMode
 }
 

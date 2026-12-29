@@ -136,6 +136,8 @@ fn expr_is_decimal(
     @ontology.Expr::VisibleOr(col_expr~, fallback~) =>
       expr_is_decimal(col_expr, col_types, param_slots) ||
       expr_is_decimal(fallback, col_types, param_slots)
+    @ontology.Expr::RoundDiv(..) => true
+    @ontology.Expr::JsonObject(..) => false
   }
 }
 
@@ -269,6 +271,26 @@ fn collect_visible_or_refs(
       collect_visible_or_refs(col_expr, out_cols, out_joins)
       collect_visible_or_refs(fallback, out_cols, out_joins)
     }
+    @ontology.Expr::RoundDiv(lhs~, rhs~, ..) => {
+      collect_visible_or_refs(lhs, out_cols, out_joins)
+      collect_visible_or_refs(rhs, out_cols, out_joins)
+    }
+    @ontology.Expr::JsonObject(fields~) =>
+      for kv in fields {
+        collect_visible_or_refs(kv.1, out_cols, out_joins)
+      }
+  }
+}
+
+///|
+fn format_jsonb_build_value_sql(
+  val_expr : @ontology.Expr,
+  compiled_sql : String,
+) -> String {
+  match val_expr {
+    @ontology.Expr::LitNull => "NULL::jsonb"
+    @ontology.Expr::LitString(_) => "(\{compiled_sql})::text"
+    _ => "(\{compiled_sql})"
   }
 }
 
@@ -532,6 +554,54 @@ pub fn compile_expr_sql(
         }
       }
     }
+    @ontology.Expr::RoundDiv(lhs~, rhs~, rounding~, out_scale~) => {
+      let l = compile_expr_sql(
+        lhs,
+        table_alias~,
+        col_types~,
+        subst_map~,
+        param_slots~,
+        visible_or_conds~,
+        join_visible_or_conds~,
+      )
+      let r = compile_expr_sql(
+        rhs,
+        table_alias~,
+        col_types~,
+        subst_map~,
+        param_slots~,
+        visible_or_conds~,
+        join_visible_or_conds~,
+      )
+      compile_expr_round_div_sql(l, r, rounding, out_scale)
+    }
+    @ontology.Expr::JsonObject(fields~) =>
+      if fields.length() == 0 {
+        "'{}'::jsonb"
+      } else {
+        let buf = StringBuilder()
+        buf.write_string("jsonb_build_object(")
+        for i = 0; i < fields.length(); i = i + 1 {
+          if i > 0 {
+            buf.write_string(", ")
+          }
+          let (k, val_expr) = fields[i]
+          let v_sql = compile_expr_sql(
+            val_expr,
+            table_alias~,
+            col_types~,
+            subst_map~,
+            param_slots~,
+            visible_or_conds~,
+            join_visible_or_conds~,
+          )
+          buf.write_string(quote_pg_literal(k))
+          buf.write_string("::text, ")
+          buf.write_string(format_jsonb_build_value_sql(val_expr, v_sql))
+        }
+        buf.write_string(")")
+        buf.to_string()
+      }
   }
 }
 
@@ -602,6 +672,12 @@ pub fn infer_expr_decimal_scale(
         sf
       }
     }
+    @ontology.Expr::RoundDiv(out_scale~, ..) =>
+      if out_scale < 0 {
+        0
+      } else {
+        out_scale
+      }
     _ => 0
   }
 }
@@ -669,4 +745,36 @@ pub fn compile_decimal_round_div_sql(
     ""
   }
   "(CASE WHEN (\{cnt_sql}) <= 0 THEN NULL::NUMERIC(\{out_precision}, \{out_scale}) ELSE (SELECT CAST((CASE WHEN _q._n < 0 THEN -(\{neg_mag}) ELSE (\{pos_mag}) END)\{scale_mul} AS NUMERIC(\{out_precision}, \{out_scale})) FROM (SELECT _nd._n, _nd._d, DIV(ABS(_nd._n), _nd._d) AS _q, MOD(ABS(_nd._n), _nd._d) AS _r FROM (SELECT (\{num_i}) AS _n, (\{den_i}) AS _d) AS _nd) AS _q) END)"
+}
+
+///|
+/// Compiles PostgreSQL 18 `0-ULP` five-mode signed integer-scaled `DIV/MOD` exact
+/// rounding division for `Expr::RoundDiv(lhs~, rhs~, rounding~, out_scale~)` (`F-05`, `D-05.3`).
+/// Uses `GREATEST(scale(a), 0)` integer scaling + `* '1e-<out_scale>'::numeric` to completely
+/// avoid PG `select_div_scale = 16` truncation; returns `NULL::numeric` when `rhs = 0` or either
+/// operand is `NULL`.
+pub fn compile_expr_round_div_sql(
+  l_sql : String,
+  r_sql : String,
+  rounding : @ontology.RoundingMode,
+  out_scale : Int32,
+) -> String {
+  let s = if out_scale < 0 { 0 } else { out_scale }
+  let (pos_mag, neg_mag) = match rounding {
+    @ontology.RoundingMode::HalfUp => {
+      let m = "(_q._q + CASE WHEN (_q._r * 2) >= _q._d THEN 1 ELSE 0 END)"
+      (m, m)
+    }
+    @ontology.RoundingMode::HalfEven => {
+      let m = "(_q._q + CASE WHEN (_q._r * 2) > _q._d OR ((_q._r * 2) = _q._d AND MOD(_q._q, 2) <> 0) THEN 1 ELSE 0 END)"
+      (m, m)
+    }
+    @ontology.RoundingMode::Floor =>
+      ("_q._q", "(_q._q + CASE WHEN _q._r > 0 THEN 1 ELSE 0 END)")
+    @ontology.RoundingMode::Ceil =>
+      ("(_q._q + CASE WHEN _q._r > 0 THEN 1 ELSE 0 END)", "_q._q")
+    @ontology.RoundingMode::Truncate => ("_q._q", "_q._q")
+  }
+  let scale_mul = if s > 0 { " * '1e-\{s}'::numeric" } else { "" }
+  "(SELECT CASE WHEN _raw._a IS NULL OR _raw._b IS NULL OR _raw._b = 0 THEN NULL::numeric ELSE (SELECT (CASE WHEN _q._neg THEN -(\{neg_mag}) ELSE (\{pos_mag}) END)\{scale_mul} FROM (SELECT _nd._neg AS _neg, _nd._d AS _d, DIV(_nd._n, _nd._d) AS _q, MOD(_nd._n, _nd._d) AS _r FROM (SELECT ((_sc._a < 0) <> (_sc._b < 0)) AS _neg, TRUNC(ABS(_sc._a) * ('1' || repeat('0', _sc._e_num))::numeric) AS _n, TRUNC(ABS(_sc._b) * ('1' || repeat('0', _sc._e_num - \{s}))::numeric) AS _d FROM (SELECT _raw._a AS _a, _raw._b AS _b, GREATEST(GREATEST(scale(_raw._a), 0), \{s} + GREATEST(scale(_raw._b), 0)) AS _e_num) AS _sc) AS _nd) AS _q) END FROM (SELECT (\{l_sql})::numeric AS _a, (\{r_sql})::numeric AS _b) AS _raw)"
 }

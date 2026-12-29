@@ -2,5 +2,6 @@
 import {
   "fluxionlab/axiom/internal/calendar",
   "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/internal/text",
   "fluxionlab/axiom/ontology",
 }

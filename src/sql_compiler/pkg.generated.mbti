@@ -59,6 +59,8 @@ pub fn compile_entity_policies_sql(ReadOnlyArray[@ontology.PolicySpec], table_al
 
 pub fn compile_entity_table_ddl(@ontology.EntitySpec, ReadOnlyArray[@plan.CompiledUniqueConstraint], Map[@ontology.ColRef, @ontology.ColumnValueType], timers? : ReadOnlyArray[@ontology.TimerDecl], external_processes? : ReadOnlyArray[@ontology.ExternalProcessDecl]) -> String
 
+pub fn compile_expr_round_div_sql(String, String, @ontology.RoundingMode, Int32) -> String
+
 pub fn compile_expr_sql(@ontology.Expr, table_alias? : String, col_types? : Map[@ontology.ColRef, @ontology.ColumnValueType], subst_map? : Map[String, String], param_slots? : Map[String, String], target_div_scale? : Int32?, visible_or_conds? : Map[@ontology.ColRef, String], join_visible_or_conds? : Map[(String, String), String]) -> String
 
 pub fn compile_external_process_attempt_sequence_ddl() -> String
@@ -164,6 +166,8 @@ pub fn compile_outbox_reclaim_expired_leases_op() -> SqlPlanOp
 pub fn compile_outbox_sequence_ddl() -> String
 
 pub fn compile_outbox_table_ddl() -> String
+
+pub fn compile_partial_unique_ddl(@plan.CompiledUniqueConstraint, Map[@ontology.ColRef, @ontology.ColumnValueType]) -> String
 
 pub fn compile_plan(@plan.CompiledPlan) -> CompiledSqlBundle
 

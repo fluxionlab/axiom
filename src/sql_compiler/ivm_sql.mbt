@@ -2346,7 +2346,7 @@ pub fn compile_plan(plan : @plan.CompiledPlan) -> CompiledSqlBundle {
     }
   }
   for uq in plan.unique_constraints() {
-    if uq.mode == @plan.UniqueMode::DeferredMutable {
+    if uq.mode == @plan.UniqueMode::DeferredMutable && uq.partial_where is None {
       has_deferred = true
     }
   }

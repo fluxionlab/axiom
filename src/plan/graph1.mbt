@@ -224,6 +224,7 @@ fn is_immediate_immutable_superkey(
   }
   for uq in ctx.unique_constraints {
     if uq.entity == source_ent &&
+      uq.partial_where is None &&
       uq.mode == UniqueMode::ImmediateImmutable &&
       uq.cols.length() > 0 {
       let mut all_in = true
@@ -298,6 +299,28 @@ fn validate_derived_expr_purity(
             Some(err) => Some(err)
             None => validate_derived_expr_purity(else_expr, expected_entity)
           }
+      }
+    @ontology.Expr::RoundDiv(lhs~, rhs~, out_scale~, ..) =>
+      match check_round_div_scale(out_scale) {
+        Some(err) => Some(err)
+        None =>
+          match validate_derived_expr_purity(lhs, expected_entity) {
+            Some(err) => Some(err)
+            None => validate_derived_expr_purity(rhs, expected_entity)
+          }
+      }
+    @ontology.Expr::JsonObject(fields~) =>
+      match check_json_object_keys(fields) {
+        Some(err) => Some(err)
+        None => {
+          for kv in fields {
+            match validate_derived_expr_purity(kv.1, expected_entity) {
+              Some(err) => return Some(err)
+              None => ()
+            }
+          }
+          None
+        }
       }
   }
 }
@@ -451,6 +474,22 @@ fn expand_same_row_scalars_rec(
           ctx, source_ent, fallback, visiting,
         ),
       )
+    @ontology.Expr::RoundDiv(lhs~, rhs~, rounding~, out_scale~) =>
+      @ontology.Expr::RoundDiv(
+        lhs=expand_same_row_scalars_rec(ctx, source_ent, lhs, visiting),
+        rhs=expand_same_row_scalars_rec(ctx, source_ent, rhs, visiting),
+        rounding~,
+        out_scale~,
+      )
+    @ontology.Expr::JsonObject(fields~) => {
+      let out : Array[(String, @ontology.Expr)] = []
+      for kv in fields {
+        out.push(
+          (kv.0, expand_same_row_scalars_rec(ctx, source_ent, kv.1, visiting)),
+        )
+      }
+      @ontology.Expr::JsonObject(fields=ReadOnlyArray::from_array(out))
+    }
     _ => expr
   }
 }
@@ -487,6 +526,28 @@ fn expr_eq_modulo_entity(a : @ontology.Expr, b : @ontology.Expr) -> Bool {
       @ontology.Expr::VisibleOr(col_expr=ca, fallback=fa),
       @ontology.Expr::VisibleOr(col_expr=cb, fallback=fb),
     ) => expr_eq_modulo_entity(ca, cb) && expr_eq_modulo_entity(fa, fb)
+    (
+      @ontology.Expr::RoundDiv(lhs=la, rhs=ra, rounding=rnd_a, out_scale=sa),
+      @ontology.Expr::RoundDiv(lhs=lb, rhs=rb, rounding=rnd_b, out_scale=sb),
+    ) =>
+      rnd_a == rnd_b &&
+      sa == sb &&
+      expr_eq_modulo_entity(la, lb) &&
+      expr_eq_modulo_entity(ra, rb)
+    (
+      @ontology.Expr::JsonObject(fields=fa),
+      @ontology.Expr::JsonObject(fields=fb),
+    ) => {
+      if fa.length() != fb.length() {
+        return false
+      }
+      for i = 0; i < fa.length(); i = i + 1 {
+        if fa[i].0 != fb[i].0 || !expr_eq_modulo_entity(fa[i].1, fb[i].1) {
+          return false
+        }
+      }
+      true
+    }
     _ => a == b
   }
 }

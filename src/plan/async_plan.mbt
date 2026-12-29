@@ -375,6 +375,19 @@ fn validate_timer_expr_refs(
         timer_name, fallback, allowed_params, allow_arg_field,
       )
     }
+    @ontology.Expr::RoundDiv(lhs~, rhs~, ..) => {
+      validate_timer_expr_refs(timer_name, lhs, allowed_params, allow_arg_field)
+      validate_timer_expr_refs(timer_name, rhs, allowed_params, allow_arg_field)
+    }
+    @ontology.Expr::JsonObject(fields~) =>
+      for kv in fields {
+        validate_timer_expr_refs(
+          timer_name,
+          kv.1,
+          allowed_params,
+          allow_arg_field,
+        )
+      }
   }
 }
 
@@ -1014,6 +1027,14 @@ fn validate_ep_expr_refs(
         proc_name, fallback, allowed_params, allow_arg_field,
       )
     }
+    @ontology.Expr::RoundDiv(lhs~, rhs~, ..) => {
+      validate_ep_expr_refs(proc_name, lhs, allowed_params, allow_arg_field)
+      validate_ep_expr_refs(proc_name, rhs, allowed_params, allow_arg_field)
+    }
+    @ontology.Expr::JsonObject(fields~) =>
+      for kv in fields {
+        validate_ep_expr_refs(proc_name, kv.1, allowed_params, allow_arg_field)
+      }
   }
 }
 

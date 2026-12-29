@@ -13,7 +13,239 @@ fn expr_uses_target_pk(expr : @ontology.Expr) -> Bool {
       expr_uses_target_pk(else_expr)
     @ontology.Expr::VisibleOr(col_expr~, fallback~) =>
       expr_uses_target_pk(col_expr) || expr_uses_target_pk(fallback)
+    @ontology.Expr::RoundDiv(lhs~, rhs~, ..) =>
+      expr_uses_target_pk(lhs) || expr_uses_target_pk(rhs)
+    @ontology.Expr::JsonObject(fields~) => {
+      for kv in fields {
+        if expr_uses_target_pk(kv.1) {
+          return true
+        }
+      }
+      false
+    }
     _ => false
+  }
+}
+
+///|
+fn check_round_div_scale(out_scale : Int32) -> String? {
+  if out_scale < 0 || out_scale > 18 {
+    Some("Expr::RoundDiv out_scale (\{out_scale}) must be in [0, 18]")
+  } else {
+    None
+  }
+}
+
+///|
+fn check_json_object_keys(
+  fields : ReadOnlyArray[(String, @ontology.Expr)],
+) -> String? {
+  let seen : Map[String, Bool] = Map([])
+  for kv in fields {
+    let k = kv.0
+    if @text.has_half_pair(k) {
+      return Some("Expr::JsonObject key contains lone UTF-16 surrogate")
+    }
+    if seen.contains(k) {
+      return Some("Expr::JsonObject contains duplicate key '\{k}'")
+    }
+    seen[k] = true
+  }
+  None
+}
+
+///|
+fn validate_expr_structural_bounds(
+  expr : @ontology.Expr,
+  decl_name : String,
+) -> Unit raise PlanError {
+  match expr {
+    @ontology.Expr::LitInt(_)
+    | @ontology.Expr::LitDecimal(..)
+    | @ontology.Expr::LitString(_)
+    | @ontology.Expr::LitBool(_)
+    | @ontology.Expr::LitNull
+    | @ontology.Expr::TargetCol(..)
+    | @ontology.Expr::CauseCol(..)
+    | @ontology.Expr::JoinCol(..)
+    | @ontology.Expr::Param(_)
+    | @ontology.Expr::ArgField(_)
+    | @ontology.Expr::TargetPk
+    | @ontology.Expr::CausePk
+    | @ontology.Expr::CallerId
+    | @ontology.Expr::NowMs => ()
+    @ontology.Expr::EntityCol(row_id_expr~, ..) =>
+      validate_expr_structural_bounds(row_id_expr, decl_name)
+    @ontology.Expr::Unary(_, inner) =>
+      validate_expr_structural_bounds(inner, decl_name)
+    @ontology.Expr::Binary(_, lhs, rhs) => {
+      validate_expr_structural_bounds(lhs, decl_name)
+      validate_expr_structural_bounds(rhs, decl_name)
+    }
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
+      validate_expr_structural_bounds(cond, decl_name)
+      validate_expr_structural_bounds(then_expr, decl_name)
+      validate_expr_structural_bounds(else_expr, decl_name)
+    }
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
+      validate_expr_structural_bounds(col_expr, decl_name)
+      validate_expr_structural_bounds(fallback, decl_name)
+    }
+    @ontology.Expr::RoundDiv(lhs~, rhs~, out_scale~, ..) => {
+      match check_round_div_scale(out_scale) {
+        Some(reason) =>
+          raise PlanError::InvalidCauseTrigger(decl=decl_name, reason~)
+        None => ()
+      }
+      validate_expr_structural_bounds(lhs, decl_name)
+      validate_expr_structural_bounds(rhs, decl_name)
+    }
+    @ontology.Expr::JsonObject(fields~) => {
+      match check_json_object_keys(fields) {
+        Some(reason) =>
+          raise PlanError::InvalidCauseTrigger(decl=decl_name, reason~)
+        None => ()
+      }
+      for kv in fields {
+        validate_expr_structural_bounds(kv.1, decl_name)
+      }
+    }
+  }
+}
+
+///|
+fn is_partial_unique_scalar_col_type(ty : @ontology.ColumnValueType) -> Bool {
+  match ty {
+    @ontology.ColumnValueType::Text
+    | @ontology.ColumnValueType::Int64
+    | @ontology.ColumnValueType::Bool
+    | @ontology.ColumnValueType::Decimal(..)
+    | @ontology.ColumnValueType::Bytes
+    | @ontology.ColumnValueType::TimestampMs => true
+    @ontology.ColumnValueType::Json | @ontology.ColumnValueType::Vector(..) =>
+      false
+  }
+}
+
+///|
+/// Validates `UniqueConstraint::PartialUnique.where_expr` (`F-01`, `D-05.1`):
+/// allows only pure same-entity non-derived scalar non-Secret columns and pure
+/// scalar literals/operators; forbids cross-row/query/runtime/policy/subquery ASTs.
+fn validate_partial_unique_where_expr(
+  ctx : CompileCtx,
+  ent_name : String,
+  uq_name : String,
+  expr : @ontology.Expr,
+) -> Unit raise PlanError {
+  let ctx_label = "partial_unique:\{ent_name}.\{uq_name}"
+  match expr {
+    @ontology.Expr::LitInt(_)
+    | @ontology.Expr::LitDecimal(..)
+    | @ontology.Expr::LitString(_)
+    | @ontology.Expr::LitBool(_)
+    | @ontology.Expr::LitNull
+    | @ontology.Expr::TargetPk => ()
+    @ontology.Expr::TargetCol(entity~, col~) => {
+      if entity != ent_name {
+        raise PlanError::InvalidCauseTrigger(
+          decl=ctx_label,
+          reason="PartialUnique where_expr TargetCol entity '\{entity}' does not match entity '\{ent_name}'",
+        )
+      }
+      if col != "id" {
+        match ctx.columns.get(@ontology.ColRef::new(entity, col)) {
+          None =>
+            raise PlanError::UnknownColumn(entity~, col~, context=ctx_label)
+          Some(cdecl) => {
+            if cdecl.role == @ontology.ColumnRoleKind::Derived {
+              raise PlanError::InvalidCauseTrigger(
+                decl=ctx_label,
+                reason="PartialUnique where_expr cannot reference derived column '\{entity}.\{col}'",
+              )
+            }
+            if cdecl.sensitivity == @ontology.FieldSensitivity::Secret {
+              raise PlanError::SecretColumnProjectionForbidden(
+                context=ctx_label,
+                entity~,
+                col~,
+              )
+            }
+            if !is_partial_unique_scalar_col_type(cdecl.value_type) {
+              raise PlanError::InvalidCauseTrigger(
+                decl=ctx_label,
+                reason="PartialUnique where_expr column '\{entity}.\{col}' must be a scalar column type",
+              )
+            }
+          }
+        }
+      }
+    }
+    @ontology.Expr::EntityCol(entity~, col~, ..) =>
+      raise PlanError::InvalidCauseTrigger(
+        decl=ctx_label,
+        reason="PartialUnique where_expr cannot reference EntityCol '\{entity}.\{col}'",
+      )
+    @ontology.Expr::JoinCol(join_alias~, col~) =>
+      raise PlanError::InvalidCauseTrigger(
+        decl=ctx_label,
+        reason="PartialUnique where_expr cannot reference JoinCol '\{join_alias}.\{col}'",
+      )
+    @ontology.Expr::Param(p) =>
+      raise PlanError::InvalidCauseTrigger(
+        decl=ctx_label,
+        reason="PartialUnique where_expr cannot reference Param '\{p}'",
+      )
+    @ontology.Expr::ArgField(f) =>
+      raise PlanError::InvalidCauseTrigger(
+        decl=ctx_label,
+        reason="PartialUnique where_expr cannot reference ArgField '\{f}'",
+      )
+    @ontology.Expr::CauseCol(entity~, col~) =>
+      raise PlanError::InvalidCauseTrigger(
+        decl=ctx_label,
+        reason="PartialUnique where_expr cannot reference CauseCol '\{entity}.\{col}'",
+      )
+    @ontology.Expr::CausePk =>
+      raise PlanError::InvalidCauseTrigger(
+        decl=ctx_label,
+        reason="PartialUnique where_expr cannot reference CausePk",
+      )
+    @ontology.Expr::CallerId =>
+      raise PlanError::InvalidCauseTrigger(
+        decl=ctx_label,
+        reason="PartialUnique where_expr cannot reference CallerId",
+      )
+    @ontology.Expr::NowMs =>
+      raise PlanError::InvalidCauseTrigger(
+        decl=ctx_label,
+        reason="PartialUnique where_expr cannot reference NowMs",
+      )
+    @ontology.Expr::VisibleOr(..) =>
+      raise PlanError::InvalidCauseTrigger(
+        decl=ctx_label,
+        reason="PartialUnique where_expr cannot reference VisibleOr",
+      )
+    @ontology.Expr::RoundDiv(..) =>
+      raise PlanError::InvalidCauseTrigger(
+        decl=ctx_label,
+        reason="PartialUnique where_expr cannot reference RoundDiv (PostgreSQL forbids subqueries in index predicates)",
+      )
+    @ontology.Expr::JsonObject(..) =>
+      raise PlanError::InvalidCauseTrigger(
+        decl=ctx_label,
+        reason="PartialUnique where_expr cannot reference JsonObject (PostgreSQL requires IMMUTABLE index predicates)",
+      )
+    @ontology.Expr::Unary(_, inner) =>
+      validate_partial_unique_where_expr(ctx, ent_name, uq_name, inner)
+    @ontology.Expr::Binary(_, lhs, rhs) => {
+      validate_partial_unique_where_expr(ctx, ent_name, uq_name, lhs)
+      validate_partial_unique_where_expr(ctx, ent_name, uq_name, rhs)
+    }
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
+      validate_partial_unique_where_expr(ctx, ent_name, uq_name, cond)
+      validate_partial_unique_where_expr(ctx, ent_name, uq_name, then_expr)
+      validate_partial_unique_where_expr(ctx, ent_name, uq_name, else_expr)
+    }
   }
 }
 
@@ -160,6 +392,32 @@ fn validate_write_expr(
         ctx, fallback, is_action, cause_ent, target_ent, decl_name,
       )
     }
+    @ontology.Expr::RoundDiv(lhs~, rhs~, out_scale~, ..) => {
+      match check_round_div_scale(out_scale) {
+        Some(reason) =>
+          raise PlanError::InvalidCauseTrigger(decl=decl_name, reason~)
+        None => ()
+      }
+      validate_write_expr(ctx, lhs, is_action, cause_ent, target_ent, decl_name)
+      validate_write_expr(ctx, rhs, is_action, cause_ent, target_ent, decl_name)
+    }
+    @ontology.Expr::JsonObject(fields~) => {
+      match check_json_object_keys(fields) {
+        Some(reason) =>
+          raise PlanError::InvalidCauseTrigger(decl=decl_name, reason~)
+        None => ()
+      }
+      for kv in fields {
+        validate_write_expr(
+          ctx,
+          kv.1,
+          is_action,
+          cause_ent,
+          target_ent,
+          decl_name,
+        )
+      }
+    }
   }
 }
 
@@ -244,6 +502,25 @@ fn validate_gate_predicate_expr(
     @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
       validate_gate_predicate_expr(ctx, gate_ent, gate_name, col_expr)
       validate_gate_predicate_expr(ctx, gate_ent, gate_name, fallback)
+    }
+    @ontology.Expr::RoundDiv(lhs~, rhs~, out_scale~, ..) => {
+      match check_round_div_scale(out_scale) {
+        Some(reason) =>
+          raise PlanError::InvalidCauseTrigger(decl=ctx_label, reason~)
+        None => ()
+      }
+      validate_gate_predicate_expr(ctx, gate_ent, gate_name, lhs)
+      validate_gate_predicate_expr(ctx, gate_ent, gate_name, rhs)
+    }
+    @ontology.Expr::JsonObject(fields~) => {
+      match check_json_object_keys(fields) {
+        Some(reason) =>
+          raise PlanError::InvalidCauseTrigger(decl=ctx_label, reason~)
+        None => ()
+      }
+      for kv in fields {
+        validate_gate_predicate_expr(ctx, gate_ent, gate_name, kv.1)
+      }
     }
   }
 }
@@ -1010,6 +1287,14 @@ fn normalize_and_validate_decl(
         collect_ec_expr(col_expr)
         collect_ec_expr(fallback)
       }
+      @ontology.Expr::RoundDiv(lhs~, rhs~, ..) => {
+        collect_ec_expr(lhs)
+        collect_ec_expr(rhs)
+      }
+      @ontology.Expr::JsonObject(fields~) =>
+        for kv in fields {
+          collect_ec_expr(kv.1)
+        }
       _ => ()
     }
   }
@@ -1232,7 +1517,11 @@ pub fn compile_modules(
             ctx.neq_checks[(ent.name(), col_a, col_b)] = true
             ctx.neq_checks[(ent.name(), col_b, col_a)] = true
           }
-          @ontology.CheckConstraint::Predicate(name=chk_name, expr~) =>
+          @ontology.CheckConstraint::Predicate(name=chk_name, expr~) => {
+            validate_expr_structural_bounds(
+              expr,
+              "check_constraint:\{chk_name}",
+            )
             for cr in @ontology.extract_expr_reads(expr) {
               if cr.col != "id" && !ctx.columns.contains(cr) {
                 raise PlanError::UnknownColumn(
@@ -1242,6 +1531,7 @@ pub fn compile_modules(
                 )
               }
             }
+          }
         }
       }
       for g in ent.gates() {
@@ -1291,17 +1581,37 @@ pub fn compile_modules(
     validate_gate_predicate_expr(ctx, g.entity(), g.name(), g.predicate())
   }
 
-  // Pass 0b: Classify UniqueConstraints (ImmediateImmutable vs DeferredMutable).
+  // Pass 0b: Classify UniqueConstraints (ImmediateImmutable vs DeferredMutable) and validate PartialUnique (`F-01`).
   for ent_name in ctx.entity_names {
     let ent = ctx.entities[ent_name]
     for uq in ent.uniques() {
-      let (uq_name, uq_cols, is_sym) = match uq {
+      let (uq_name, uq_cols, is_sym, partial_where) = match uq {
         @ontology.UniqueConstraint::UniqueCols(name~, cols~) =>
-          (name, cols, false)
+          (name, cols, false, None)
         @ontology.UniqueConstraint::SymmetricUnique(name~, col_a~, col_b~) =>
-          (name, ReadOnlyArray::from_array([col_a, col_b]), true)
+          (name, ReadOnlyArray::from_array([col_a, col_b]), true, None)
+        @ontology.UniqueConstraint::PartialUnique(name~, cols~, where_expr~) => {
+          if cols.length() == 0 {
+            raise PlanError::InvalidCauseTrigger(
+              decl="partial_unique:\{ent_name}.\{name}",
+              reason="PartialUnique constraint '\{name}' must declare at least one column",
+            )
+          }
+          let seen_c : Map[String, Bool] = Map([])
+          for col in cols {
+            if seen_c.contains(col) {
+              raise PlanError::InvalidCauseTrigger(
+                decl="partial_unique:\{ent_name}.\{name}",
+                reason="PartialUnique constraint '\{name}' contains duplicate column '\{col}'",
+              )
+            }
+            seen_c[col] = true
+          }
+          validate_partial_unique_where_expr(ctx, ent_name, name, where_expr)
+          (name, cols, false, Some(where_expr))
+        }
       }
-      let mut all_imm = uq_cols.length() > 0
+      let mut all_imm = uq_cols.length() > 0 && partial_where is None
       for col in uq_cols {
         let cr = @ontology.ColRef::new(ent_name, col)
         if !ctx.columns.contains(cr) {
@@ -1320,7 +1630,9 @@ pub fn compile_modules(
       } else {
         UniqueMode::DeferredMutable
       }
-      if mode == UniqueMode::ImmediateImmutable && uq_cols.length() == 1 {
+      if mode == UniqueMode::ImmediateImmutable &&
+        partial_where is None &&
+        uq_cols.length() == 1 {
         ctx.immediate_single_unique[@ontology.ColRef::new(ent_name, uq_cols[0])] = true
       }
       ctx.unique_constraints.push({
@@ -1328,6 +1640,7 @@ pub fn compile_modules(
         entity: ent_name,
         cols: uq_cols,
         is_symmetric: is_sym,
+        partial_where,
         mode,
       })
     }

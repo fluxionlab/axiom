@@ -449,7 +449,7 @@ pub fn compile_entity_table_ddl(
   }
 
   for uq in uniques {
-    if uq.entity == spec.name() && !uq.is_symmetric {
+    if uq.entity == spec.name() && !uq.is_symmetric && uq.partial_where is None {
       buf.write_string(",\n  CONSTRAINT ")
       buf.write_string(quote_pg_ident(uq.name))
       buf.write_string(" UNIQUE (")
@@ -472,6 +472,7 @@ pub fn compile_entity_table_ddl(
     for uq in uniques {
       if uq.entity == spec.name() &&
         !uq.is_symmetric &&
+        uq.partial_where is None &&
         uq.mode == @plan.UniqueMode::ImmediateImmutable &&
         uq.cols.length() == kp_key_cols.length() {
         let mut same = true
@@ -747,6 +748,39 @@ pub fn compile_symmetric_unique_ddl(
 }
 
 ///|
+/// Compiles PostgreSQL 18 DDL for a partial unique index (`CREATE UNIQUE INDEX ... WHERE (...)`).
+/// Partial unique indexes are never `DEFERRABLE` in PostgreSQL (`F-01`, `D-05.1`).
+pub fn compile_partial_unique_ddl(
+  uq : @plan.CompiledUniqueConstraint,
+  col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
+) -> String {
+  let idx_name = quote_pg_ident(uq.name)
+  let tbl = quote_pg_ident(uq.entity)
+  let buf = StringBuilder()
+  buf.write_string("CREATE UNIQUE INDEX IF NOT EXISTS \{idx_name} ON \{tbl} (")
+  for i = 0; i < uq.cols.length(); i = i + 1 {
+    if i > 0 {
+      buf.write_string(", ")
+    }
+    buf.write_string(quote_pg_ident(uq.cols[i]))
+  }
+  buf.write_string(")")
+  match uq.partial_where {
+    Some(wexpr) => {
+      let where_sql = compile_expr_sql(
+        wexpr,
+        table_alias="",
+        col_types~,
+        subst_map=Map([]),
+      )
+      buf.write_string(" WHERE (\{where_sql})")
+    }
+    None => ()
+  }
+  buf.to_string()
+}
+
+///|
 /// Compiles PostgreSQL 18 DDL for an automatically synthesized secondary or HNSW index.
 pub fn compile_index_ddl(
   idx : @plan.CompiledIndexSpec,
@@ -929,6 +963,8 @@ pub fn compile_all_ddl(plan : @plan.CompiledPlan) -> ReadOnlyArray[String] {
   for uq in plan.unique_constraints() {
     if uq.is_symmetric {
       stmts.push(compile_symmetric_unique_ddl(uq))
+    } else if uq.partial_where is Some(_) {
+      stmts.push(compile_partial_unique_ddl(uq, col_types))
     }
   }
 

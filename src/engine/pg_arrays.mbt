@@ -242,14 +242,31 @@ fn encode_pg_sql_value_array(
         buf.write_string(pg_escape_array_elem(encode_bytes_pg_hex(bs)))
       _ =>
         match v.as_decimal_unscaled() {
-          Some((u, sc)) => {
-            let ds = decimal_unscaled_to_pg_string(u, sc)
+          Some((u, sc)) =>
             match ty {
+              @ontology.ColumnValueType::Int64
+              | @ontology.ColumnValueType::TimestampMs =>
+                if sc == 0 {
+                  buf.write_string(u.to_string())
+                } else {
+                  let rounded = decimal_div_round_bigint(
+                    u,
+                    sc,
+                    1L,
+                    0,
+                    @ontology.RoundingMode::HalfUp,
+                  )
+                  match rounded.as_decimal_unscaled() {
+                    Some((ru, _)) => buf.write_string(ru.to_string())
+                    None => buf.write_string("NULL")
+                  }
+                }
               @ontology.ColumnValueType::Text =>
-                buf.write_string(pg_escape_array_elem(ds))
-              _ => buf.write_string(ds)
+                buf.write_string(
+                  pg_escape_array_elem(decimal_unscaled_to_pg_string(u, sc)),
+                )
+              _ => buf.write_string(decimal_unscaled_to_pg_string(u, sc))
             }
-          }
           None => buf.write_string("NULL")
         }
     }

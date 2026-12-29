@@ -282,6 +282,14 @@ fn alloc_expr_slots(alloc : QuerySlotAlloc, expr : @ontology.Expr) -> Unit {
       alloc_expr_slots(alloc, col_expr)
       alloc_expr_slots(alloc, fallback)
     }
+    @ontology.Expr::RoundDiv(lhs~, rhs~, ..) => {
+      alloc_expr_slots(alloc, lhs)
+      alloc_expr_slots(alloc, rhs)
+    }
+    @ontology.Expr::JsonObject(fields~) =>
+      for kv in fields {
+        alloc_expr_slots(alloc, kv.1)
+      }
     _ => ()
   }
 }
@@ -376,6 +384,14 @@ fn collect_join_aliases_in_expr(
       collect_join_aliases_in_expr(col_expr, seen, out)
       collect_join_aliases_in_expr(fallback, seen, out)
     }
+    @ontology.Expr::RoundDiv(lhs~, rhs~, ..) => {
+      collect_join_aliases_in_expr(lhs, seen, out)
+      collect_join_aliases_in_expr(rhs, seen, out)
+    }
+    @ontology.Expr::JsonObject(fields~) =>
+      for kv in fields {
+        collect_join_aliases_in_expr(kv.1, seen, out)
+      }
     _ => ()
   }
 }
@@ -509,6 +525,8 @@ fn expr_is_decimal_with_joins(
       expr_is_decimal_with_joins(
         fallback, col_types, join_entities, param_slots,
       )
+    @ontology.Expr::RoundDiv(..) => true
+    @ontology.Expr::JsonObject(..) => false
     _ => expr_is_decimal(expr, col_types, param_slots)
   }
 }
@@ -566,6 +584,14 @@ fn collect_unconditional_join_aliases(
       }
       collect_unconditional_join_aliases(fallback, is_filter_context, seen, out)
     }
+    @ontology.Expr::RoundDiv(lhs~, rhs~, ..) => {
+      collect_unconditional_join_aliases(lhs, is_filter_context, seen, out)
+      collect_unconditional_join_aliases(rhs, is_filter_context, seen, out)
+    }
+    @ontology.Expr::JsonObject(fields~) =>
+      for kv in fields {
+        collect_unconditional_join_aliases(kv.1, is_filter_context, seen, out)
+      }
     _ => ()
   }
 }
@@ -1255,6 +1281,63 @@ fn compile_query_expr_3vl_sql(
         base
       }
     }
+    @ontology.Expr::RoundDiv(lhs~, rhs~, rounding~, out_scale~) => {
+      let ls = compile_query_expr_3vl_sql(
+        lhs,
+        table_alias,
+        col_types,
+        param_slots,
+        join_chains,
+        join_entities,
+        attach_witnesses,
+        is_filter_context,
+        visible_or_conds~,
+        join_visible_or_conds~,
+      )
+      let rs = compile_query_expr_3vl_sql(
+        rhs,
+        table_alias,
+        col_types,
+        param_slots,
+        join_chains,
+        join_entities,
+        attach_witnesses,
+        is_filter_context,
+        visible_or_conds~,
+        join_visible_or_conds~,
+      )
+      compile_expr_round_div_sql(ls, rs, rounding, out_scale)
+    }
+    @ontology.Expr::JsonObject(fields~) =>
+      if fields.length() == 0 {
+        "'{}'::jsonb"
+      } else {
+        let buf = StringBuilder()
+        buf.write_string("jsonb_build_object(")
+        for i = 0; i < fields.length(); i = i + 1 {
+          if i > 0 {
+            buf.write_string(", ")
+          }
+          let (k, val_expr) = fields[i]
+          let v_sql = compile_query_expr_3vl_sql(
+            val_expr,
+            table_alias,
+            col_types,
+            param_slots,
+            join_chains,
+            join_entities,
+            attach_witnesses,
+            is_filter_context,
+            visible_or_conds~,
+            join_visible_or_conds~,
+          )
+          buf.write_string(quote_pg_literal(k))
+          buf.write_string("::text, ")
+          buf.write_string(format_jsonb_build_value_sql(val_expr, v_sql))
+        }
+        buf.write_string(")")
+        buf.to_string()
+      }
     _ =>
       compile_expr_sql(
         expr,

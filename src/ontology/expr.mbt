@@ -71,6 +71,19 @@ pub(all) enum Expr {
   Binary(BinaryOp, Expr, Expr)
   IfElse(cond~ : Expr, then_expr~ : Expr, else_expr~ : Expr)
   VisibleOr(col_expr~ : Expr, fallback~ : Expr)
+  RoundDiv(
+    lhs~ : Expr,
+    rhs~ : Expr,
+    rounding~ : RoundingMode,
+    out_scale~ : Int32,
+  )
+  JsonObject(fields~ : ReadOnlyArray[(String, Expr)])
+}
+
+///|
+/// Constructs an immutable `Expr::JsonObject` from a key-expression array.
+pub fn expr_json_object(fields : Array[(String, Expr)]) -> Expr {
+  Expr::JsonObject(fields=ReadOnlyArray::from_array(fields))
 }
 
 ///|
@@ -186,6 +199,14 @@ fn collect_expr_reads_into(
       collect_expr_reads_into(col_expr, seen, out)
       collect_expr_reads_into(fallback, seen, out)
     }
+    RoundDiv(lhs~, rhs~, ..) => {
+      collect_expr_reads_into(lhs, seen, out)
+      collect_expr_reads_into(rhs, seen, out)
+    }
+    JsonObject(fields~) =>
+      for kv in fields {
+        collect_expr_reads_into(kv.1, seen, out)
+      }
   }
 }
 
@@ -232,6 +253,17 @@ pub fn expr_has_cross_row_or_entity_read(
     VisibleOr(col_expr~, fallback~) =>
       expr_has_cross_row_or_entity_read(col_expr, own_entity) ||
       expr_has_cross_row_or_entity_read(fallback, own_entity)
+    RoundDiv(lhs~, rhs~, ..) =>
+      expr_has_cross_row_or_entity_read(lhs, own_entity) ||
+      expr_has_cross_row_or_entity_read(rhs, own_entity)
+    JsonObject(fields~) => {
+      for kv in fields {
+        if expr_has_cross_row_or_entity_read(kv.1, own_entity) {
+          return true
+        }
+      }
+      false
+    }
   }
 }
 
@@ -261,5 +293,15 @@ pub fn expr_uses_external_input(expr : Expr) -> Bool {
       expr_uses_external_input(else_expr)
     VisibleOr(col_expr~, fallback~) =>
       expr_uses_external_input(col_expr) || expr_uses_external_input(fallback)
+    RoundDiv(lhs~, rhs~, ..) =>
+      expr_uses_external_input(lhs) || expr_uses_external_input(rhs)
+    JsonObject(fields~) => {
+      for kv in fields {
+        if expr_uses_external_input(kv.1) {
+          return true
+        }
+      }
+      false
+    }
   }
 }

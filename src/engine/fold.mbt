@@ -373,11 +373,13 @@ fn instantiate_decl_against_s0(
   payload_index : Int32,
   arg_fields : Map[String, @driver.SqlValue],
   input : DispatchInput,
+  param_types~ : Map[String, @ontology.ColumnValueType] = Map([]),
 ) -> Array[Invocation] raise EngineError {
   let eval_ctx_base : EvalCtx = {
     own_pk: "",
     cause_pk,
     params: input.params,
+    param_types,
     arg_fields,
     caller_id: input.caller_id,
     now_ms: input.now_ms,
@@ -1205,6 +1207,7 @@ fn execute_layer_fold(
   input : DispatchInput,
   layer_index : Int32,
   defer_refusals~ : Bool = false,
+  param_types~ : Map[String, @ontology.ColumnValueType] = Map([]),
 ) -> LayerFoldResult raise EngineError {
   if invs.length() == 0 {
     return {
@@ -1672,6 +1675,7 @@ fn execute_layer_fold(
         own_pk: inv.target_pk,
         cause_pk: inv.cause_pk,
         params: input.params,
+        param_types,
         arg_fields: inv.arg_fields,
         caller_id: input.caller_id,
         now_ms: input.now_ms,

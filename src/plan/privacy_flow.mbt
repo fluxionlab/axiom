@@ -533,6 +533,40 @@ fn expr_confidentiality_label(
           cause_ctx~,
         ),
       )
+    @ontology.Expr::RoundDiv(lhs~, rhs~, ..) =>
+      expr_confidentiality_label(
+        ctx,
+        all_policies,
+        lhs,
+        declassified,
+        arg_field_lbl~,
+        cause_ctx~,
+      ).join(
+        expr_confidentiality_label(
+          ctx,
+          all_policies,
+          rhs,
+          declassified,
+          arg_field_lbl~,
+          cause_ctx~,
+        ),
+      )
+    @ontology.Expr::JsonObject(fields~) => {
+      let mut acc = ConfLabel::bottom()
+      for kv in fields {
+        acc = acc.join(
+          expr_confidentiality_label(
+            ctx,
+            all_policies,
+            kv.1,
+            declassified,
+            arg_field_lbl~,
+            cause_ctx~,
+          ),
+        )
+      }
+      acc
+    }
   }
 }
 
@@ -746,6 +780,25 @@ fn check_no_unfiltered_entity_col_in_expr(
         ctx, all_policies, inter_name, decl_name, fallback, declassified,
       )
     }
+    @ontology.Expr::RoundDiv(lhs~, rhs~, ..) => {
+      check_no_unfiltered_entity_col_in_expr(
+        ctx, all_policies, inter_name, decl_name, lhs, declassified,
+      )
+      check_no_unfiltered_entity_col_in_expr(
+        ctx, all_policies, inter_name, decl_name, rhs, declassified,
+      )
+    }
+    @ontology.Expr::JsonObject(fields~) =>
+      for kv in fields {
+        check_no_unfiltered_entity_col_in_expr(
+          ctx,
+          all_policies,
+          inter_name,
+          decl_name,
+          kv.1,
+          declassified,
+        )
+      }
   }
 }
 
@@ -2067,6 +2120,20 @@ fn expr_has_caller_param_or_literal(expr : @ontology.Expr) -> Bool {
     @ontology.Expr::VisibleOr(col_expr~, fallback~) =>
       expr_has_caller_param_or_literal(col_expr) ||
       expr_has_caller_param_or_literal(fallback)
+    @ontology.Expr::RoundDiv(lhs~, rhs~, ..) =>
+      expr_has_caller_param_or_literal(lhs) ||
+      expr_has_caller_param_or_literal(rhs)
+    @ontology.Expr::JsonObject(fields~) => {
+      if fields.length() == 0 {
+        return true
+      }
+      for kv in fields {
+        if expr_has_caller_param_or_literal(kv.1) {
+          return true
+        }
+      }
+      false
+    }
   }
 }
 
@@ -2484,6 +2551,14 @@ fn collect_entity_neq_col_edges(
         scan_expr(col_expr)
         scan_expr(fallback)
       }
+      @ontology.Expr::RoundDiv(lhs~, rhs~, ..) => {
+        scan_expr(lhs)
+        scan_expr(rhs)
+      }
+      @ontology.Expr::JsonObject(fields~) =>
+        for kv in fields {
+          scan_expr(kv.1)
+        }
       _ => ()
     }
   }
@@ -2534,6 +2609,13 @@ fn validate_erasure_target_cardinality_and_neq_bool(
       }
       @ontology.UniqueConstraint::SymmetricUnique(name~, col_a~, col_b~) =>
         unique_sets.push(("SymmetricUnique(\{name})", [col_a, col_b]))
+      @ontology.UniqueConstraint::PartialUnique(name~, cols~, ..) => {
+        let arr : Array[String] = []
+        for c in cols {
+          arr.push(c)
+        }
+        unique_sets.push(("PartialUnique(\{name})", arr))
+      }
     }
   }
   for d in spec.derived() {

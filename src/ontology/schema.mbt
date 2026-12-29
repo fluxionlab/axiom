@@ -175,11 +175,31 @@ pub(all) enum CheckConstraint {
 }
 
 ///|
-/// Entity-level unique constraint (including `SymmetricUnique` for unordered pairs).
+/// Entity-level unique constraint (including `SymmetricUnique` for unordered pairs
+/// and `PartialUnique` for PG 18 `CREATE UNIQUE INDEX ... WHERE (...)`).
 #derive(Eq, Debug)
 pub(all) enum UniqueConstraint {
   UniqueCols(name~ : String, cols~ : ReadOnlyArray[String])
   SymmetricUnique(name~ : String, col_a~ : String, col_b~ : String)
+  PartialUnique(
+    name~ : String,
+    cols~ : ReadOnlyArray[String],
+    where_expr~ : Expr,
+  )
+}
+
+///|
+/// Convenience constructor for `UniqueConstraint::PartialUnique` taking an `Array[String]`.
+pub fn UniqueConstraint::partial_unique(
+  name~ : String,
+  cols~ : Array[String],
+  where_expr~ : Expr,
+) -> UniqueConstraint {
+  UniqueConstraint::PartialUnique(
+    name~,
+    cols=ReadOnlyArray::from_array(cols),
+    where_expr~,
+  )
 }
 
 ///|
