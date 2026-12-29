@@ -1676,3 +1676,339 @@ async test "hardening_d04: ExternalProcess fail (uncertain=false) and reclaim re
     assert_eq(ai_rows_after_rec2[0].dispatch_started_at_ms, Some(4200L))
   })
 }
+
+///|
+fn d03_c12_surrogate_str(code_unit : Int32) -> String {
+  let sb = StringBuilder()
+  sb.write_char(code_unit.unsafe_to_char())
+  sb.to_string()
+}
+
+///|
+fn d03_c12_repeat_char(ch : Char, count : Int32) -> String {
+  let sb = StringBuilder()
+  for _i = 0; _i < count; _i = _i + 1 {
+    sb.write_char(ch)
+  }
+  sb.to_string()
+}
+
+///|
+async test "hardening_d03_def_c12_01: KeysetCursor PG 18 numeric_in raw JSON lexeme bounds and UTF-16 lone surrogate rejection across all string channels" {
+  let failures : Array[String] = []
+  let lone_hi = d03_c12_surrogate_str(0xD800)
+  let lone_lo = d03_c12_surrogate_str(0xDC00)
+  let zeros_16384 = d03_c12_repeat_char('0', 16384)
+  let zeros_140000 = d03_c12_repeat_char('0', 140000)
+  let zeros_150000 = d03_c12_repeat_char('0', 150000)
+
+  @driver.with_isolated_pg_db("hardening_def_c12_01", async fn(pg) {
+    let (auth_row, _, (r_label, r_meta, _r_emb, _r_email)) = @ontology.define_entity(
+      D03EngRow::Witness,
+      "d03_c12_row",
+      fn(m) {
+        let label = m.registered_string("label", nullable=false)
+        let meta = m.registered_json("meta", nullable=true)
+        let emb = m.registered_vector("emb", dims=4, nullable=false)
+        let email = m.registered_personal_string(
+          "email",
+          subject_entity="d03_c12_row",
+          subject_path=["id"],
+          nullable=true,
+        )
+        (label, meta, emb, email)
+      },
+    )
+    let _ = r_meta
+    let q_json = @ontology.QuerySpec::new(
+      name="q_json",
+      entity="d03_c12_row",
+      projections=[@ontology.project_field(r_label)],
+      order_by=[("meta", @ontology.SortDir::AscNullsFirst)],
+      limit=Some(2),
+    )
+    let q_text = @ontology.QuerySpec::new(
+      name="q_text",
+      entity="d03_c12_row",
+      projections=[@ontology.project_field(r_label)],
+      order_by=[("label", @ontology.SortDir::AscNullsFirst)],
+      limit=Some(2),
+    )
+    let q_vec = @ontology.QuerySpec::new(
+      name="q_vec",
+      entity="d03_c12_row",
+      projections=[@ontology.project_field(r_label)],
+      order_by=[("emb", @ontology.SortDir::AscNullsFirst)],
+      limit=Some(2),
+    )
+    let q_pii = @ontology.QuerySpec::new(
+      name="q_pii",
+      entity="d03_c12_row",
+      projections=[@ontology.project_field(r_label)],
+      order_by=[("email", @ontology.SortDir::AscNullsFirst)],
+      limit=Some(2),
+    )
+    let plan = @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_def_c12_01",
+        entities=[auth_row.build_spec()],
+        queries=[q_json, q_text, q_vec, q_pii],
+      ),
+    ])
+    let cnt = @driver.CountingDriver::new(pg)
+    let eng = @engine.Engine::open(cnt, plan)
+    eng.seed_rows(@kernel.Cap::mint(), "d03_c12_row", [
+      [
+        ("id", @driver.SqlValue::Text("r1")),
+        ("label", @driver.SqlValue::Text("alpha")),
+        ("meta", @driver.SqlValue::Text("{\"k\":1}")),
+        ("emb", @driver.SqlValue::Text("[1,0,0,0]")),
+        ("email", @driver.SqlValue::Text("a@x")),
+      ],
+    ])
+
+    async fn expect_invalid(
+      qname : String,
+      cur : @engine.KeysetCursor,
+      label : String,
+    ) -> Unit {
+      cnt.reset()
+      let res : Result[@engine.QueryResult, @engine.EngineError] = Ok(
+        eng.query(qname, input=@engine.QueryInput::new(cursor=Some(cur))),
+      ) catch {
+        err => Err(err)
+      }
+      match res {
+        Err(@engine.EngineError::InvalidCursor(..)) =>
+          if cnt.sql_count() != 0 {
+            failures.push(
+              "[\{label}]: InvalidCursor had sql_count=\{cnt.sql_count()} (expected 0)",
+            )
+          }
+        Ok(_) => failures.push("[\{label}]: expected InvalidCursor, got Ok")
+        Err(@engine.EngineError::DriverFailure(message~)) =>
+          failures.push(
+            "[\{label}]: expected InvalidCursor, got DriverFailure (sql=\{cnt.sql_count()}): \{message}",
+          )
+        Err(_) =>
+          failures.push(
+            "[\{label}]: expected InvalidCursor, got unexpected error",
+          )
+      }
+    }
+
+    async fn expect_valid(
+      qname : String,
+      cur : @engine.KeysetCursor,
+      label : String,
+    ) -> Unit {
+      cnt.reset()
+      let res : Result[@engine.QueryResult, @engine.EngineError] = Ok(
+        eng.query(qname, input=@engine.QueryInput::new(cursor=Some(cur))),
+      ) catch {
+        err => Err(err)
+      }
+      match res {
+        Ok(_) =>
+          if cnt.sql_count() != 1 {
+            failures.push(
+              "[\{label}]: expected Ok with sql_count=1, got sql_count=\{cnt.sql_count()}",
+            )
+          }
+        Err(@engine.EngineError::InvalidCursor(reason~)) =>
+          failures.push("[\{label}]: expected Ok, got InvalidCursor: \{reason}")
+        Err(@engine.EngineError::DriverFailure(message~)) =>
+          failures.push(
+            "[\{label}]: expected Ok, got DriverFailure: \{message}",
+          )
+        Err(_) => failures.push("[\{label}]: expected Ok, got unexpected error")
+      }
+    }
+
+    // 1. Negative Json raw numeric lexeme bounds & escaped lone surrogates (both decode_token & direct cursor)
+    let bad_jsons : Array[(String, String)] = [
+      ("json_1e_neg16384", "{\"n\":1e-16384}"),
+      ("json_1e_neg20000", "{\"n\":1e-20000}"),
+      ("json_neg_1e_neg20000", "{\"n\":-1e-20000}"),
+      ("json_1p0_e_neg16383", "{\"n\":1.0e-16383}"),
+      ("json_0e_neg16384", "{\"n\":0e-16384}"),
+      ("json_0e_neg999999", "{\"n\":0e-999999}"),
+      ("json_0e_1073741824", "{\"n\":0e1073741824}"),
+      ("json_0e_2147483648", "{\"n\":0e2147483648}"),
+      ("json_16385_frac_digits", "{\"n\":0.\{zeros_16384}1}"),
+      ("json_16384_frac_zeros", "{\"n\":0.\{zeros_16384}}"),
+      ("json_10e131071", "{\"n\":10e131071}"),
+      ("json_1_150000z_e_neg16383", "{\"n\":1\{zeros_150000}e-16383}"),
+      ("json_nested_bad_num", "{\"arr\":[1,{\"x\":1e-16384}]}"),
+      ("json_root_bad_num", "1e-16384"),
+      ("json_escaped_lone_hi_val", "{\"a\":\"\\uD800\"}"),
+      ("json_escaped_lone_lo_val", "{\"a\":\"\\uDC00\"}"),
+      ("json_escaped_lone_hi_key", "{\"\\uD800\":1}"),
+      ("json_escaped_reversed_pair", "{\"a\":\"\\uDC00\\uD800\"}"),
+      ("json_escaped_nested_key", "{\"x\":[{\"k\\uD800\":true}]}"),
+    ]
+    for pair in bad_jsons {
+      let (lbl, jtxt) = pair
+      let direct_cur : @engine.KeysetCursor = {
+        values: ReadOnlyArray::from_array([
+          ("meta", @driver.SqlValue::Text(jtxt)),
+        ]),
+        anchor_id: "r1",
+        anchor_only: false,
+      }
+      let tok = direct_cur.encode_token()
+      let dec_res : Result[@engine.KeysetCursor, @engine.EngineError] = Ok(
+        @engine.KeysetCursor::decode_token(tok),
+      ) catch {
+        err => Err(err)
+      }
+      match dec_res {
+        Ok(dec_cur) => expect_invalid("q_json", dec_cur, "\{lbl}_decoded")
+        Err(@engine.EngineError::InvalidCursor(..)) => ()
+        Err(_) =>
+          failures.push(
+            "[\{lbl}_decode_token]: unexpected error during decode_token",
+          )
+      }
+      expect_invalid("q_json", direct_cur, "\{lbl}_direct")
+    }
+
+    // 2. Direct & decoded raw unpaired UTF-16 surrogates across Text, anchor_id, Json, Vector
+    let raw_surrogate_cases : Array[(String, String, @engine.KeysetCursor)] = [
+      (
+        "text_lone_hi_direct",
+        "q_text",
+        {
+          values: ReadOnlyArray::from_array([
+            ("label", @driver.SqlValue::Text("a\{lone_hi}b")),
+          ]),
+          anchor_id: "r1",
+          anchor_only: false,
+        },
+      ),
+      (
+        "text_lone_lo_direct",
+        "q_text",
+        {
+          values: ReadOnlyArray::from_array([
+            ("label", @driver.SqlValue::Text("a\{lone_lo}b")),
+          ]),
+          anchor_id: "r1",
+          anchor_only: false,
+        },
+      ),
+      (
+        "anchor_id_lone_hi_direct",
+        "q_text",
+        {
+          values: ReadOnlyArray::from_array([
+            ("label", @driver.SqlValue::Text("alpha")),
+          ]),
+          anchor_id: "r1\{lone_hi}",
+          anchor_only: false,
+        },
+      ),
+      (
+        "anchor_id_lone_hi_anchor_only",
+        "q_pii",
+        {
+          values: ReadOnlyArray::from_array([]),
+          anchor_id: "r1\{lone_hi}",
+          anchor_only: true,
+        },
+      ),
+      (
+        "json_raw_lone_hi_direct",
+        "q_json",
+        {
+          values: ReadOnlyArray::from_array([
+            ("meta", @driver.SqlValue::Text("{\"a\":\"\{lone_hi}\"}")),
+          ]),
+          anchor_id: "r1",
+          anchor_only: false,
+        },
+      ),
+      (
+        "vector_raw_lone_hi_direct",
+        "q_vec",
+        {
+          values: ReadOnlyArray::from_array([
+            ("emb", @driver.SqlValue::Text("[1,0,0,0]\{lone_hi}")),
+          ]),
+          anchor_id: "r1",
+          anchor_only: false,
+        },
+      ),
+    ]
+    for entry in raw_surrogate_cases {
+      let (lbl, qname, cur) = entry
+      expect_invalid(qname, cur, lbl)
+      let tok = cur.encode_token()
+      let dec_res : Result[@engine.KeysetCursor, @engine.EngineError] = Ok(
+        @engine.KeysetCursor::decode_token(tok),
+      ) catch {
+        err => Err(err)
+      }
+      match dec_res {
+        Ok(dec_cur) => expect_invalid(qname, dec_cur, "\{lbl}_decoded")
+        Err(@engine.EngineError::InvalidCursor(..)) => ()
+        Err(_) =>
+          failures.push("[\{lbl}_decode_token]: unexpected decode error")
+      }
+    }
+
+    // 3. Positive controls: exact PG 18 numeric_in boundaries & valid UTF-16 surrogate pairs (emoji)
+    let good_jsons : Array[(String, String)] = [
+      ("ok_json_1e308", "{\"n\":1e308}"),
+      ("ok_json_1e_neg500", "{\"n\":1e-500}"),
+      ("ok_json_1e131071", "{\"n\":1e131071}"),
+      ("ok_json_9p999e131071", "{\"n\":9.999e131071}"),
+      ("ok_json_1e_neg16383", "{\"n\":1e-16383}"),
+      ("ok_json_1p0_e_neg16382", "{\"n\":1.0e-16382}"),
+      ("ok_json_0e_neg16383", "{\"n\":0e-16383}"),
+      ("ok_json_0e_1073741823", "{\"n\":0e1073741823}"),
+      ("ok_json_0", "{\"n\":0}"),
+      ("ok_json_neg_1p5", "{\"n\":-1.5}"),
+      ("ok_json_1_140000z_e_neg16383", "{\"n\":1\{zeros_140000}e-16383}"),
+      (
+        "ok_json_bad_num_inside_escaped_string", "{\"s\":\"1e-20000 \\\" 0e2147483648 \\\\\\\" 10e131071\",\"n\":42}",
+      ),
+      ("ok_json_escaped_emoji", "{\"a\":\"\\uD83D\\uDE00\"}"),
+      ("ok_json_raw_emoji", "{\"a\":\"😀\"}"),
+    ]
+    for pair in good_jsons {
+      let (lbl, jtxt) = pair
+      let cur : @engine.KeysetCursor = {
+        values: ReadOnlyArray::from_array([
+          ("meta", @driver.SqlValue::Text(jtxt)),
+        ]),
+        anchor_id: "r1",
+        anchor_only: false,
+      }
+      let dec = @engine.KeysetCursor::decode_token(cur.encode_token())
+      expect_valid("q_json", dec, lbl)
+    }
+    expect_valid(
+      "q_text",
+      {
+        values: ReadOnlyArray::from_array([
+          ("label", @driver.SqlValue::Text("a😀z")),
+        ]),
+        anchor_id: "r1😀",
+        anchor_only: false,
+      },
+      "ok_text_and_anchor_emoji",
+    )
+
+    if failures.length() > 0 {
+      let msg = StringBuilder()
+      msg.write_string("DEF-C12-01 failures (\{failures.length()}):\n")
+      for f in failures {
+        msg.write_string("  - ")
+        msg.write_string(f)
+        msg.write_char('\n')
+      }
+      fail(msg.to_string())
+    }
+  })
+}

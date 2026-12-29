@@ -179,10 +179,140 @@ fn string_contains_nul(s : String) -> Bool {
 }
 
 ///|
+fn string_has_invalid_pg_text(s : String) -> Bool {
+  string_contains_nul(s) || @text.has_half_pair(s)
+}
+
+///|
+/// Scans raw JSON text `s` (already validated by `@text.parse_json_strict`) for
+/// every JSON numeric lexeme outside string literals (strictly handling `\"` and
+/// `\\` escapes) and verifies PostgreSQL 18 `numeric_in` (`set_var_from_str`)
+/// exact boundaries:
+///   - |exp| <= 1073741823 (PG_INT32_MAX / 2, with overflow detection)
+///   - dscale = frac_len - exp <= 16383 (NUMERIC_DSCALE_MAX, including zero mantissa)
+///   - non-zero mantissa: dweight = dweight_before_exp + exp <= 131071
+fn json_text_has_invalid_pg_numeric(s : String) -> Bool {
+  let len = s.length()
+  let mut i = 0
+  let mut in_string = false
+  while i < len {
+    let u = s.unsafe_get(i).to_int()
+    if in_string {
+      if u == 0x5C {
+        // Skip escaped code unit (`\"`, `\\`, `\uXXXX`, etc.)
+        i = i + 2
+      } else {
+        if u == 0x22 {
+          in_string = false
+        }
+        i = i + 1
+      }
+      continue
+    }
+    if u == 0x22 {
+      in_string = true
+      i = i + 1
+      continue
+    }
+    // Outside strings, valid JSON numbers begin with '-' (0x2D) or '0'..'9' (0x30..0x39).
+    if u == 0x2D || (u >= 0x30 && u <= 0x39) {
+      if u == 0x2D {
+        i = i + 1
+      }
+      let int_start = i
+      let mut first_nz_int = -1
+      while i < len {
+        let d = s.unsafe_get(i).to_int()
+        if d >= 0x30 && d <= 0x39 {
+          if first_nz_int < 0 && d != 0x30 {
+            first_nz_int = i
+          }
+          i = i + 1
+        } else {
+          break
+        }
+      }
+      let int_len = i - int_start
+      let mut frac_len = 0
+      let mut first_nz_frac = -1
+      if i < len && s.unsafe_get(i).to_int() == 0x2E {
+        i = i + 1
+        let frac_start = i
+        while i < len {
+          let d = s.unsafe_get(i).to_int()
+          if d >= 0x30 && d <= 0x39 {
+            if first_nz_frac < 0 && d != 0x30 {
+              first_nz_frac = i - frac_start
+            }
+            i = i + 1
+          } else {
+            break
+          }
+        }
+        frac_len = i - frac_start
+      }
+      let mut exp_val : Int64 = 0L
+      if i < len {
+        let eu = s.unsafe_get(i).to_int()
+        if eu == 0x65 || eu == 0x45 {
+          i = i + 1
+          let mut exp_neg = false
+          if i < len {
+            let su = s.unsafe_get(i).to_int()
+            if su == 0x2D {
+              exp_neg = true
+              i = i + 1
+            } else if su == 0x2B {
+              i = i + 1
+            }
+          }
+          let mut exp_abs : Int64 = 0L
+          while i < len {
+            let d = s.unsafe_get(i).to_int()
+            if d >= 0x30 && d <= 0x39 {
+              let digit = (d - 0x30).to_int64()
+              exp_abs = exp_abs * 10L + digit
+              if exp_abs > 1073741823L {
+                return true
+              }
+              i = i + 1
+            } else {
+              break
+            }
+          }
+          exp_val = if exp_neg { -exp_abs } else { exp_abs }
+        }
+      }
+      let dscale : Int64 = frac_len.to_int64() - exp_val
+      if dscale > 16383L {
+        return true
+      }
+      if first_nz_int >= 0 {
+        let dweight_before_exp : Int64 = (int_len -
+        1 -
+        (first_nz_int - int_start)).to_int64()
+        let dweight : Int64 = dweight_before_exp + exp_val
+        if dweight > 131071L {
+          return true
+        }
+      } else if first_nz_frac >= 0 {
+        let dweight_before_exp : Int64 = -(first_nz_frac + 1).to_int64()
+        let dweight : Int64 = dweight_before_exp + exp_val
+        if dweight > 131071L {
+          return true
+        }
+      }
+      continue
+    }
+    i = i + 1
+  }
+  false
+}
+
+///|
 fn json_has_invalid_pg_jsonb(j : @json.Json) -> Bool {
   match j {
-    @json.Json::String(s) => string_contains_nul(s)
-    @json.Json::Number(f, ..) => f.is_nan() || f.is_inf()
+    @json.Json::String(sv) => string_has_invalid_pg_text(sv)
     @json.Json::Array(arr) => {
       for item in arr {
         if json_has_invalid_pg_jsonb(item) {
@@ -193,13 +323,16 @@ fn json_has_invalid_pg_jsonb(j : @json.Json) -> Bool {
     }
     @json.Json::Object(obj) => {
       for k, v in obj {
-        if string_contains_nul(k) || json_has_invalid_pg_jsonb(v) {
+        if string_has_invalid_pg_text(k) || json_has_invalid_pg_jsonb(v) {
           return true
         }
       }
       false
     }
-    @json.Json::Null | @json.Json::True | @json.Json::False => false
+    @json.Json::Number(_, ..)
+    | @json.Json::Null
+    | @json.Json::True
+    | @json.Json::False => false
   }
 }
 
@@ -220,9 +353,9 @@ fn validate_cursor_value_matches_type(
     _ =>
       match (value_type, val) {
         (@ontology.ColumnValueType::Text, @driver.SqlValue::Text(s)) =>
-          if string_contains_nul(s) {
+          if string_has_invalid_pg_text(s) {
             raise EngineError::InvalidCursor(
-              reason="NUL byte not allowed in text cursor value for column '\{col_name}'",
+              reason="NUL byte or unpaired UTF-16 surrogate not allowed in text cursor value for column '\{col_name}'",
             )
           }
         (
@@ -258,9 +391,9 @@ fn validate_cursor_value_matches_type(
           }
         (@ontology.ColumnValueType::Bytes, @driver.SqlValue::Bytes(_)) => ()
         (@ontology.ColumnValueType::Json, @driver.SqlValue::Text(s)) => {
-          if string_contains_nul(s) {
+          if string_has_invalid_pg_text(s) {
             raise EngineError::InvalidCursor(
-              reason="NUL byte not allowed in JSON cursor value for column '\{col_name}'",
+              reason="NUL byte or unpaired UTF-16 surrogate not allowed in JSON cursor value for column '\{col_name}'",
             )
           }
           let parsed_json = @text.parse_json_strict(s) catch {
@@ -269,14 +402,16 @@ fn validate_cursor_value_matches_type(
                 reason="invalid JSON cursor value for column '\{col_name}': \{err.to_string()}",
               )
           }
-          if json_has_invalid_pg_jsonb(parsed_json) {
+          if json_has_invalid_pg_jsonb(parsed_json) ||
+            json_text_has_invalid_pg_numeric(s) {
             raise EngineError::InvalidCursor(
-              reason="JSON cursor value contains NUL escape or non-finite number forbidden by PostgreSQL jsonb for column '\{col_name}'",
+              reason="JSON cursor value violates PostgreSQL jsonb/numeric bounds or UTF-16 scalar rules for column '\{col_name}'",
             )
           }
         }
         (@ontology.ColumnValueType::Vector(dims~), @driver.SqlValue::Text(s)) =>
-          if string_contains_nul(s) || !validate_cursor_vector_text(s, dims) {
+          if string_has_invalid_pg_text(s) ||
+            !validate_cursor_vector_text(s, dims) {
             raise EngineError::InvalidCursor(
               reason="invalid vector(\{dims}) cursor value for column '\{col_name}'",
             )
@@ -852,9 +987,9 @@ fn Engine::compile_and_bind_query(
   let cursor_null_mask : ReadOnlyArray[Bool]? = match input.cursor {
     None => None
     Some(cur) => {
-      if string_contains_nul(cur.anchor_id) {
+      if string_has_invalid_pg_text(cur.anchor_id) {
         raise EngineError::InvalidCursor(
-          reason="NUL byte not allowed in cursor anchor_id",
+          reason="NUL byte or unpaired UTF-16 surrogate not allowed in cursor anchor_id",
         )
       }
       if cur.anchor_only != expected_anchor_only {
