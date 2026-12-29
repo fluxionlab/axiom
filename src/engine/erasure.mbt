@@ -952,6 +952,27 @@ fn Engine::verify_erasure_gate_footprint(
 }
 
 ///|
+/// Groups `sorted_targets` (already ordered by `(G_tbl.entity_lock_order, entity, path_hops)`)
+/// by `entity` so multi-path targets on the same business table compile into ONE atomic
+/// `SubjectEraseTable` `UPDATE` (`R3-C-05`).
+fn group_erasure_targets_by_entity(
+  sorted_targets : Array[@plan.SubjectErasureTarget],
+) -> Array[(String, Array[@plan.SubjectErasureTarget])] {
+  let out : Array[(String, Array[@plan.SubjectErasureTarget])] = []
+  let idx_by_ent : Map[String, Int32] = Map([])
+  for tgt in sorted_targets {
+    match idx_by_ent.get(tgt.entity) {
+      Some(idx) => out[idx].1.push(tgt)
+      None => {
+        idx_by_ent[tgt.entity] = out.length()
+        out.push((tgt.entity, [tgt]))
+      }
+    }
+  }
+  out
+}
+
+///|
 /// Single-transaction cross-database subject erasure (`D-09.3`, `D-05.3`, `N-03`, `REQ-09 C5`):
 /// 0. Acquires exclusive `AdvisoryFairnessGate(erasure_gate_id, exclusive=true)` in ascending
 ///    order across `{subject_entity}` and any overlapping cross-subject nested erasure plans,
@@ -1008,18 +1029,26 @@ pub async fn Engine::erase_subject(
       involved_ents.push(e)
     }
   }
-  for tgt in sorted_targets {
-    record_involved(tgt.entity)
-    for h in tgt.path_hops {
-      record_involved(h.from_entity)
-      record_involved(h.to_entity)
+  for group in group_erasure_targets_by_entity(sorted_targets) {
+    let (ent_name, ent_targets) = group
+    let mut total_blob_ncols : Int32 = 0
+    for tgt in ent_targets {
+      record_involved(tgt.entity)
+      for h in tgt.path_hops {
+        record_involved(h.from_entity)
+        record_involved(h.to_entity)
+      }
+      total_blob_ncols = total_blob_ncols + tgt.blob_ref_cols.length()
     }
-    match self.entity_map.get(tgt.entity) {
+    match self.entity_map.get(ent_name) {
       Some(spec) =>
         biz_ops.push(
           (
-            @sql_compiler.compile_subject_erase_business_table_op(spec, tgt),
-            tgt.blob_ref_cols.length(),
+            @sql_compiler.compile_subject_erase_business_table_merged_op(
+              spec,
+              ReadOnlyArray::from_array(ent_targets),
+            ),
+            total_blob_ncols,
           ),
         )
       None => ()
@@ -1313,11 +1342,18 @@ pub fn Engine::compile_erase_subject_sql(
   }
   let ops : Array[@sql_compiler.SqlPlanOp] = []
   ops.push(@sql_compiler.compile_subject_tombstone_lock_op(subject_entity))
-  for tgt in self.sort_erasure_targets(erasure_plan.targets) {
-    match self.entity_map.get(tgt.entity) {
+  for
+    group in group_erasure_targets_by_entity(
+      self.sort_erasure_targets(erasure_plan.targets),
+    ) {
+    let (ent_name, ent_targets) = group
+    match self.entity_map.get(ent_name) {
       Some(spec) =>
         ops.push(
-          @sql_compiler.compile_subject_erase_business_table_op(spec, tgt),
+          @sql_compiler.compile_subject_erase_business_table_merged_op(
+            spec,
+            ReadOnlyArray::from_array(ent_targets),
+          ),
         )
       None => ()
     }

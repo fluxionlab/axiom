@@ -2579,6 +2579,26 @@ async fn Engine::execute_flat_entity_plans_in_tx(
       }
     }
   }
+  fn record_kp_born_id(kp_host : String, rid : String) -> Unit {
+    match created_ids_by_ent.get(kp_host) {
+      Some(arr) => arr.push(rid)
+      None => created_ids_by_ent[kp_host] = [rid]
+    }
+  }
+  fn prune_created_id(ent : String, rid : String) -> Unit {
+    match created_ids_by_ent.get(ent) {
+      Some(arr) => {
+        let kept : Array[String] = []
+        for x in arr {
+          if x != rid {
+            kept.push(x)
+          }
+        }
+        created_ids_by_ent[ent] = kept
+      }
+      None => ()
+    }
+  }
 
   for ep in ent_plans {
     match ep {
@@ -2657,6 +2677,27 @@ async fn Engine::execute_flat_entity_plans_in_tx(
                   if host_tag.has_prefix("_kp_dead:") {
                     let kp_host = host_tag.clamped_view(start=9).to_owned()
                     record_kp_dead_candidate(kp_host, rid)
+                    continue
+                  }
+                  if host_tag.has_prefix("_kp_born:") {
+                    let kp_host = host_tag.clamped_view(start=9).to_owned()
+                    record_kp_born_id(kp_host, rid)
+                    record_touched_row_and_version(
+                      touched_ids_by_ent, updated_max_version_by_ent, kp_host, rid,
+                      ver,
+                    )
+                    match old_watch_col_idx {
+                      Some(oci) =>
+                        match r.get_at(oci) {
+                          Some(raw_j) =>
+                            record_tx_initial_vals_from_json(
+                              self, tx_initial_col_vals, kp_host, rid, raw_j,
+                            )
+                          None => ()
+                        }
+                      None => ()
+                    }
+                    mark_affected_host(kp_host, rid)
                     continue
                   }
                   if host_tag.has_prefix("_kp:") {
@@ -3102,6 +3143,27 @@ async fn Engine::execute_flat_entity_plans_in_tx(
                     record_kp_dead_candidate(kp_host, rid)
                     continue
                   }
+                  if tag_or_ent.has_prefix("_kp_born:") {
+                    let kp_host = tag_or_ent.clamped_view(start=9).to_owned()
+                    record_kp_born_id(kp_host, rid)
+                    record_touched_row_and_version(
+                      touched_ids_by_ent, updated_max_version_by_ent, kp_host, rid,
+                      ver,
+                    )
+                    match old_watch_col_idx {
+                      Some(oci) =>
+                        match r.get_at(oci) {
+                          Some(raw_j) =>
+                            record_tx_initial_vals_from_json(
+                              self, tx_initial_col_vals, kp_host, rid, raw_j,
+                            )
+                          None => ()
+                        }
+                      None => ()
+                    }
+                    mark_upd_affected_host(kp_host, rid)
+                    continue
+                  }
                   if tag_or_ent.has_prefix("_kp:") {
                     let kp_host = tag_or_ent.clamped_view(start=4).to_owned()
                     record_touched_row_and_version(
@@ -3530,6 +3592,27 @@ async fn Engine::execute_flat_entity_plans_in_tx(
                     record_kp_dead_candidate(kp_host, rid)
                     continue
                   }
+                  if tag_or_ent.has_prefix("_kp_born:") {
+                    let kp_host = tag_or_ent.clamped_view(start=9).to_owned()
+                    record_kp_born_id(kp_host, rid)
+                    record_touched_row_and_version(
+                      touched_ids_by_ent, updated_max_version_by_ent, kp_host, rid,
+                      ver,
+                    )
+                    match old_watch_col_idx {
+                      Some(oci) =>
+                        match r.get_at(oci) {
+                          Some(raw_j) =>
+                            record_tx_initial_vals_from_json(
+                              self, tx_initial_col_vals, kp_host, rid, raw_j,
+                            )
+                          None => ()
+                        }
+                      None => ()
+                    }
+                    mark_del_affected_host(kp_host, rid)
+                    continue
+                  }
                   if tag_or_ent.has_prefix("_kp:") {
                     let kp_host = tag_or_ent.clamped_view(start=4).to_owned()
                     record_touched_row_and_version(
@@ -3870,12 +3953,24 @@ async fn Engine::execute_flat_entity_plans_in_tx(
       @sql_compiler.SqlPlanOp::IvmKeyedProjectionDeleteZero(sql~, ..) => sql
       _ => ""
     }
-    let _ = tx.execute(del_sql, [
+    let del_rows = tx.query(del_sql, [
       @driver.SqlValue::Text(encode_pg_text_array(dead_ids)),
     ]) catch {
       err => raise map_tx_error(err, tx, during_commit=false)
     }
     self.record_executed_op_tag(del_op.op_tag())
+    for dr in del_rows {
+      match dr.get_at(0) {
+        Some(@driver.SqlValue::Text(did)) => {
+          prune_created_id(kh, did)
+          match touched_ids_by_ent.get(kh) {
+            Some(tm) => tm.remove(did)
+            None => ()
+          }
+        }
+        _ => ()
+      }
+    }
   }
 
   (used_reached, emitted_triggers, entered_states, zero_match_refusals)

@@ -498,6 +498,7 @@ async fn Engine::execute_kp_layer_merge_in_tx(
     String,
     Array[(String, Map[String, @driver.SqlValue])],
   ],
+  created_ids_by_ent : Map[String, Array[String]],
   tx_initial_col_vals : Map[(String, String, String), @driver.SqlValue],
 ) -> Unit raise EngineError {
   let host_ent = host_spec.name()
@@ -952,21 +953,28 @@ async fn Engine::execute_kp_layer_merge_in_tx(
     let mult = sql_value_as_int64(
       rr.get_at(2).unwrap_or(@driver.SqlValue::Int(0L)),
     ).unwrap_or(0L)
+    let is_born = match rr.get_at(3) {
+      Some(@driver.SqlValue::Bool(b)) => b
+      _ => false
+    }
     if mult <= 0L {
       dead_ids.push(rid)
     } else {
-      let was_in_s0 = s0.get_row(host_ent, rid) is Some(_)
-      if !was_in_s0 {
+      if is_born {
         match kp_born_ids_by_ent.get(host_ent) {
           Some(arr) => arr.push(rid)
           None => kp_born_ids_by_ent[host_ent] = [rid]
+        }
+        match created_ids_by_ent.get(host_ent) {
+          Some(arr) => arr.push(rid)
+          None => created_ids_by_ent[host_ent] = [rid]
         }
       }
       record_touched_row_and_version(
         touched_ids_by_ent, updated_max_version_by_ent, host_ent, rid, ver,
       )
       if kp_watch_cols.length() > 0 {
-        match rr.get_at(3) {
+        match rr.get_at(4) {
           Some(raw_j) =>
             record_tx_initial_vals_from_json(
               self, tx_initial_col_vals, host_ent, rid, raw_j,
@@ -1043,12 +1051,39 @@ async fn Engine::execute_kp_layer_merge_in_tx(
       @sql_compiler.SqlPlanOp::IvmKeyedProjectionDeleteZero(sql~, ..) => sql
       _ => ""
     }
-    let _ = tx.execute(del_sql, [
+    let del_rows = tx.query(del_sql, [
       @driver.SqlValue::Text(encode_pg_text_array(dead_ids)),
     ]) catch {
       err => raise map_tx_error(err, tx, during_commit=false)
     }
     self.record_executed_op_tag(del_op.op_tag())
+    let pruned_set : Map[String, Bool] = Map([])
+    for dr in del_rows {
+      match dr.get_at(0) {
+        Some(@driver.SqlValue::Text(did)) => {
+          pruned_set[did] = true
+          match touched_ids_by_ent.get(host_ent) {
+            Some(tm) => tm.remove(did)
+            None => ()
+          }
+        }
+        _ => ()
+      }
+    }
+    if pruned_set.length() > 0 {
+      match created_ids_by_ent.get(host_ent) {
+        Some(arr) => {
+          let kept : Array[String] = []
+          for x in arr {
+            if !pruned_set.contains(x) {
+              kept.push(x)
+            }
+          }
+          created_ids_by_ent[host_ent] = kept
+        }
+        None => ()
+      }
+    }
     match nxt.tables.get(host_ent) {
       Some(tbl_map) =>
         for did in dead_ids {
@@ -1280,6 +1315,7 @@ async fn Engine::refresh_all_derived_in_tx(
                 Map([]),
                 Map([]),
                 Map([]),
+                Map([]),
               )
             }
             None => ()
@@ -1307,6 +1343,7 @@ async fn Engine::refresh_layer_ivm_in_tx(
   net_births : Map[String, Array[(String, Map[String, @driver.SqlValue])]],
   net_updates : Map[String, Array[(String, Map[String, @driver.SqlValue])]],
   net_deletes : Map[String, Array[(String, Map[String, @driver.SqlValue])]],
+  created_ids_by_ent : Map[String, Array[String]],
   touched_ids_by_ent : Map[String, Map[String, Bool]],
   updated_max_version_by_ent : Map[String, Int64],
   already_anchored_pairs : Map[(String, String), Bool],
@@ -2713,7 +2750,7 @@ async fn Engine::refresh_layer_ivm_in_tx(
               self.execute_kp_layer_merge_in_tx(
                 tx, host_spec, s0, nxt, touched_ent_rows, touched_ids_by_ent, updated_max_version_by_ent,
                 scalar_refreshed_rows, kp_born_ids_by_ent, kp_deleted_rows_by_ent,
-                tx_initial_col_vals,
+                created_ids_by_ent, tx_initial_col_vals,
               )
             None => ()
           }
@@ -5043,6 +5080,7 @@ async fn Engine::execute_dispatch_body_in_tx(
               fold_res.net_births,
               fold_res.net_updates,
               fold_res.net_deletes,
+              created_ids_by_ent,
               touched_ids_by_ent,
               updated_max_version_by_ent,
               already_anchored_pairs,

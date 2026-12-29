@@ -706,6 +706,7 @@ pub fn compile_set_update_with_change_op(
       } else {
         let k_idx = item.2
         let live_lit = quote_pg_literal("_kp:\{kp_host_entities[k_idx]}")
+        let born_lit = quote_pg_literal("_kp_born:\{kp_host_entities[k_idx]}")
         let dead_lit = quote_pg_literal("_kp_dead:\{kp_host_entities[k_idx]}")
         buf.write_string(" UNION ALL SELECT _kp._row_id, _kp._new_ver")
         match return_state_col_idx {
@@ -717,7 +718,7 @@ pub fn compile_set_update_with_change_op(
           None => ()
         }
         buf.write_string(
-          ", (CASE WHEN _kp._kp_mult <= 0 THEN \{dead_lit}::text ELSE \{live_lit}::text END) AS _ivm_host_ent",
+          ", (CASE WHEN _kp._kp_mult <= 0 THEN \{dead_lit}::text WHEN _kp._is_born THEN \{born_lit}::text ELSE \{live_lit}::text END) AS _ivm_host_ent",
         )
         if has_old_watch {
           if ivm_has_old_watch_json {
@@ -957,9 +958,10 @@ pub fn compile_set_delete_with_change_op(
       } else {
         let k_idx = item.2
         let live_lit = quote_pg_literal("_kp:\{kp_host_entities[k_idx]}")
+        let born_lit = quote_pg_literal("_kp_born:\{kp_host_entities[k_idx]}")
         let dead_lit = quote_pg_literal("_kp_dead:\{kp_host_entities[k_idx]}")
         buf.write_string(
-          " UNION ALL SELECT _kp._row_id, _kp._new_ver, (CASE WHEN _kp._kp_mult <= 0 THEN \{dead_lit}::text ELSE \{live_lit}::text END) AS _ivm_host_ent",
+          " UNION ALL SELECT _kp._row_id, _kp._new_ver, (CASE WHEN _kp._kp_mult <= 0 THEN \{dead_lit}::text WHEN _kp._is_born THEN \{born_lit}::text ELSE \{live_lit}::text END) AS _ivm_host_ent",
         )
         if has_old_watch {
           if ivm_has_old_watch_json {
@@ -1106,6 +1108,7 @@ pub fn compile_set_birth_with_change_op(
       } else {
         let k_idx = item.2
         let live_lit = quote_pg_literal("_kp:\{kp_host_entities[k_idx]}")
+        let born_lit = quote_pg_literal("_kp_born:\{kp_host_entities[k_idx]}")
         let dead_lit = quote_pg_literal("_kp_dead:\{kp_host_entities[k_idx]}")
         buf.write_string(" UNION ALL SELECT _kp._row_id, _kp._new_ver")
         match return_state_col_idx {
@@ -1113,7 +1116,7 @@ pub fn compile_set_birth_with_change_op(
           None => ()
         }
         buf.write_string(
-          ", (CASE WHEN _kp._kp_mult <= 0 THEN \{dead_lit}::text ELSE \{live_lit}::text END) AS _ivm_host_ent",
+          ", (CASE WHEN _kp._kp_mult <= 0 THEN \{dead_lit}::text WHEN _kp._is_born THEN \{born_lit}::text ELSE \{live_lit}::text END) AS _ivm_host_ent",
         )
         if ivm_has_old_watch_json {
           buf.write_string(", _kp._old_watch_json AS _old_watch_json")

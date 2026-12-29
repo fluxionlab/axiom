@@ -526,6 +526,359 @@ pub fn compile_subject_erase_business_table_op(
 }
 
 ///|
+/// Helper: appends hidden accumulator column resets (`_acc_sum_*`, `_acc_cnt_*`, `_acc_true_*`,
+/// `_acc_false_*`) for a derived `Personal` column on a merged multi-path `SubjectEraseTable`
+/// UPDATE, gated on `_k._m<t_idx>` so unmatched paths are never touched (and NEVER zeros `_kp_multiplicity`).
+fn append_conditional_derived_acc_resets(
+  buf : StringBuilder,
+  derived_by_col : Map[String, @ontology.DerivedDef],
+  cname : String,
+  cdecl : @ontology.ColumnDecl,
+  t_idx : Int32,
+) -> Unit {
+  fn write_reset(acc_col : String) -> Unit {
+    let qa = quote_pg_ident(acc_col)
+    buf.write_string(
+      ", \{qa} = CASE WHEN _k._m\{t_idx} THEN 0 ELSE t.\{qa} END",
+    )
+  }
+  match derived_by_col.get(cname) {
+    Some(@ontology.DerivedDef::GroupAggregate(agg~, ..)) =>
+      match agg {
+        @ontology.AggOp::Average(..) => {
+          write_reset(acc_sum_col_name(cname))
+          write_reset(acc_cnt_col_name(cname))
+        }
+        @ontology.AggOp::Sum(_) =>
+          match cdecl.value_type {
+            @ontology.ColumnValueType::Decimal(..) =>
+              write_reset(acc_sum_col_name(cname))
+            _ => ()
+          }
+        @ontology.AggOp::WeightedSum(..) => write_reset(acc_sum_col_name(cname))
+        @ontology.AggOp::Any(_) => write_reset(acc_true_col_name(cname))
+        @ontology.AggOp::Every(_) => write_reset(acc_false_col_name(cname))
+        @ontology.AggOp::Count => ()
+      }
+    Some(@ontology.DerivedDef::KeyedProjection(reducer~, ..)) =>
+      match reducer {
+        Some(@ontology.ProjectionReducer::Sum(_)) =>
+          match cdecl.value_type {
+            @ontology.ColumnValueType::Decimal(..) =>
+              write_reset(acc_sum_col_name(cname))
+            _ => ()
+          }
+        _ => ()
+      }
+    _ => ()
+  }
+}
+
+///|
+/// Computes per-column connected-component touching path indices on the joint non-null
+/// `Personal Bool` `NeqCols` graph for `targets` (`R3-C-05`).
+fn compute_multi_path_bool_component_paths(
+  spec : @ontology.EntitySpec,
+  targets : ReadOnlyArray[@plan.SubjectErasureTarget],
+) -> Map[String, Array[Int32]] {
+  let col_by_name : Map[String, @ontology.ColumnDecl] = Map([])
+  for c in spec.columns() {
+    col_by_name[c.name] = c
+  }
+  let owner_idx : Map[String, Int32] = Map([])
+  let erased_nonnull_bools : Array[String] = []
+  let erased_nonnull_set : Map[String, Bool] = Map([])
+  for ti = 0; ti < targets.length(); ti = ti + 1 {
+    for cname in targets[ti].personal_cols {
+      owner_idx[cname] = ti
+      match col_by_name.get(cname) {
+        Some(cdecl) =>
+          if !cdecl.nullable &&
+            cdecl.value_type == @ontology.ColumnValueType::Bool &&
+            !erased_nonnull_set.contains(cname) {
+            erased_nonnull_set[cname] = true
+            erased_nonnull_bools.push(cname)
+          }
+        None => ()
+      }
+    }
+  }
+  if erased_nonnull_bools.length() == 0 {
+    return Map([])
+  }
+  erased_nonnull_bools.sort_by(String::lexical_compare)
+  let adj : Map[String, Array[String]] = Map([])
+  for b in erased_nonnull_bools {
+    adj[b] = []
+  }
+  fn add_neq_edge(ca : String, cb : String) -> Unit {
+    if ca != cb &&
+      erased_nonnull_set.contains(ca) &&
+      erased_nonnull_set.contains(cb) {
+      if !adj[ca].contains(cb) {
+        adj[ca].push(cb)
+      }
+      if !adj[cb].contains(ca) {
+        adj[cb].push(ca)
+      }
+    }
+  }
+  fn scan_expr(expr : @ontology.Expr) -> Unit {
+    match expr {
+      @ontology.Expr::Binary(@ontology.BinaryOp::Neq, lhs, rhs) =>
+        match (lhs, rhs) {
+          (
+            @ontology.Expr::TargetCol(col=ca, ..),
+            @ontology.Expr::TargetCol(col=cb, ..),
+          ) => add_neq_edge(ca, cb)
+          _ => {
+            scan_expr(lhs)
+            scan_expr(rhs)
+          }
+        }
+      @ontology.Expr::Unary(
+        @ontology.UnaryOp::Not,
+        @ontology.Expr::Binary(@ontology.BinaryOp::Eq, lhs, rhs),
+      ) =>
+        match (lhs, rhs) {
+          (
+            @ontology.Expr::TargetCol(col=ca, ..),
+            @ontology.Expr::TargetCol(col=cb, ..),
+          ) => add_neq_edge(ca, cb)
+          _ => {
+            scan_expr(lhs)
+            scan_expr(rhs)
+          }
+        }
+      @ontology.Expr::Binary(_, lhs, rhs) => {
+        scan_expr(lhs)
+        scan_expr(rhs)
+      }
+      @ontology.Expr::Unary(_, inner) => scan_expr(inner)
+      @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
+        scan_expr(cond)
+        scan_expr(then_expr)
+        scan_expr(else_expr)
+      }
+      @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
+        scan_expr(col_expr)
+        scan_expr(fallback)
+      }
+      @ontology.Expr::RoundDiv(lhs~, rhs~, ..) => {
+        scan_expr(lhs)
+        scan_expr(rhs)
+      }
+      @ontology.Expr::JsonObject(fields~) =>
+        for kv in fields {
+          scan_expr(kv.1)
+        }
+      @ontology.Expr::InParam(expr~, ..)
+      | @ontology.Expr::NotInParam(expr~, ..) => scan_expr(expr)
+      @ontology.Expr::StartsWith(expr~, prefix~) => {
+        scan_expr(expr)
+        scan_expr(prefix)
+      }
+      _ => ()
+    }
+  }
+  for chk in spec.checks() {
+    match chk {
+      @ontology.CheckConstraint::NeqCols(col_a~, col_b~, ..) =>
+        add_neq_edge(col_a, col_b)
+      @ontology.CheckConstraint::Predicate(expr~, ..) => scan_expr(expr)
+    }
+  }
+  let visited : Map[String, Bool] = Map([])
+  let out : Map[String, Array[Int32]] = Map([])
+  for root in erased_nonnull_bools {
+    if visited.contains(root) {
+      continue
+    }
+    visited[root] = true
+    let queue : Array[String] = [root]
+    let mut head : Int32 = 0
+    let comp_nodes : Array[String] = []
+    let comp_paths : Array[Int32] = []
+    let path_seen : Map[Int32, Bool] = Map([])
+    while head < queue.length() {
+      let u = queue[head]
+      head = head + 1
+      comp_nodes.push(u)
+      match owner_idx.get(u) {
+        Some(ti) =>
+          if !path_seen.contains(ti) {
+            path_seen[ti] = true
+            comp_paths.push(ti)
+          }
+        None => ()
+      }
+      for w in adj[u] {
+        if !visited.contains(w) {
+          visited[w] = true
+          queue.push(w)
+        }
+      }
+    }
+    comp_paths.sort_by(Int32::compare)
+    for u in comp_nodes {
+      out[u] = comp_paths
+    }
+  }
+  out
+}
+
+///|
+/// Compiles a merged single atomic `SubjectEraseTable` `UPDATE` for one business table
+/// across ALL `SubjectErasureTarget` paths belonging to the same `(subject_entity, entity)`
+/// (`R3-C-05`, `D-03.5`):
+/// - Delegates directly to `compile_subject_erase_business_table_op` when `targets.length() == 1`;
+/// - For `>= 2` paths (e.g., `buyer_id` and `seller_id` on a deal table):
+///   1. Indexes every path via `UNION ALL` + `GROUP BY "id"` computing per-path match flags `_m0, _m1, ...`,
+///      then locks matched rows in deterministic `ORDER BY _e."id" COLLATE "C" ASC FOR UPDATE OF _e`;
+///   2. For multi-path `NeqCols` `Bool` components, assigns deterministic 2-coloring constants
+///      (`FALSE`/`TRUE`) when all paths touching the component match on the same row (destroying
+///      original self-trade bits with zero `23514`), and falls back to per-path anchor negation
+///      when only one path matches (preserving the counterparty's column unchanged);
+///   3. Conditionally erases all other `Personal` columns and derived accumulators strictly on `_k._m_i`;
+///   4. Conditionally projects `RETURNING CASE WHEN _k._m_i THEN OLD.<blob>::text ELSE NULL::text END`
+///      so counterparty blobs on unmatched paths are never returned for deletion.
+pub fn compile_subject_erase_business_table_merged_op(
+  spec : @ontology.EntitySpec,
+  targets : ReadOnlyArray[@plan.SubjectErasureTarget],
+) -> SqlPlanOp {
+  if targets.length() == 1 {
+    return compile_subject_erase_business_table_op(spec, targets[0])
+  }
+  let col_map : Map[String, @ontology.ColumnDecl] = Map([])
+  for c in spec.columns() {
+    col_map[c.name] = c
+  }
+  let derived_by_col : Map[String, @ontology.DerivedDef] = Map([])
+  for d in spec.derived() {
+    derived_by_col[d.col()] = d.def()
+  }
+
+  let union_pcols : Array[String] = []
+  let seen_up : Map[String, Bool] = Map([])
+  for tgt in targets {
+    for cname in tgt.personal_cols {
+      if !seen_up.contains(cname) {
+        seen_up[cname] = true
+        union_pcols.push(cname)
+      }
+    }
+  }
+  let (needs_unique, joint_bool_anon) = collect_erasure_unique_and_bool_coloring(
+    spec,
+    ReadOnlyArray::from_array(union_pcols),
+  )
+  let single_bool_per_target : Array[Map[String, String]] = []
+  for tgt in targets {
+    let (_, sb) = collect_erasure_unique_and_bool_coloring(
+      spec,
+      tgt.personal_cols,
+    )
+    single_bool_per_target.push(sb)
+  }
+  let comp_paths_map = compute_multi_path_bool_component_paths(spec, targets)
+
+  let tbl = quote_pg_ident(spec.name())
+  let buf = StringBuilder()
+  buf.write_string("WITH \"_erase_match\" AS MATERIALIZED (SELECT _r.\"id\"")
+  for ti = 0; ti < targets.length(); ti = ti + 1 {
+    buf.write_string(", BOOL_OR(_r._src = \{ti}) AS _m\{ti}")
+  }
+  buf.write_string(" FROM (")
+  for ti = 0; ti < targets.length(); ti = ti + 1 {
+    if ti > 0 {
+      buf.write_string(" UNION ALL ")
+    }
+    let where_sql = build_subject_match_where_sql("_e", targets[ti].path_hops)
+    buf.write_string(
+      "SELECT _e.\"id\", \{ti} AS _src FROM \{tbl} AS _e WHERE \{where_sql}",
+    )
+  }
+  buf.write_string(
+    ") AS _r GROUP BY _r.\"id\"), \"_erase_ids\" AS MATERIALIZED (SELECT _e.\"id\"",
+  )
+  for ti = 0; ti < targets.length(); ti = ti + 1 {
+    buf.write_string(", _m._m\{ti}")
+  }
+  buf.write_string(
+    " FROM \"_erase_match\" AS _m JOIN \{tbl} AS _e ON _e.\"id\" = _m.\"id\" ORDER BY _e.\"id\" COLLATE \"C\" ASC FOR UPDATE OF _e) UPDATE \{tbl} AS t SET \"_version\" = t.\"_version\" + 1",
+  )
+
+  for ti = 0; ti < targets.length(); ti = ti + 1 {
+    let tgt = targets[ti]
+    let sb = single_bool_per_target[ti]
+    for cname in tgt.personal_cols {
+      match col_map.get(cname) {
+        Some(cdecl) => {
+          let q = quote_pg_ident(cname)
+          let multi_paths = match comp_paths_map.get(cname) {
+            Some(ps) => if ps.length() >= 2 { Some(ps) } else { None }
+            None => None
+          }
+          match multi_paths {
+            Some(ps) => {
+              let cond_buf = StringBuilder()
+              for pi = 0; pi < ps.length(); pi = pi + 1 {
+                if pi > 0 {
+                  cond_buf.write_string(" AND ")
+                }
+                cond_buf.write_string("_k._m\{ps[pi]}")
+              }
+              let joint_sql = joint_bool_anon.get(cname).unwrap_or("FALSE")
+              let single_sql = sb.get(cname).unwrap_or("FALSE")
+              buf.write_string(
+                ", \{q} = CASE WHEN (\{cond_buf.to_string()}) THEN \{joint_sql} WHEN _k._m\{ti} THEN \{single_sql} ELSE t.\{q} END",
+              )
+            }
+            None => {
+              let anon = anonymized_value_sql(
+                cdecl,
+                needs_unique.contains(cname),
+                sb.get(cname),
+              )
+              buf.write_string(
+                ", \{q} = CASE WHEN _k._m\{ti} THEN \{anon} ELSE t.\{q} END",
+              )
+            }
+          }
+          append_conditional_derived_acc_resets(
+            buf, derived_by_col, cname, cdecl, ti,
+          )
+        }
+        None => ()
+      }
+    }
+  }
+
+  buf.write_string(" FROM \"_erase_ids\" AS _k WHERE t.\"id\" = _k.\"id\"")
+
+  let blob_entries : Array[(Int32, String)] = []
+  for ti = 0; ti < targets.length(); ti = ti + 1 {
+    for bcol in targets[ti].blob_ref_cols {
+      blob_entries.push((ti, bcol))
+    }
+  }
+  if blob_entries.length() > 0 {
+    buf.write_string(" RETURNING ")
+    for i = 0; i < blob_entries.length(); i = i + 1 {
+      if i > 0 {
+        buf.write_string(", ")
+      }
+      let (ti, bcol) = blob_entries[i]
+      let qb = quote_pg_ident(bcol)
+      buf.write_string(
+        "CASE WHEN _k._m\{ti} THEN OLD.\{qb}::text ELSE NULL::text END",
+      )
+    }
+  }
+  SqlPlanOp::SubjectEraseTable(entity=spec.name(), sql=buf.to_string())
+}
+
+///|
 /// Collects ALL unique child/descendant entity ownership predicates (`(entity, where_sql_on_alias_e)`)
 /// reachable from `erasure_plan.targets`, `erasure_plan.guarded_child_refs`, AND multi-hop
 /// `erasure_plan.guarded_descendant_paths` (`DEF-C40-01`, `DEF-C45-01`).

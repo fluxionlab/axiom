@@ -219,6 +219,30 @@ fn transport_label_from_cause(
 }
 
 ///|
+/// Returns true iff `(entity, col)` is statically immutable (`Fact` or `ImmutableRef`
+/// and not in `ctx.mutable_cols`), ensuring a `subject_path` hop cannot mutate across subjects (`R3-C-01`).
+fn is_immutable_subject_hop_col(
+  ctx : CompileCtx,
+  entity : String,
+  col : String,
+) -> Bool {
+  let cr = @ontology.ColRef::new(entity, col)
+  match ctx.columns.get(cr) {
+    None => false
+    Some(cdecl) => {
+      let role_ok = match cdecl.role {
+        @ontology.ColumnRoleKind::Fact
+        | @ontology.ColumnRoleKind::ImmutableRef(..) => true
+        @ontology.ColumnRoleKind::Registered
+        | @ontology.ColumnRoleKind::State(..)
+        | @ontology.ColumnRoleKind::Derived => false
+      }
+      role_ok && !ctx.mutable_cols.contains(cr)
+    }
+  }
+}
+
+///|
 /// Resolves canonical `SubjectPathHop` chain for a `Personal(subject_entity, subject_path)` column
 /// using the exact same single-source hop resolution as `build_subject_erasure_plans`.
 fn resolve_personal_subject_hops(
@@ -246,8 +270,14 @@ fn resolve_personal_subject_hops(
     if !ctx.columns.contains(cr) {
       return None
     }
+    if !is_immutable_subject_hop_col(ctx, cur_ent, hop_col) {
+      return None
+    }
     match resolve_fk_target_entity(ctx, cur_ent, hop_col) {
       Some((next_ent, pref)) => {
+        if pref != "id" && !is_immutable_subject_hop_col(ctx, next_ent, pref) {
+          return None
+        }
         hops.push({
           from_entity: cur_ent,
           fk_col: hop_col,
@@ -1097,6 +1127,72 @@ fn FlowAcc::bump_trigger(
 }
 
 ///|
+/// Propagates confidentiality label `eff_lbl` across Graph 1 `closure_map` from
+/// `(target_ent, src_col)` to every downstream derived column `dcol` (`DEF-C40-03`, `R3-C-02`):
+/// - Updates `acc.col_write_pc[dcol]` and `acc.entity_update_pc[dcol.entity]`;
+/// - Enforces derived column sensitivity/visibility monotonicity;
+/// - If `dcol` is a `KeyedProjection` derived column, also bumps `acc.entity_born_pc[dcol.entity]`
+///   and verifies `eff_lbl.flows_to(entity_existence_label(all_policies, dcol.entity))`;
+/// - For cross-entity `dcol.entity != target_ent` with `!eff_lbl.is_bottom()`, verifies
+///   `eff_lbl.flows_to(entity_version_label(ctx, all_policies, dcol.entity))`.
+fn propagate_derived_privacy_flow(
+  ctx : CompileCtx,
+  all_policies : Array[@ontology.PolicySpec],
+  closure_map : Map[@ontology.ColRef, Array[@ontology.ColRef]],
+  inter_name : String,
+  decl_name : String,
+  target_ent : String,
+  src_col : String,
+  eff_lbl : ConfLabel,
+  op_kind : String,
+  acc : FlowAcc,
+) -> Unit raise PlanError {
+  let src_cr = @ontology.ColRef::new(target_ent, src_col)
+  for dcol in closure_map.get(src_cr).unwrap_or([]) {
+    acc.bump_col(dcol, eff_lbl)
+    FlowAcc::bump_ent(acc.entity_update_pc, dcol.entity, eff_lbl)
+    let d_lbl = target_col_confidentiality_label(
+      ctx,
+      all_policies,
+      dcol.entity,
+      dcol.col,
+    )
+    if eff_lbl.vis_level > d_lbl.vis_level ||
+      (eff_lbl.owners.length() > 0 && d_lbl.owners.length() == 0) {
+      raise PlanError::ImplicitConfidentialControlFlowLeak(
+        interaction=inter_name,
+        reason="decl '\{decl_name}' \{op_kind} '\{target_ent}.\{src_col}' (L=\{eff_lbl.describe()}) flowing via Graph 1 into derived column '\{dcol.entity}.\{dcol.col}' (\{d_lbl.describe()})",
+      )
+    }
+    let is_kp = match ctx.derived_defs.get(dcol) {
+      Some(@ontology.DerivedDef::KeyedProjection(..)) => true
+      _ => false
+    }
+    if is_kp {
+      FlowAcc::bump_ent(acc.entity_born_pc, dcol.entity, eff_lbl)
+      if !eff_lbl.is_bottom() {
+        let kp_exist_lbl = entity_existence_label(all_policies, dcol.entity)
+        if !eff_lbl.flows_to(kp_exist_lbl) {
+          raise PlanError::ImplicitConfidentialControlFlowLeak(
+            interaction=inter_name,
+            reason="decl '\{decl_name}' \{op_kind} '\{target_ent}.\{src_col}' (L=\{eff_lbl.describe()}) flowing via Graph 1 into KeyedProjection host '\{dcol.entity}' (existence label \{kp_exist_lbl.describe()})",
+          )
+        }
+      }
+    }
+    if dcol.entity != target_ent && !eff_lbl.is_bottom() {
+      let host_ver_lbl = entity_version_label(ctx, all_policies, dcol.entity)
+      if !eff_lbl.flows_to(host_ver_lbl) {
+        raise PlanError::ImplicitConfidentialControlFlowLeak(
+          interaction=inter_name,
+          reason="decl '\{decl_name}' \{op_kind} '\{target_ent}.\{src_col}' (L=\{eff_lbl.describe()}) flowing via Graph 1 into cross-entity derived column '\{dcol.entity}.\{dcol.col}', leaking observable _version on '\{dcol.entity}' (\{host_ver_lbl.describe()})",
+        )
+      }
+    }
+  }
+}
+
+///|
 /// Checks a `TransitionStmt` under ambient control-flow confidentiality label `pc`,
 /// enforcing `L_pc ⊔ L_rhs ⊑ L_target` on every field write, refusal code, birth existence,
 /// observable `_version` increment, and downstream trigger emission (`D-09.2` Q11, O2, `DEF-C8-02`,
@@ -1163,22 +1259,10 @@ fn check_stmt_privacy_flow(
       }
       let id_cr = @ontology.ColRef::new(target_ent, "id")
       acc.bump_col(id_cr, pc)
-      for dcol in closure_map.get(id_cr).unwrap_or([]) {
-        acc.bump_col(dcol, pc)
-        let d_lbl = target_col_confidentiality_label(
-          ctx,
-          all_policies,
-          dcol.entity,
-          dcol.col,
-        )
-        if pc.vis_level > d_lbl.vis_level ||
-          (pc.owners.length() > 0 && d_lbl.owners.length() == 0) {
-          raise PlanError::ImplicitConfidentialControlFlowLeak(
-            interaction=inter_name,
-            reason="decl '\{decl_name}' deletes '\{target_ent}' (L_pc=\{pc.describe()}) flowing via Graph 1 into derived column '\{dcol.entity}.\{dcol.col}' (\{d_lbl.describe()})",
-          )
-        }
-      }
+      propagate_derived_privacy_flow(
+        ctx, all_policies, closure_map, inter_name, decl_name, target_ent, "id",
+        pc, "deletes", acc,
+      )
       match ctx.entities.get(target_ent) {
         Some(ent_spec) =>
           for c in ent_spec.columns() {
@@ -1199,22 +1283,18 @@ fn check_stmt_privacy_flow(
                 }
                 let src_cr = @ontology.ColRef::new(target_ent, c.name)
                 acc.bump_col(src_cr, pc)
-                for dcol in closure_map.get(src_cr).unwrap_or([]) {
-                  acc.bump_col(dcol, pc)
-                  let d_lbl = target_col_confidentiality_label(
-                    ctx,
-                    all_policies,
-                    dcol.entity,
-                    dcol.col,
-                  )
-                  if pc.vis_level > d_lbl.vis_level ||
-                    (pc.owners.length() > 0 && d_lbl.owners.length() == 0) {
-                    raise PlanError::ImplicitConfidentialControlFlowLeak(
-                      interaction=inter_name,
-                      reason="decl '\{decl_name}' deletes '\{target_ent}.\{c.name}' (L_pc=\{pc.describe()}) flowing via Graph 1 into derived column '\{dcol.entity}.\{dcol.col}' (\{d_lbl.describe()})",
-                    )
-                  }
-                }
+                propagate_derived_privacy_flow(
+                  ctx,
+                  all_policies,
+                  closure_map,
+                  inter_name,
+                  decl_name,
+                  target_ent,
+                  c.name,
+                  pc,
+                  "deletes",
+                  acc,
+                )
               }
             }
           }
@@ -1224,7 +1304,7 @@ fn check_stmt_privacy_flow(
     @ontology.TransitionStmt::Patch(patches) => {
       // `DEF-C8-02`: Even an empty `Patch([])` on a birth-capable track (`MatchBorn` or
       // `MatchKeyOrBorn` outside `KeyOrBornBranch`) inserts a new row and triggers `Born` /
-      // `Outbox` / `ExternalProcess` / `Timer` / `CreatedIds` / `on_born` cascades.
+      // `Outbox` / `ExternalProcess` / `Timer` / `CreatedIds` / `on_born` cascades / Graph-1 IVM.
       if can_born {
         FlowAcc::bump_ent(acc.entity_born_pc, target_ent, pc)
         acc.bump_trigger(TriggerNode::Born(entity=target_ent), pc)
@@ -1235,6 +1315,12 @@ fn check_stmt_privacy_flow(
             reason="decl '\{decl_name}' conditionally creates row in entity '\{target_ent}' (existence label \{exist_lbl.describe()}) under confidential control-flow label L_pc=\{pc.describe()}",
           )
         }
+        let id_cr = @ontology.ColRef::new(target_ent, "id")
+        acc.bump_col(id_cr, pc)
+        propagate_derived_privacy_flow(
+          ctx, all_policies, closure_map, inter_name, decl_name, target_ent, "id",
+          pc, "creates", acc,
+        )
       }
       if patches.length() == 0 {
         return
@@ -1293,25 +1379,20 @@ fn check_stmt_privacy_flow(
             reason="decl '\{decl_name}' writes to '\{target_ent}.\{p.col()}' (\{tgt_lbl.describe()}) with L_pc=\{pc.describe()} ⊔ L_rhs=\{rhs_lbl.describe()} = \{eff_lbl.describe()} without explicit declassification",
           )
         }
-        // `DEF-C40-03`: Also verify every downstream derived column in Graph 1 transitive closure `F(w)`.
-        // Since `eff_lbl ⊑ tgt_lbl` already holds and Graph 1 `O1` proves subject+path composition
-        // across every Graph 1 edge, verify `vis_level` monotonicity and non-emptiness of `owners`.
-        for dcol in closure_map.get(src_cr).unwrap_or([]) {
-          acc.bump_col(dcol, eff_lbl)
-          let d_lbl = target_col_confidentiality_label(
-            ctx,
-            all_policies,
-            dcol.entity,
-            dcol.col,
-          )
-          if eff_lbl.vis_level > d_lbl.vis_level ||
-            (eff_lbl.owners.length() > 0 && d_lbl.owners.length() == 0) {
-            raise PlanError::ImplicitConfidentialControlFlowLeak(
-              interaction=inter_name,
-              reason="decl '\{decl_name}' writes '\{target_ent}.\{p.col()}' (L=\{eff_lbl.describe()}) flowing via Graph 1 into derived column '\{dcol.entity}.\{dcol.col}' (\{d_lbl.describe()})",
-            )
-          }
-        }
+        // `DEF-C40-03` + `R3-C-02`: Propagate `eff_lbl` across Graph 1 transitive closure `F(w)`
+        // into derived columns, cross-entity `entity_update_pc` / KP `entity_born_pc` / `_version`.
+        propagate_derived_privacy_flow(
+          ctx,
+          all_policies,
+          closure_map,
+          inter_name,
+          decl_name,
+          target_ent,
+          p.col(),
+          eff_lbl,
+          "writes",
+          acc,
+        )
         // Check literal state write via Set(LitString(st)) on a state column
         match p.kind() {
           @ontology.FieldPatchKind::Set(expr=@ontology.Expr::LitString(st), ..) => {
@@ -3431,8 +3512,28 @@ fn build_subject_erasure_plans(
                   reason="subject_path hop column '\{cur_ent}.\{hop_col}' does not exist",
                 )
               }
+              // `R3-C-01`: Every non-"id" hop column in `subject_path` MUST be statically immutable
+              // (`Fact | ImmutableRef` and not in `ctx.mutable_cols`) so subject ownership cannot
+              // be mutated across subjects to escape `erase_subject`.
+              if !is_immutable_subject_hop_col(ctx, cur_ent, hop_col) {
+                raise PlanError::InvalidPersonalSubjectPath(
+                  entity=ent_name,
+                  col=c.name,
+                  subject_entity~,
+                  reason="subject_path hop column '\{cur_ent}.\{hop_col}' must be immutable (Fact or ImmutableRef and never mutated) (R3-C-01)",
+                )
+              }
               match resolve_fk_target_entity(ctx, cur_ent, hop_col) {
                 Some((next_ent, pref)) => {
+                  if pref != "id" &&
+                    !is_immutable_subject_hop_col(ctx, next_ent, pref) {
+                    raise PlanError::InvalidPersonalSubjectPath(
+                      entity=ent_name,
+                      col=c.name,
+                      subject_entity~,
+                      reason="subject_path target parent_ref_col '\{next_ent}.\{pref}' must be immutable (R3-C-01)",
+                    )
+                  }
                   hops.push({
                     from_entity: cur_ent,
                     fk_col: hop_col,
@@ -3545,6 +3646,41 @@ fn build_subject_erasure_plans(
         blob_ref_cols: ReadOnlyArray::from_array(bcols),
         path_hops: ReadOnlyArray::from_array(hops),
       })
+    }
+
+    // `R3-C-05`: When `(subject_entity, entity)` has `>= 2` targets (multi-path same-table erasure,
+    // e.g. self-trade `buyer_id = seller_id = u1`), also validate the joint union of `personal_cols`
+    // across all targets of that entity for `NeqCols` `Bool` bipartiteness & external neighbor bounds.
+    let targets_by_ent : Map[String, Array[SubjectErasureTarget]] = Map([])
+    let ent_order : Array[String] = []
+    for tgt in targets {
+      match targets_by_ent.get(tgt.entity) {
+        Some(arr) => arr.push(tgt)
+        None => {
+          ent_order.push(tgt.entity)
+          targets_by_ent[tgt.entity] = [tgt]
+        }
+      }
+    }
+    for ent_name in ent_order {
+      let etgts = targets_by_ent[ent_name]
+      if etgts.length() >= 2 {
+        let union_cols : Array[String] = []
+        let seen_uc : Map[String, Bool] = Map([])
+        for t in etgts {
+          for pc in t.personal_cols {
+            if !seen_uc.contains(pc) {
+              seen_uc[pc] = true
+              union_cols.push(pc)
+            }
+          }
+        }
+        validate_erasure_target_cardinality_and_neq_bool(
+          ctx.entities[ent_name],
+          subj,
+          ReadOnlyArray::from_array(union_cols),
+        )
+      }
     }
 
     // Collect all direct (1-hop) and transitive multi-hop (k >= 1) FK/ImmutableRef/mutable_ref/Personal

@@ -2239,7 +2239,7 @@ async test "deact_s42_02_to_05: bidirectional Check deactivation, Many-cause fol
       now_ms=2000L,
     )
     assert_true(erase_res.subject_found)
-    assert_eq(erase_res.business_tables_erased, 7)
+    assert_eq(erase_res.business_tables_erased, 6)
     assert_eq(erase_res.internal_tables_erased, 6)
     eng.dismiss_external_receipt(receipt_id=unattr_rcpt.id, now_ms=2000L)
 
@@ -3080,7 +3080,7 @@ async test "deact_s42_08_09: M in {1, 20, 1000} O(1) SQL/params/templates for bi
     // Verify all compiled `erase_subject` SQL statements also have `0 Seq Scan` under
     // PostgreSQL `force_generic_plan` (defending against GIN/index generic-plan regression).
     let erase_ops = eng.compile_erase_subject_sql("deact_user")
-    assert_eq(erase_ops.length(), 14)
+    assert_eq(erase_ops.length(), 13)
     let gtx = pg.begin_transaction(@driver.IsolationLevel::ReadCommitted)
     let _ = gtx.execute("SET LOCAL plan_cache_mode = force_generic_plan", [])
     for eop in erase_ops {

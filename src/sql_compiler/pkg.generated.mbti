@@ -193,6 +193,8 @@ pub fn compile_set_kp_delta_cte(Int32, Bool, @ontology.EntitySpec, @ontology.Ent
 
 pub fn compile_set_update_with_change_op(@ontology.EntitySpec, ReadOnlyArray[SetBranchSpec], additive_branches? : ReadOnlyArray[SetBranchSpec], pre_ctes? : ReadOnlyArray[String], from_clause_sql? : String, reached_specs? : ReadOnlyArray[SetReachedSpec], ivm_ctes? : ReadOnlyArray[String], ivm_host_entities? : ReadOnlyArray[String], ext_key_ctes? : ReadOnlyArray[String], ext_key_tags? : ReadOnlyArray[String], kp_ctes? : ReadOnlyArray[String], kp_host_entities? : ReadOnlyArray[String], host_lock_order? : Map[String, Int32], return_state_col_idx? : Int32?, return_cause_pk_sql? : String?, return_old_watch_cols? : ReadOnlyArray[(String, Int32)], ivm_has_old_watch_json? : Bool, extra_old_match_col? : String?) -> SqlPlanOp
 
+pub fn compile_subject_erase_business_table_merged_op(@ontology.EntitySpec, ReadOnlyArray[@plan.SubjectErasureTarget]) -> SqlPlanOp
+
 pub fn compile_subject_erase_business_table_op(@ontology.EntitySpec, @plan.SubjectErasureTarget) -> SqlPlanOp
 
 pub fn compile_subject_erase_causal_root_table_op(@plan.SubjectErasurePlan, has_external_processes? : Bool) -> SqlPlanOp

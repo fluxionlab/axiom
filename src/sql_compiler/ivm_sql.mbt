@@ -1760,7 +1760,7 @@ pub fn compile_keyed_projection_delete_zero_op(
   let mcol = quote_pg_ident(kp_multiplicity_col_name())
   SqlPlanOp::IvmKeyedProjectionDeleteZero(
     host_entity~,
-    sql="DELETE FROM \{tbl} WHERE \"id\" = ANY($1::text[]) AND \{mcol} <= 0",
+    sql="DELETE FROM \{tbl} WHERE \"id\" = ANY($1::text[]) AND \{mcol} <= 0 RETURNING \"id\"",
   )
 }
 
@@ -1912,7 +1912,7 @@ pub fn compile_keyed_projection_merge_op(
   } else {
     ("", "")
   }
-  let sql = "WITH delta_rows AS (SELECT \{sel_buf.to_string()} FROM UNNEST(\{unnest_args.to_string()}) AS u(\{unnest_cols.to_string()}) ORDER BY u.kp_id COLLATE \"C\" ASC), upserted AS (INSERT INTO \{host_tbl} (\{ins_cols_buf.to_string()}) SELECT \{ins_vals_buf.to_string()} FROM delta_rows AS d LEFT JOIN LATERAL (SELECT \{chk_sel_buf.to_string()} FROM \{host_tbl} AS _p WHERE \{key_match_sql} LIMIT 1) AS _chk ON TRUE WHERE d.net_mult > 0 OR _chk._ex_id IS NOT NULL ON CONFLICT (\{conflict_buf.to_string()}) DO UPDATE SET \{upd_set_buf.to_string()} RETURNING \"id\" AS _row_id, \"_version\" AS _new_ver, \{mcol} AS _kp_mult\{kp_old_ret}) SELECT _row_id, _new_ver, _kp_mult\{kp_old_sel} FROM upserted ORDER BY _row_id COLLATE \"C\" ASC"
+  let sql = "WITH delta_rows AS (SELECT \{sel_buf.to_string()} FROM UNNEST(\{unnest_args.to_string()}) AS u(\{unnest_cols.to_string()}) ORDER BY u.kp_id COLLATE \"C\" ASC), upserted AS (INSERT INTO \{host_tbl} (\{ins_cols_buf.to_string()}) SELECT \{ins_vals_buf.to_string()} FROM delta_rows AS d LEFT JOIN LATERAL (SELECT \{chk_sel_buf.to_string()} FROM \{host_tbl} AS _p WHERE \{key_match_sql} LIMIT 1) AS _chk ON TRUE WHERE d.net_mult > 0 OR _chk._ex_id IS NOT NULL ON CONFLICT (\{conflict_buf.to_string()}) DO UPDATE SET \{upd_set_buf.to_string()} RETURNING \"id\" AS _row_id, \"_version\" AS _new_ver, \{mcol} AS _kp_mult, (OLD.\"id\" IS NULL) AS _is_born\{kp_old_ret}) SELECT _row_id, _new_ver, _kp_mult, _is_born\{kp_old_sel} FROM upserted ORDER BY _row_id COLLATE \"C\" ASC"
   SqlPlanOp::IvmKeyedProjectionMerge(host_entity~, sql~)
 }
 
@@ -2424,7 +2424,7 @@ pub fn compile_set_kp_delta_cte(
     ""
   }
   Some(
-    "kp_d_\{cte_idx} AS (SELECT \{sel_keys_buf.to_string()}, \{agg_sel_buf.to_string()} FROM \{src_cte} AS u GROUP BY \{grp_buf.to_string()} HAVING \{having_buf.to_string()}), kp_u_\{cte_idx} AS (INSERT INTO \{host_tbl} (\{ins_cols_buf.to_string()}) SELECT \{ins_vals_buf.to_string()} \{from_and_where} ORDER BY d._kp_id COLLATE \"C\" ASC ON CONFLICT (\{conflict_buf.to_string()}) DO UPDATE SET \{upd_set_buf.to_string()} RETURNING \"id\" AS _row_id, \"_version\" AS _new_ver, \{mcol} AS _kp_mult\{old_json_ret})",
+    "kp_d_\{cte_idx} AS (SELECT \{sel_keys_buf.to_string()}, \{agg_sel_buf.to_string()} FROM \{src_cte} AS u GROUP BY \{grp_buf.to_string()} HAVING \{having_buf.to_string()}), kp_u_\{cte_idx} AS (INSERT INTO \{host_tbl} (\{ins_cols_buf.to_string()}) SELECT \{ins_vals_buf.to_string()} \{from_and_where} ORDER BY d._kp_id COLLATE \"C\" ASC ON CONFLICT (\{conflict_buf.to_string()}) DO UPDATE SET \{upd_set_buf.to_string()} RETURNING \"id\" AS _row_id, \"_version\" AS _new_ver, \{mcol} AS _kp_mult, (OLD.\"id\" IS NULL) AS _is_born\{old_json_ret})",
   )
 }
 

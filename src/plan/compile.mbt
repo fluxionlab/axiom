@@ -315,8 +315,14 @@ fn validate_partial_unique_where_expr(
                   entity~,
                   col~,
                 )
-              @ontology.FieldSensitivity::Public
-              | @ontology.FieldSensitivity::Personal(..) => ()
+              @ontology.FieldSensitivity::Personal(subject_entity~, ..) =>
+                raise PlanError::InvalidPersonalSubjectPath(
+                  entity~,
+                  col~,
+                  subject_entity~,
+                  reason="PartialUnique '\{uq_name}' where_expr cannot reference Personal column '\{entity}.\{col}' because subject erasure anonymization could pull excluded rows into the partial unique index and trigger PG 23505 (R3-C-03)",
+                )
+              @ontology.FieldSensitivity::Public => ()
             }
             if !is_partial_unique_scalar_col_type(cdecl.value_type) {
               raise PlanError::InvalidCauseTrigger(
