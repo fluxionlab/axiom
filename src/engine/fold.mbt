@@ -1561,6 +1561,9 @@ fn execute_layer_fold(
       if in_f {
         for u, _ in b_anc {
           let iu = invs[u]
+          if iu.decl.pure_born || iu.decl.key_or_born {
+            lb_cells[(iu.decl.target_ent, iu.target_pk, "id")] = true
+          }
           for wc, _ in iu.decl.all_w_cols {
             if wc.entity == iu.decl.target_ent {
               lb_cells[(wc.entity, iu.target_pk, wc.col)] = true

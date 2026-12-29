@@ -75,11 +75,14 @@ fn target_col_confidentiality_level(
 
 ///|
 /// Computes the confidentiality level of an `@ontology.Expr` (exhaustive, zero wildcards, `N-14`).
+/// `arg_field_lvl` carries the confidentiality level of the enclosing declaration's `param_expr`
+/// (`0` when `param_expr` is `None`, i.e., external caller-supplied batch field, `C-01`).
 fn expr_confidentiality_level(
   ctx : CompileCtx,
   all_policies : Array[@ontology.PolicySpec],
   expr : @ontology.Expr,
   declassified : Map[@ontology.ColRef, Bool],
+  arg_field_lvl~ : Int32 = 0,
 ) -> Int32 {
   match expr {
     @ontology.Expr::LitInt(_)
@@ -88,55 +91,113 @@ fn expr_confidentiality_level(
     | @ontology.Expr::LitBool(_)
     | @ontology.Expr::LitNull
     | @ontology.Expr::Param(_)
-    | @ontology.Expr::ArgField(_)
     | @ontology.Expr::TargetPk
     | @ontology.Expr::CausePk
     | @ontology.Expr::CallerId
     | @ontology.Expr::NowMs
     | @ontology.Expr::JoinCol(..) => 0
+    @ontology.Expr::ArgField(_) => arg_field_lvl
     @ontology.Expr::TargetCol(entity~, col~)
     | @ontology.Expr::CauseCol(entity~, col~) =>
       col_confidentiality_level(ctx, all_policies, entity, col, declassified)
-    @ontology.Expr::EntityCol(entity~, row_id_expr~, col~) =>
+    @ontology.Expr::EntityCol(entity~, row_id_expr~, col~) => {
+      let row_lvl : Int32 = if declassified.contains(
+          @ontology.ColRef::new(entity, col),
+        ) {
+        0
+      } else if entity_blocks_unfiltered_entity_col(all_policies, entity) {
+        1
+      } else {
+        0
+      }
       max_level(
-        expr_confidentiality_level(ctx, all_policies, row_id_expr, declassified),
-        col_confidentiality_level(ctx, all_policies, entity, col, declassified),
+        expr_confidentiality_level(
+          ctx,
+          all_policies,
+          row_id_expr,
+          declassified,
+          arg_field_lvl~,
+        ),
+        max_level(
+          col_confidentiality_level(
+            ctx, all_policies, entity, col, declassified,
+          ),
+          row_lvl,
+        ),
       )
+    }
     @ontology.Expr::Unary(_, inner) =>
-      expr_confidentiality_level(ctx, all_policies, inner, declassified)
+      expr_confidentiality_level(
+        ctx,
+        all_policies,
+        inner,
+        declassified,
+        arg_field_lvl~,
+      )
     @ontology.Expr::Binary(_, lhs, rhs) =>
       max_level(
-        expr_confidentiality_level(ctx, all_policies, lhs, declassified),
-        expr_confidentiality_level(ctx, all_policies, rhs, declassified),
+        expr_confidentiality_level(
+          ctx,
+          all_policies,
+          lhs,
+          declassified,
+          arg_field_lvl~,
+        ),
+        expr_confidentiality_level(
+          ctx,
+          all_policies,
+          rhs,
+          declassified,
+          arg_field_lvl~,
+        ),
       )
     @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) =>
       max_level(
-        expr_confidentiality_level(ctx, all_policies, cond, declassified),
+        expr_confidentiality_level(
+          ctx,
+          all_policies,
+          cond,
+          declassified,
+          arg_field_lvl~,
+        ),
         max_level(
-          expr_confidentiality_level(ctx, all_policies, then_expr, declassified),
-          expr_confidentiality_level(ctx, all_policies, else_expr, declassified),
+          expr_confidentiality_level(
+            ctx,
+            all_policies,
+            then_expr,
+            declassified,
+            arg_field_lvl~,
+          ),
+          expr_confidentiality_level(
+            ctx,
+            all_policies,
+            else_expr,
+            declassified,
+            arg_field_lvl~,
+          ),
         ),
       )
-    @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
-      // `VisibleOr` is a policy-guarded projection; its confidentiality is bounded by
-      // `fallback` unless `col_expr` illegally touches a `Secret` column.
-      let mut sec_lvl = 0
-      for cr in @ontology.extract_expr_reads(col_expr) {
-        match ctx.columns.get(cr) {
-          Some(cdecl) =>
-            match cdecl.sensitivity {
-              @ontology.FieldSensitivity::Secret => sec_lvl = 2
-              @ontology.FieldSensitivity::Public
-              | @ontology.FieldSensitivity::Personal(..) => ()
-            }
-          None => ()
-        }
-      }
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) =>
+      // `C-05`: Write-side `VisibleOr` MUST propagate full confidentiality of BOTH `col_expr`
+      // and `fallback` (covering `Secret`, `Personal`, `shows_cols`-hidden, `CountOnly`,
+      // row-policy `EntityCol`, and `ArgField`) so `Personal` or restricted data can never
+      // be downgraded into a `Public` column via write-side `VisibleOr`.
       max_level(
-        sec_lvl,
-        expr_confidentiality_level(ctx, all_policies, fallback, declassified),
+        expr_confidentiality_level(
+          ctx,
+          all_policies,
+          col_expr,
+          declassified,
+          arg_field_lvl~,
+        ),
+        expr_confidentiality_level(
+          ctx,
+          all_policies,
+          fallback,
+          declassified,
+          arg_field_lvl~,
+        ),
       )
-    }
   }
 }
 
@@ -228,6 +289,258 @@ fn entity_existence_level(
 }
 
 ///|
+/// Returns `true` iff `entity` carries row-level / row-access protection that an unfiltered
+/// write-side `Expr::EntityCol` subquery would bypass (`C-04` + `N-01`):
+/// - `entity_existence_level(all_policies, entity) > 0` (every positive policy restricts rows);
+/// - ANY `PolicyMode::OnlyToExclude` policy (conjunctively excludes rows even with `AllowAll`);
+/// - `CountOnly` mode (no `Allow`/`OnlyBy` policy; callers may only observe aggregate counts).
+/// Entities with zero policies or with an `Allow(AllowAll)` policy and no `OnlyToExclude`
+/// (e.g. `deact_user` in `deactivation_vertical_slice_test`) return `false`.
+fn entity_blocks_unfiltered_entity_col(
+  all_policies : Array[@ontology.PolicySpec],
+  entity : String,
+) -> Bool {
+  if entity_existence_level(all_policies, entity) > 0 {
+    return true
+  }
+  let mut has_allow_or_onlyby = false
+  let mut has_count_only = false
+  for pol in all_policies {
+    if pol.entity != entity {
+      continue
+    }
+    match pol.mode {
+      @ontology.PolicyMode::Allow | @ontology.PolicyMode::OnlyBy(..) =>
+        has_allow_or_onlyby = true
+      @ontology.PolicyMode::CountOnly => has_count_only = true
+      @ontology.PolicyMode::OnlyToExclude => return true
+    }
+  }
+  has_count_only && !has_allow_or_onlyby
+}
+
+///|
+/// Exhaustively rejects any un-declassified write-side `Expr::EntityCol` targeting either:
+/// - a row-policy / `OnlyToExclude` / `CountOnly` protected entity (`C-04` + `N-01`), OR
+/// - a `Personal` / `shows_cols`-hidden column (`level == 1`) on an `AllowAll` entity,
+/// blocking cross-tenant / cross-subject reads even when writing into same-level (`level 1 -> 1`)
+/// or higher-level (`level 1 -> 2`) columns.
+fn check_no_unfiltered_entity_col_in_expr(
+  ctx : CompileCtx,
+  all_policies : Array[@ontology.PolicySpec],
+  inter_name : String,
+  decl_name : String,
+  expr : @ontology.Expr,
+  declassified : Map[@ontology.ColRef, Bool],
+) -> Unit raise PlanError {
+  match expr {
+    @ontology.Expr::LitInt(_)
+    | @ontology.Expr::LitDecimal(..)
+    | @ontology.Expr::LitString(_)
+    | @ontology.Expr::LitBool(_)
+    | @ontology.Expr::LitNull
+    | @ontology.Expr::TargetCol(..)
+    | @ontology.Expr::CauseCol(..)
+    | @ontology.Expr::JoinCol(..)
+    | @ontology.Expr::Param(_)
+    | @ontology.Expr::ArgField(_)
+    | @ontology.Expr::TargetPk
+    | @ontology.Expr::CausePk
+    | @ontology.Expr::CallerId
+    | @ontology.Expr::NowMs => ()
+    @ontology.Expr::EntityCol(entity~, row_id_expr~, col~) => {
+      check_no_unfiltered_entity_col_in_expr(
+        ctx, all_policies, inter_name, decl_name, row_id_expr, declassified,
+      )
+      let cr = @ontology.ColRef::new(entity, col)
+      if !declassified.contains(cr) {
+        if entity_blocks_unfiltered_entity_col(all_policies, entity) {
+          raise PlanError::ImplicitConfidentialControlFlowLeak(
+            interaction=inter_name,
+            reason="decl '\{decl_name}' reads policy-restricted entity '\{entity}.\{col}' via write-side EntityCol without explicit declassification (cross-tenant row-policy bypass, C-04/N-01)",
+          )
+        }
+        let col_lvl = col_confidentiality_level(
+          ctx, all_policies, entity, col, declassified,
+        )
+        if col_lvl == 1 {
+          raise PlanError::ImplicitConfidentialControlFlowLeak(
+            interaction=inter_name,
+            reason="decl '\{decl_name}' reads Personal/policy-hidden column '\{entity}.\{col}' via write-side EntityCol without explicit declassification (cross-subject/column-policy bypass, C-04/N-01)",
+          )
+        }
+      }
+    }
+    @ontology.Expr::Unary(_, inner) =>
+      check_no_unfiltered_entity_col_in_expr(
+        ctx, all_policies, inter_name, decl_name, inner, declassified,
+      )
+    @ontology.Expr::Binary(_, lhs, rhs) => {
+      check_no_unfiltered_entity_col_in_expr(
+        ctx, all_policies, inter_name, decl_name, lhs, declassified,
+      )
+      check_no_unfiltered_entity_col_in_expr(
+        ctx, all_policies, inter_name, decl_name, rhs, declassified,
+      )
+    }
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
+      check_no_unfiltered_entity_col_in_expr(
+        ctx, all_policies, inter_name, decl_name, cond, declassified,
+      )
+      check_no_unfiltered_entity_col_in_expr(
+        ctx, all_policies, inter_name, decl_name, then_expr, declassified,
+      )
+      check_no_unfiltered_entity_col_in_expr(
+        ctx, all_policies, inter_name, decl_name, else_expr, declassified,
+      )
+    }
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
+      check_no_unfiltered_entity_col_in_expr(
+        ctx, all_policies, inter_name, decl_name, col_expr, declassified,
+      )
+      check_no_unfiltered_entity_col_in_expr(
+        ctx, all_policies, inter_name, decl_name, fallback, declassified,
+      )
+    }
+  }
+}
+
+///|
+fn check_no_unfiltered_entity_col_in_policy_expr(
+  ctx : CompileCtx,
+  all_policies : Array[@ontology.PolicySpec],
+  inter_name : String,
+  decl_name : String,
+  pe : @ontology.PolicyExpr,
+  declassified : Map[@ontology.ColRef, Bool],
+) -> Unit raise PlanError {
+  match pe {
+    @ontology.PolicyExpr::AllowAll
+    | @ontology.PolicyExpr::DenyAll
+    | @ontology.PolicyExpr::OnlyToExclude
+    | @ontology.PolicyExpr::OnlyBy(..) => ()
+    @ontology.PolicyExpr::Predicate(expr)
+    | @ontology.PolicyExpr::IsLive(subject_expr=expr, ..)
+    | @ontology.PolicyExpr::IsLiveEntity(subject_expr=expr, ..) =>
+      check_no_unfiltered_entity_col_in_expr(
+        ctx, all_policies, inter_name, decl_name, expr, declassified,
+      )
+    @ontology.PolicyExpr::And(a, b) | @ontology.PolicyExpr::Or(a, b) => {
+      check_no_unfiltered_entity_col_in_policy_expr(
+        ctx, all_policies, inter_name, decl_name, a, declassified,
+      )
+      check_no_unfiltered_entity_col_in_policy_expr(
+        ctx, all_policies, inter_name, decl_name, b, declassified,
+      )
+    }
+    @ontology.PolicyExpr::Not(inner) =>
+      check_no_unfiltered_entity_col_in_policy_expr(
+        ctx, all_policies, inter_name, decl_name, inner, declassified,
+      )
+    @ontology.PolicyExpr::Has(predicate~, ..) =>
+      check_no_unfiltered_entity_col_in_policy_expr(
+        ctx, all_policies, inter_name, decl_name, predicate, declassified,
+      )
+  }
+}
+
+///|
+fn check_no_unfiltered_entity_col_in_stmt(
+  ctx : CompileCtx,
+  all_policies : Array[@ontology.PolicySpec],
+  inter_name : String,
+  decl_name : String,
+  stmt : @ontology.TransitionStmt,
+  declassified : Map[@ontology.ColRef, Bool],
+) -> Unit raise PlanError {
+  match stmt {
+    @ontology.TransitionStmt::Skip | @ontology.TransitionStmt::Refuse(..) => ()
+    @ontology.TransitionStmt::Patch(patches) =>
+      for p in patches {
+        match p.kind() {
+          @ontology.FieldPatchKind::Set(expr~, ..) =>
+            check_no_unfiltered_entity_col_in_expr(
+              ctx, all_policies, inter_name, decl_name, expr, declassified,
+            )
+          @ontology.FieldPatchKind::AddDelta(delta~) =>
+            check_no_unfiltered_entity_col_in_expr(
+              ctx, all_policies, inter_name, decl_name, delta, declassified,
+            )
+          @ontology.FieldPatchKind::SetState(..) => ()
+        }
+      }
+    @ontology.TransitionStmt::Branch(cond~, then_branch~, else_branch~) => {
+      check_no_unfiltered_entity_col_in_expr(
+        ctx, all_policies, inter_name, decl_name, cond, declassified,
+      )
+      check_no_unfiltered_entity_col_in_stmt(
+        ctx, all_policies, inter_name, decl_name, then_branch, declassified,
+      )
+      check_no_unfiltered_entity_col_in_stmt(
+        ctx, all_policies, inter_name, decl_name, else_branch, declassified,
+      )
+    }
+    @ontology.TransitionStmt::KeyOrBornBranch(on_born~, on_existing~) => {
+      check_no_unfiltered_entity_col_in_stmt(
+        ctx, all_policies, inter_name, decl_name, on_born, declassified,
+      )
+      check_no_unfiltered_entity_col_in_stmt(
+        ctx, all_policies, inter_name, decl_name, on_existing, declassified,
+      )
+    }
+  }
+}
+
+///|
+fn check_no_unfiltered_entity_col_in_decl(
+  ctx : CompileCtx,
+  all_policies : Array[@ontology.PolicySpec],
+  inter_name : String,
+  decl_name : String,
+  match_spec : @ontology.MatchSpec,
+  order : @ontology.OrderSpec?,
+  param_expr : @ontology.Expr?,
+  body : @ontology.TransitionStmt,
+  declassified : Map[@ontology.ColRef, Bool],
+) -> Unit raise PlanError {
+  match match_spec {
+    @ontology.MatchSpec::MatchByColEq(extra_filter=Some(ef), ..) =>
+      check_no_unfiltered_entity_col_in_expr(
+        ctx, all_policies, inter_name, decl_name, ef, declassified,
+      )
+    @ontology.MatchSpec::MatchBorn(id_expr~)
+    | @ontology.MatchSpec::MatchKeyOrBorn(id_expr~) =>
+      check_no_unfiltered_entity_col_in_expr(
+        ctx, all_policies, inter_name, decl_name, id_expr, declassified,
+      )
+    @ontology.MatchSpec::MatchByColEq(extra_filter=None, ..)
+    | @ontology.MatchSpec::MatchUpFk(..)
+    | @ontology.MatchSpec::MatchSelf
+    | @ontology.MatchSpec::MatchConst(..) => ()
+  }
+  match order {
+    Some(@ontology.OrderSpec::ArgOrder(expr~)) =>
+      check_no_unfiltered_entity_col_in_expr(
+        ctx, all_policies, inter_name, decl_name, expr, declassified,
+      )
+    Some(@ontology.OrderSpec::ConstOrder(_))
+    | Some(@ontology.OrderSpec::TargetColOrder(..))
+    | Some(@ontology.OrderSpec::CauseColOrder(..))
+    | None => ()
+  }
+  match param_expr {
+    Some(pe) =>
+      check_no_unfiltered_entity_col_in_expr(
+        ctx, all_policies, inter_name, decl_name, pe, declassified,
+      )
+    None => ()
+  }
+  check_no_unfiltered_entity_col_in_stmt(
+    ctx, all_policies, inter_name, decl_name, body, declassified,
+  )
+}
+
+///|
 /// Returns true iff an entity's `_version` column is observable at level 0 (Public).
 fn entity_version_level(
   ctx : CompileCtx,
@@ -239,12 +552,13 @@ fn entity_version_level(
 }
 
 ///|
-/// Accumulator tracking maximum `pc` reaching each entity's birth/update/state-entry
+/// Accumulator tracking maximum `pc` reaching each entity's birth/update/state-entry/column-write
 /// during static non-interference analysis of one interaction.
 priv struct FlowAcc {
   entity_born_pc : Map[String, Int32]
   entity_update_pc : Map[String, Int32]
   trigger_pc : Map[TriggerNode, Int32]
+  col_write_pc : Map[@ontology.ColRef, Int32]
 }
 
 ///|
@@ -252,6 +566,18 @@ fn FlowAcc::bump_ent(m : Map[String, Int32], ent : String, lvl : Int32) -> Unit 
   let prev = m.get(ent).unwrap_or(0)
   if lvl > prev {
     m[ent] = lvl
+  }
+}
+
+///|
+fn FlowAcc::bump_col(
+  self : FlowAcc,
+  cr : @ontology.ColRef,
+  lvl : Int32,
+) -> Unit {
+  let prev = self.col_write_pc.get(cr).unwrap_or(0)
+  if lvl > prev {
+    self.col_write_pc[cr] = lvl
   }
 }
 
@@ -284,6 +610,7 @@ fn check_stmt_privacy_flow(
   stmt : @ontology.TransitionStmt,
   pc : Int32,
   declassified : Map[@ontology.ColRef, Bool],
+  arg_field_lvl : Int32,
   acc : FlowAcc,
 ) -> Unit raise PlanError {
   match stmt {
@@ -331,15 +658,29 @@ fn check_stmt_privacy_flow(
         )
         let rhs_lvl = match p.kind() {
           @ontology.FieldPatchKind::Set(expr~, ..) =>
-            expr_confidentiality_level(ctx, all_policies, expr, declassified)
+            expr_confidentiality_level(
+              ctx,
+              all_policies,
+              expr,
+              declassified,
+              arg_field_lvl~,
+            )
           @ontology.FieldPatchKind::AddDelta(delta~) =>
-            expr_confidentiality_level(ctx, all_policies, delta, declassified)
+            expr_confidentiality_level(
+              ctx,
+              all_policies,
+              delta,
+              declassified,
+              arg_field_lvl~,
+            )
           @ontology.FieldPatchKind::SetState(state~) => {
             acc.bump_trigger(TriggerNode::Enters(entity=target_ent, state~), pc)
             0
           }
         }
         let eff_lvl = max_level(pc, rhs_lvl)
+        let src_cr = @ontology.ColRef::new(target_ent, p.col())
+        acc.bump_col(src_cr, eff_lvl)
         if eff_lvl > tgt_lvl {
           raise PlanError::ImplicitConfidentialControlFlowLeak(
             interaction=inter_name,
@@ -347,8 +688,8 @@ fn check_stmt_privacy_flow(
           )
         }
         // `DEF-C40-03`: Also verify every downstream derived column in Graph 1 transitive closure `F(w)`
-        let src_cr = @ontology.ColRef::new(target_ent, p.col())
         for dcol in closure_map.get(src_cr).unwrap_or([]) {
+          acc.bump_col(dcol, eff_lvl)
           let d_lvl = target_col_confidentiality_level(
             ctx,
             all_policies,
@@ -383,21 +724,25 @@ fn check_stmt_privacy_flow(
     }
     @ontology.TransitionStmt::Branch(cond~, then_branch~, else_branch~) => {
       let c_lvl = expr_confidentiality_level(
-        ctx, all_policies, cond, declassified,
+        ctx,
+        all_policies,
+        cond,
+        declassified,
+        arg_field_lvl~,
       )
       let next_pc = max_level(pc, c_lvl)
-      // If a confidential condition decides between patching and skipping/refusing,
+      // If a confidential condition or ambient `L_pc` decides between patching and skipping/refusing,
       // observable `_version` increment leaks the confidential branch even when the
-      // patch only mutates a confidential column (`codex-review-r4 #9`).
-      if c_lvl > 0 && !is_pure_born {
+      // patch only mutates a confidential column (`codex-review-r4 #9`, `C-01`).
+      if next_pc > 0 && !is_pure_born {
         let both_patch = stmt_always_patches_target(then_branch) &&
           stmt_always_patches_target(else_branch)
         if !both_patch {
           let ver_lvl = entity_version_level(ctx, all_policies, target_ent)
-          if c_lvl > ver_lvl {
+          if next_pc > ver_lvl {
             raise PlanError::ImplicitConfidentialControlFlowLeak(
               interaction=inter_name,
-              reason="decl '\{decl_name}' branches asymmetrically (patch vs skip/refuse) on confidential guard (L_pc=\{c_lvl}), leaking observable _version on '\{target_ent}'",
+              reason="decl '\{decl_name}' branches asymmetrically (patch vs skip/refuse) under confidential label (L_pc=\{next_pc}), leaking observable _version on '\{target_ent}'",
             )
           }
         }
@@ -405,24 +750,63 @@ fn check_stmt_privacy_flow(
       check_stmt_privacy_flow(
         ctx, all_policies, closure_map, inter_name, decl_name, target_ent, is_pure_born,
         is_key_or_born, row_selection_is_conditional, then_branch, next_pc, declassified,
-        acc,
+        arg_field_lvl, acc,
       )
       check_stmt_privacy_flow(
         ctx, all_policies, closure_map, inter_name, decl_name, target_ent, is_pure_born,
         is_key_or_born, row_selection_is_conditional, else_branch, next_pc, declassified,
-        acc,
+        arg_field_lvl, acc,
       )
     }
     @ontology.TransitionStmt::KeyOrBornBranch(on_born~, on_existing~) => {
       check_stmt_privacy_flow(
         ctx, all_policies, closure_map, inter_name, decl_name, target_ent, true,
-        true, row_selection_is_conditional, on_born, pc, declassified, acc,
+        true, row_selection_is_conditional, on_born, pc, declassified, arg_field_lvl,
+        acc,
       )
       check_stmt_privacy_flow(
         ctx, all_policies, closure_map, inter_name, decl_name, target_ent, false,
-        true, row_selection_is_conditional, on_existing, pc, declassified, acc,
+        true, row_selection_is_conditional, on_existing, pc, declassified, arg_field_lvl,
+        acc,
       )
     }
+  }
+}
+
+///|
+/// Computes the confidentiality label contributed by an `OrderSpec` (`C-01`, exhaustive over all 4 variants).
+fn decl_order_pc(
+  ctx : CompileCtx,
+  all_policies : Array[@ontology.PolicySpec],
+  target_ent : String,
+  cause_ent : String,
+  is_action : Bool,
+  order : @ontology.OrderSpec?,
+  declassified : Map[@ontology.ColRef, Bool],
+  arg_field_lvl : Int32,
+) -> Int32 {
+  match order {
+    None | Some(@ontology.OrderSpec::ConstOrder(_)) => 0
+    Some(@ontology.OrderSpec::TargetColOrder(col~)) =>
+      col_confidentiality_level(
+        ctx, all_policies, target_ent, col, declassified,
+      )
+    Some(@ontology.OrderSpec::CauseColOrder(col~)) =>
+      if is_action {
+        0
+      } else {
+        col_confidentiality_level(
+          ctx, all_policies, cause_ent, col, declassified,
+        )
+      }
+    Some(@ontology.OrderSpec::ArgOrder(expr~)) =>
+      expr_confidentiality_level(
+        ctx,
+        all_policies,
+        expr,
+        declassified,
+        arg_field_lvl~,
+      )
   }
 }
 
@@ -438,6 +822,7 @@ fn decl_guard_pc(
   from_states : ReadOnlyArray[String]?,
   valid_from_states : ReadOnlyArray[String]?,
   declassified : Map[@ontology.ColRef, Bool],
+  arg_field_lvl : Int32,
 ) -> (Int32, Bool) {
   let mut pc : Int32 = 0
   let mut conditional_sel = false
@@ -481,7 +866,11 @@ fn decl_guard_pc(
       match extra_filter {
         Some(ef) => {
           let ef_lvl = expr_confidentiality_level(
-            ctx, all_policies, ef, declassified,
+            ctx,
+            all_policies,
+            ef,
+            declassified,
+            arg_field_lvl~,
           )
           if ef_lvl > 0 {
             pc = max_level(pc, ef_lvl)
@@ -512,7 +901,11 @@ fn decl_guard_pc(
     @ontology.MatchSpec::MatchBorn(id_expr~)
     | @ontology.MatchSpec::MatchKeyOrBorn(id_expr~) => {
       let id_lvl = expr_confidentiality_level(
-        ctx, all_policies, id_expr, declassified,
+        ctx,
+        all_policies,
+        id_expr,
+        declassified,
+        arg_field_lvl~,
       )
       if id_lvl > 0 {
         pc = max_level(pc, id_lvl)
@@ -525,13 +918,47 @@ fn decl_guard_pc(
 }
 
 ///|
+/// Checks that every state column on `entity` declaring `state_val` has confidentiality level 0.
+fn check_state_val_col_public(
+  ctx : CompileCtx,
+  all_policies : Array[@ontology.PolicySpec],
+  entity : String,
+  state_val : String,
+  context : String,
+) -> Unit raise PlanError {
+  let empty_declass : Map[@ontology.ColRef, Bool] = Map([])
+  for sc in ctx.entity_state_cols.get(entity).unwrap_or([]) {
+    let matches_st = match ctx.state_col_states.get((entity, sc)) {
+      Some(st_set) => st_set.contains(state_val)
+      None => true
+    }
+    if matches_st {
+      let lvl = col_confidentiality_level(
+        ctx, all_policies, entity, sc, empty_declass,
+      )
+      if lvl > 0 {
+        raise PlanError::ImplicitConfidentialControlFlowLeak(
+          interaction=context,
+          reason="\{context} depends on confidential/hidden state column '\{entity}.\{sc}' (level \{lvl}) for state '\{state_val}' (C-03)",
+        )
+      }
+    }
+  }
+}
+
+///|
 /// Validates static explicit + implicit control-flow confidentiality (`L_pc`) across all
-/// interactions, reachable cascade rules, activated `GateDecl`s, and all non-Unit `OutcomeSpec`
-/// constructors (`D-09.2` Q11, O2, `codex-review-r4 #9`).
+/// interactions (including synthetic `TimerDecl` interactions, `C-02`), reachable cascade rules,
+/// activated `GateDecl`s, all non-Unit `OutcomeSpec` constructors, and all async ports
+/// (`OutboxDecl`, `ExternalProcessDecl`, `TimerDecl`, `C-03`) (`D-09.2` Q11, O2, `D-04`).
 fn validate_all_interactions_privacy_flow(
   ctx : CompileCtx,
   all_policies : Array[@ontology.PolicySpec],
   closure_map : Map[@ontology.ColRef, Array[@ontology.ColRef]],
+  timer_targets : Array[ValidatedTimerTarget],
+  all_outboxes : Array[@ontology.OutboxDecl],
+  all_timers : Array[@ontology.TimerDecl],
+  all_external_processes : Array[@ontology.ExternalProcessDecl],
 ) -> Unit raise PlanError {
   // Index cascade rules by cause trigger node for fixed-point label propagation
   let rules_by_trigger : Map[TriggerNode, Array[@ontology.CascadeRuleDecl]] = Map([],
@@ -548,19 +975,39 @@ fn validate_all_interactions_privacy_flow(
     }
   }
 
+  // Include both declared interactions AND synthetic `TimerDecl` interactions (`C-02`).
+  let checked_interactions : Array[@ontology.InteractionDecl] = []
   for inter in ctx.all_interactions {
+    checked_interactions.push(inter)
+  }
+  for tt in timer_targets {
+    match tt.synthetic {
+      Some((syn_inter, _)) => checked_interactions.push(syn_inter)
+      None => ()
+    }
+  }
+
+  for inter in checked_interactions {
     let declassified : Map[@ontology.ColRef, Bool] = Map([])
     for dcr in inter.declassified_cols {
       declassified[dcr] = true
     }
 
-    // `DEF-C40-03`: Include `InteractionDecl.caller_policy` in `L_pc` analysis.
+    // `DEF-C40-03` + `C-04`: Include `InteractionDecl.caller_policy` in `L_pc` & EntityCol analysis.
     // Because `caller_policy` emits a public `AdmissionDenied` error when false, reading any
-    // confidential (`Secret` or policy-hidden/`Personal`) column without `declassified_cols`
-    // creates a public refusal/control-flow oracle (`Q11` + `O2`).
+    // confidential (`Secret` or policy-hidden/`Personal`) column or row-policy-protected entity
+    // without `declassified_cols` creates a public refusal/control-flow oracle (`Q11` + `O2`).
     let mut base_pc : Int32 = 0
     match inter.caller_policy {
       Some(cp) => {
+        check_no_unfiltered_entity_col_in_policy_expr(
+          ctx,
+          all_policies,
+          inter.name,
+          "caller_policy",
+          cp,
+          declassified,
+        )
         let cp_lvl = policy_expr_confidentiality_level(
           ctx, all_policies, cp, declassified,
         )
@@ -579,10 +1026,22 @@ fn validate_all_interactions_privacy_flow(
       entity_born_pc: Map([]),
       entity_update_pc: Map([]),
       trigger_pc: Map([]),
+      col_write_pc: Map([]),
     }
 
     // 1. Validate every root action on the interaction
     for act in inter.actions {
+      check_no_unfiltered_entity_col_in_decl(
+        ctx,
+        all_policies,
+        inter.name,
+        act.name(),
+        act.match_spec(),
+        act.order(),
+        act.param_expr(),
+        act.body(),
+        declassified,
+      )
       let is_pure_born = match act.match_spec() {
         @ontology.MatchSpec::MatchBorn(..) => true
         @ontology.MatchSpec::MatchKeyOrBorn(..)
@@ -599,6 +1058,11 @@ fn validate_all_interactions_privacy_flow(
         | @ontology.MatchSpec::MatchSelf
         | @ontology.MatchSpec::MatchConst(..) => false
       }
+      let arg_field_lvl = match act.param_expr() {
+        Some(pe) =>
+          expr_confidentiality_level(ctx, all_policies, pe, declassified)
+        None => 0
+      }
       let (g_pc, cond_sel) = decl_guard_pc(
         ctx,
         all_policies,
@@ -609,7 +1073,19 @@ fn validate_all_interactions_privacy_flow(
         act.from_states(),
         act.valid_from_states(),
         declassified,
+        arg_field_lvl,
       )
+      let order_pc = decl_order_pc(
+        ctx,
+        all_policies,
+        act.target_ent(),
+        "",
+        true,
+        act.order(),
+        declassified,
+        arg_field_lvl,
+      )
+      let eff_pc = max_level(base_pc, max_level(g_pc, order_pc))
       check_stmt_privacy_flow(
         ctx,
         all_policies,
@@ -619,10 +1095,11 @@ fn validate_all_interactions_privacy_flow(
         act.target_ent(),
         is_pure_born,
         is_key_or_born,
-        cond_sel || base_pc > 0,
+        cond_sel || base_pc > 0 || order_pc > 0,
         act.body(),
-        max_level(base_pc, g_pc),
+        eff_pc,
         declassified,
+        arg_field_lvl,
         acc,
       )
     }
@@ -647,6 +1124,17 @@ fn validate_all_interactions_privacy_flow(
         processed_lvl[node] = cur_lvl
         changed = true
         for r in rules_by_trigger.get(node).unwrap_or([]) {
+          check_no_unfiltered_entity_col_in_decl(
+            ctx,
+            all_policies,
+            inter.name,
+            r.name(),
+            r.match_spec(),
+            r.order(),
+            r.param_expr(),
+            r.body(),
+            declassified,
+          )
           let is_pure_born = match r.match_spec() {
             @ontology.MatchSpec::MatchBorn(..) => true
             @ontology.MatchSpec::MatchKeyOrBorn(..)
@@ -663,6 +1151,11 @@ fn validate_all_interactions_privacy_flow(
             | @ontology.MatchSpec::MatchSelf
             | @ontology.MatchSpec::MatchConst(..) => false
           }
+          let arg_field_lvl = match r.param_expr() {
+            Some(pe) =>
+              expr_confidentiality_level(ctx, all_policies, pe, declassified)
+            None => 0
+          }
           let (g_pc, cond_sel) = decl_guard_pc(
             ctx,
             all_policies,
@@ -673,8 +1166,19 @@ fn validate_all_interactions_privacy_flow(
             r.from_states(),
             r.valid_from_states(),
             declassified,
+            arg_field_lvl,
           )
-          let eff_pc = max_level(cur_lvl, g_pc)
+          let order_pc = decl_order_pc(
+            ctx,
+            all_policies,
+            r.target_ent(),
+            r.cause_ent(),
+            false,
+            r.order(),
+            declassified,
+            arg_field_lvl,
+          )
+          let eff_pc = max_level(cur_lvl, max_level(g_pc, order_pc))
           check_stmt_privacy_flow(
             ctx,
             all_policies,
@@ -684,10 +1188,11 @@ fn validate_all_interactions_privacy_flow(
             r.target_ent(),
             is_pure_born,
             is_key_or_born,
-            cond_sel || cur_lvl > 0,
+            cond_sel || cur_lvl > 0 || order_pc > 0,
             r.body(),
             eff_pc,
             declassified,
+            arg_field_lvl,
             acc,
           )
         }
@@ -698,6 +1203,14 @@ fn validate_all_interactions_privacy_flow(
     for g in ctx.all_gates {
       let trig = TriggerNode::Enters(entity=g.entity(), state=g.entered_state())
       if acc.trigger_pc.contains(trig) {
+        check_no_unfiltered_entity_col_in_expr(
+          ctx,
+          all_policies,
+          inter.name,
+          "gate:\{g.name()}",
+          g.predicate(),
+          declassified,
+        )
         let pred_lvl = expr_confidentiality_level(
           ctx,
           all_policies,
@@ -751,11 +1264,256 @@ fn validate_all_interactions_privacy_flow(
         }
       }
     }
+
+    // 5. Validate async port trigger paths (`OutboxDecl`, `ExternalProcessDecl`, `TimerDecl`)
+    //    require `L_pc == 0` so confidential control flow cannot drive externally observable
+    //    side effects (`C-03`).
+    for ob in all_outboxes {
+      if ob.trigger_on_born {
+        let b_pc = acc.entity_born_pc.get(ob.source_entity).unwrap_or(0)
+        if b_pc > 0 {
+          raise PlanError::ImplicitConfidentialControlFlowLeak(
+            interaction=inter.name,
+            reason="outbox '\{ob.name}' on '\{ob.source_entity}' triggered on birth under confidential control-flow label L_pc=\{b_pc} (C-03)",
+          )
+        }
+      }
+      match ob.trigger_state {
+        Some(st) => {
+          let t_pc = acc.trigger_pc
+            .get(TriggerNode::Enters(entity=ob.source_entity, state=st))
+            .unwrap_or(0)
+          if t_pc > 0 {
+            raise PlanError::ImplicitConfidentialControlFlowLeak(
+              interaction=inter.name,
+              reason="outbox '\{ob.name}' on '\{ob.source_entity}' triggered on state '\{st}' under confidential control-flow label L_pc=\{t_pc} (C-03)",
+            )
+          }
+          if !ob.trigger_on_enter_only {
+            let u_pc = acc.entity_update_pc.get(ob.source_entity).unwrap_or(0)
+            if u_pc > 0 {
+              raise PlanError::ImplicitConfidentialControlFlowLeak(
+                interaction=inter.name,
+                reason="outbox '\{ob.name}' on '\{ob.source_entity}' (trigger_on_enter_only=false) triggered on update under confidential control-flow label L_pc=\{u_pc} (C-03)",
+              )
+            }
+          }
+        }
+        None => ()
+      }
+    }
+
+    for ep in all_external_processes {
+      if ep.trigger_on_born {
+        let b_pc = acc.entity_born_pc.get(ep.host_entity).unwrap_or(0)
+        if b_pc > 0 {
+          raise PlanError::ImplicitConfidentialControlFlowLeak(
+            interaction=inter.name,
+            reason="external process '\{ep.name}' on '\{ep.host_entity}' triggered on birth under confidential control-flow label L_pc=\{b_pc} (C-03)",
+          )
+        }
+      }
+      match ep.trigger_state {
+        Some(st) => {
+          let t_pc = acc.trigger_pc
+            .get(TriggerNode::Enters(entity=ep.host_entity, state=st))
+            .unwrap_or(0)
+          if t_pc > 0 {
+            raise PlanError::ImplicitConfidentialControlFlowLeak(
+              interaction=inter.name,
+              reason="external process '\{ep.name}' on '\{ep.host_entity}' triggered on state '\{st}' under confidential control-flow label L_pc=\{t_pc} (C-03)",
+            )
+          }
+          if !ep.trigger_on_enter_only {
+            let u_pc = acc.entity_update_pc.get(ep.host_entity).unwrap_or(0)
+            if u_pc > 0 {
+              raise PlanError::ImplicitConfidentialControlFlowLeak(
+                interaction=inter.name,
+                reason="external process '\{ep.name}' on '\{ep.host_entity}' (trigger_on_enter_only=false) triggered on update under confidential control-flow label L_pc=\{u_pc} (C-03)",
+              )
+            }
+          }
+        }
+        None => ()
+      }
+    }
+
+    for tm in all_timers {
+      let b_pc = acc.entity_born_pc.get(tm.host_entity).unwrap_or(0)
+      if b_pc > 0 {
+        raise PlanError::ImplicitConfidentialControlFlowLeak(
+          interaction=inter.name,
+          reason="timer '\{tm.name}' on '\{tm.host_entity}' armed on host birth under confidential control-flow label L_pc=\{b_pc} (C-03)",
+        )
+      }
+      for st in tm.active_states {
+        let t_pc = acc.trigger_pc
+          .get(TriggerNode::Enters(entity=tm.host_entity, state=st))
+          .unwrap_or(0)
+        if t_pc > 0 {
+          raise PlanError::ImplicitConfidentialControlFlowLeak(
+            interaction=inter.name,
+            reason="timer '\{tm.name}' on '\{tm.host_entity}' enters active state '\{st}' under confidential control-flow label L_pc=\{t_pc} (C-03)",
+          )
+        }
+      }
+      if tm.active_states.length() > 0 {
+        for sc in ctx.entity_state_cols.get(tm.host_entity).unwrap_or([]) {
+          let mut owns_active = false
+          match ctx.state_col_states.get((tm.host_entity, sc)) {
+            Some(st_set) =>
+              for ast in tm.active_states {
+                if st_set.contains(ast) {
+                  owns_active = true
+                  break
+                }
+              }
+            None => owns_active = true
+          }
+          if !owns_active {
+            continue
+          }
+          let w_pc = acc.col_write_pc
+            .get(@ontology.ColRef::new(tm.host_entity, sc))
+            .unwrap_or(0)
+          if w_pc > 0 {
+            raise PlanError::ImplicitConfidentialControlFlowLeak(
+              interaction=inter.name,
+              reason="timer '\{tm.name}' on '\{tm.host_entity}' mutates state column '\{sc}' under confidential control-flow label L_pc=\{w_pc} (C-03)",
+            )
+          }
+        }
+      }
+      let timing_cols : Array[String] = [tm.due_at_col]
+      match tm.schedule {
+        @ontology.TimerSchedule::DirectDueCol => ()
+        @ontology.TimerSchedule::DelayFromSource(source_ts_col~, ..) =>
+          timing_cols.push(source_ts_col)
+        @ontology.TimerSchedule::CalendarDayCutover(
+          source_ts_col~,
+          timezone_col~,
+          ..
+        ) => {
+          timing_cols.push(source_ts_col)
+          match timezone_col {
+            Some(tzc) => timing_cols.push(tzc)
+            None => ()
+          }
+        }
+      }
+      for tcol in timing_cols {
+        let w_pc = acc.col_write_pc
+          .get(@ontology.ColRef::new(tm.host_entity, tcol))
+          .unwrap_or(0)
+        if w_pc > 0 {
+          raise PlanError::ImplicitConfidentialControlFlowLeak(
+            interaction=inter.name,
+            reason="timer '\{tm.name}' timing column '\{tm.host_entity}.\{tcol}' written under confidential label L=\{w_pc} (C-03)",
+          )
+        }
+      }
+    }
   }
 
-  // O2 global gate check: reject any GateDecl reading a `Secret` column if not declassified
-  // (catches timer-only or unreferenced gates too).
+  // 6. Static confidentiality checks on async port trigger/schedule/correlation columns (`C-03`)
   let empty_declass : Map[@ontology.ColRef, Bool] = Map([])
+  for ob in all_outboxes {
+    match ob.trigger_state {
+      Some(st) =>
+        check_state_val_col_public(
+          ctx,
+          all_policies,
+          ob.source_entity,
+          st,
+          "outbox:\{ob.name}",
+        )
+      None => ()
+    }
+  }
+  for ep in all_external_processes {
+    match ep.trigger_state {
+      Some(st) =>
+        check_state_val_col_public(
+          ctx,
+          all_policies,
+          ep.host_entity,
+          st,
+          "external_process:\{ep.name}",
+        )
+      None => ()
+    }
+    for st in ep.active_states {
+      check_state_val_col_public(
+        ctx,
+        all_policies,
+        ep.host_entity,
+        st,
+        "external_process:\{ep.name}",
+      )
+    }
+    for st in ep.late_success_host_states {
+      check_state_val_col_public(
+        ctx,
+        all_policies,
+        ep.host_entity,
+        st,
+        "external_process:\{ep.name}",
+      )
+    }
+  }
+  for tm in all_timers {
+    let check_tm_col = fn(
+      col : String,
+      label : String,
+    ) -> Unit raise PlanError {
+      let lvl = col_confidentiality_level(
+        ctx,
+        all_policies,
+        tm.host_entity,
+        col,
+        empty_declass,
+      )
+      if lvl > 0 {
+        raise PlanError::ImplicitConfidentialControlFlowLeak(
+          interaction="timer:\{tm.name}",
+          reason="timer '\{tm.name}' \{label} column '\{tm.host_entity}.\{col}' has confidentiality level \{lvl} > 0 (Personal/Secret/hidden/CountOnly forbidden, C-03)",
+        )
+      }
+    }
+    check_tm_col(tm.due_at_col, "due_at_col")
+    match tm.schedule {
+      @ontology.TimerSchedule::DirectDueCol => ()
+      @ontology.TimerSchedule::DelayFromSource(source_ts_col~, ..) =>
+        check_tm_col(source_ts_col, "source_ts_col")
+      @ontology.TimerSchedule::CalendarDayCutover(
+        source_ts_col~,
+        timezone_col~,
+        ..
+      ) => {
+        check_tm_col(source_ts_col, "source_ts_col")
+        match timezone_col {
+          Some(tzc) => check_tm_col(tzc, "timezone_col")
+          None => ()
+        }
+      }
+    }
+    match tm.causal_root_col {
+      Some(rcol) => check_tm_col(rcol, "causal_root_col")
+      None => ()
+    }
+    for st in tm.active_states {
+      check_state_val_col_public(
+        ctx,
+        all_policies,
+        tm.host_entity,
+        st,
+        "timer:\{tm.name}",
+      )
+    }
+  }
+
+  // O2 global gate check: reject any GateDecl reading a `Secret` column or un-declassified
+  // row-policy `EntityCol` if not declassified (catches timer-only or unreferenced gates too).
   for g in ctx.all_gates {
     let pred_lvl = expr_confidentiality_level(
       ctx,
@@ -763,15 +1521,38 @@ fn validate_all_interactions_privacy_flow(
       g.predicate(),
       empty_declass,
     )
-    if pred_lvl >= 2 {
-      // Allow only if at least one interaction explicitly declassifies every secret read by `g`
+    let mut has_unfiltered_ec = false
+    let _ : Unit = check_no_unfiltered_entity_col_in_expr(
+      ctx,
+      all_policies,
+      "gate:\{g.name()}",
+      "gate:\{g.name()}",
+      g.predicate(),
+      empty_declass,
+    ) catch {
+      _ => has_unfiltered_ec = true
+    }
+    if pred_lvl >= 2 || has_unfiltered_ec {
+      // Allow only if at least one interaction explicitly declassifies every secret / EntityCol read by `g`
       let mut has_declass_inter = false
       for inter in ctx.all_interactions {
         let dm : Map[@ontology.ColRef, Bool] = Map([])
         for dcr in inter.declassified_cols {
           dm[dcr] = true
         }
-        if expr_confidentiality_level(ctx, all_policies, g.predicate(), dm) == 0 {
+        let mut ec_ok = true
+        let _ : Unit = check_no_unfiltered_entity_col_in_expr(
+          ctx,
+          all_policies,
+          inter.name,
+          "gate:\{g.name()}",
+          g.predicate(),
+          dm,
+        ) catch {
+          _ => ec_ok = false
+        }
+        if ec_ok &&
+          expr_confidentiality_level(ctx, all_policies, g.predicate(), dm) == 0 {
           has_declass_inter = true
           break
         }
@@ -779,7 +1560,7 @@ fn validate_all_interactions_privacy_flow(
       if !has_declass_inter {
         raise PlanError::ImplicitConfidentialControlFlowLeak(
           interaction="gate:\{g.name()}",
-          reason="gate '\{g.name()}' (refusal_code='\{g.refusal_code()}') on '\{g.entity()}' reads a Secret column without explicit declassification (O2)",
+          reason="gate '\{g.name()}' (refusal_code='\{g.refusal_code()}') on '\{g.entity()}' reads a Secret column or policy-restricted EntityCol without explicit declassification (O2/C-04)",
         )
       }
     }

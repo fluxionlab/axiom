@@ -1345,7 +1345,9 @@ pub fn compile_modules(
   let (derived_graph, _, closure_map) = validate_and_build_graph1(
     ctx, all_policies,
   )
-  validate_all_interactions_privacy_flow(ctx, all_policies, closure_map)
+  validate_all_interactions_privacy_flow(
+    ctx, all_policies, closure_map, timer_targets, all_outboxes, all_timers, all_external_processes,
+  )
 
   // Pass 3: Graph 2 first-class `Born | Enters` cascade graph, Tarjan SCC potential & <= 64 bound.
   let (cascade_graph_base, scc_infos) = build_and_validate_graph2(

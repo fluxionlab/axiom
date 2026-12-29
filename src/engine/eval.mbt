@@ -123,7 +123,12 @@ fn CheckedView::read_cell(
   col : String,
 ) -> @driver.SqlValue raise EngineError {
   if col == "id" {
-    return @driver.SqlValue::Text(rid)
+    let is_live = self.live_base_cells.contains((ent, rid, "id"))
+    let st = if is_live { self.base_cur } else { self.s0 }
+    return match st.get_row(ent, rid) {
+      Some(row) => row.get("id").unwrap_or(@driver.SqlValue::Text(rid))
+      None => @driver.SqlValue::Null
+    }
   }
   let cr = @ontology.ColRef::new(ent, col)
   match self.allowed_reads {
@@ -161,7 +166,10 @@ fn eval_cell_on_state(
   col : String,
 ) -> @driver.SqlValue raise EngineError {
   if col == "id" {
-    return @driver.SqlValue::Text(rid)
+    return match st.get_row(ent, rid) {
+      Some(row) => row.get("id").unwrap_or(@driver.SqlValue::Text(rid))
+      None => @driver.SqlValue::Null
+    }
   }
   let cr = @ontology.ColRef::new(ent, col)
   match engine.derived_defs.get(cr) {
@@ -402,10 +410,10 @@ fn eval_expr_on_single_state(
       }
     }
     @ontology.Expr::VisibleOr(col_expr~, fallback~) =>
-      // Policy-aware evaluation (`D-09.2` Q2): never degrade to `COALESCE`.
-      // If any column referenced by `col_expr` is `Secret` or restricted by entity policy,
-      // return `fallback` unconditionally even when the column value is non-NULL.
-      if visible_or_expr_is_authorized_in_eval(engine, col_expr) {
+      // Write-side Mode D Fail-Closed parity with Mode C `compile_expr_sql` (`C-05`):
+      // write-side evaluation carries no read-policy authorization map, so any `col_expr`
+      // referencing a table column ALWAYS evaluates to `fallback`.
+      if visible_or_expr_is_authorized_in_eval(col_expr) {
         eval_expr_on_single_state(
           engine,
           st,
@@ -1573,7 +1581,7 @@ fn eval_expr_checked(
       }
     }
     @ontology.Expr::VisibleOr(col_expr~, fallback~) =>
-      if visible_or_expr_is_authorized_in_eval(view.engine, col_expr) {
+      if visible_or_expr_is_authorized_in_eval(col_expr) {
         eval_expr_checked(view, col_expr, ctx, target_div_scale~)
       } else {
         eval_expr_checked(view, fallback, ctx, target_div_scale~)
@@ -1582,59 +1590,45 @@ fn eval_expr_checked(
 }
 
 ///|
-/// Checks whether every column read by `col_expr` inside `Expr::VisibleOr` is non-Secret
-/// and unconditionally visible across all allow policies on its entity (`D-09.2` Q2).
-fn visible_or_expr_is_authorized_in_eval(
-  engine : Engine,
-  col_expr : @ontology.Expr,
-) -> Bool {
-  for cr in @ontology.extract_expr_reads(col_expr) {
-    if cr.col == "id" {
-      continue
-    }
-    match engine.entity_map.get(cr.entity) {
-      Some(spec) =>
-        for c in spec.columns() {
-          if c.name == cr.col {
-            match c.sensitivity {
-              @ontology.FieldSensitivity::Secret => return false
-              @ontology.FieldSensitivity::Public
-              | @ontology.FieldSensitivity::Personal(..) => ()
-            }
-          }
-        }
-      None => ()
-    }
-    let mut has_restrictive_shows = false
-    let mut all_allow_include = true
-    for pol in engine.plan.policies() {
-      if pol.entity != cr.entity {
-        continue
-      }
-      match pol.mode {
-        @ontology.PolicyMode::Allow | @ontology.PolicyMode::OnlyBy(..) =>
-          if pol.shows_cols.length() > 0 {
-            has_restrictive_shows = true
-            let mut found = false
-            for sc in pol.shows_cols {
-              if sc == cr.col {
-                found = true
-                break
-              }
-            }
-            if !found {
-              all_allow_include = false
-            }
-          }
-        @ontology.PolicyMode::CountOnly => return false
-        @ontology.PolicyMode::OnlyToExclude => ()
-      }
-    }
-    if has_restrictive_shows && !all_allow_include {
-      return false
-    }
+/// Exhaustively checks whether `expr` references any table column (`TargetCol`, `CauseCol`,
+/// `EntityCol`, `JoinCol`), mirroring `collect_visible_or_refs` in `src/sql_compiler/expr_sql.mbt`.
+fn expr_has_col_ref_in_eval(expr : @ontology.Expr) -> Bool {
+  match expr {
+    @ontology.Expr::LitInt(_)
+    | @ontology.Expr::LitDecimal(..)
+    | @ontology.Expr::LitString(_)
+    | @ontology.Expr::LitBool(_)
+    | @ontology.Expr::LitNull
+    | @ontology.Expr::Param(_)
+    | @ontology.Expr::ArgField(_)
+    | @ontology.Expr::TargetPk
+    | @ontology.Expr::CausePk
+    | @ontology.Expr::CallerId
+    | @ontology.Expr::NowMs => false
+    @ontology.Expr::TargetCol(..)
+    | @ontology.Expr::CauseCol(..)
+    | @ontology.Expr::EntityCol(..)
+    | @ontology.Expr::JoinCol(..) => true
+    @ontology.Expr::Unary(_, inner) => expr_has_col_ref_in_eval(inner)
+    @ontology.Expr::Binary(_, lhs, rhs) =>
+      expr_has_col_ref_in_eval(lhs) || expr_has_col_ref_in_eval(rhs)
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) =>
+      expr_has_col_ref_in_eval(cond) ||
+      expr_has_col_ref_in_eval(then_expr) ||
+      expr_has_col_ref_in_eval(else_expr)
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) =>
+      expr_has_col_ref_in_eval(col_expr) || expr_has_col_ref_in_eval(fallback)
   }
-  true
+}
+
+///|
+/// Write-side `Expr::VisibleOr` Fail-Closed authorization matching `compile_expr_sql` (`C-05`):
+/// because write paths carry no read-query policy authorization map (`visible_or_conds`),
+/// any `col_expr` touching any column (`Secret`, `Personal`, `shows_cols`-hidden, `CountOnly`
+/// including `"id"`, row-policy-protected, or `Public`) evaluates Fail-Closed to `fallback`,
+/// ensuring exact Mode C / Mode D parity.
+fn visible_or_expr_is_authorized_in_eval(col_expr : @ontology.Expr) -> Bool {
+  !expr_has_col_ref_in_eval(col_expr)
 }
 
 ///|

@@ -210,6 +210,13 @@ fn validate_outboxes(
 
     // Validate dedup_key_cols: column existence, strict Secret prohibition, & policy visibility (`O4`)
     for dk in ob.dedup_key_cols {
+      if src_count_only {
+        raise PlanError::OutboxColumnNotVisible(
+          outbox=ob.name,
+          entity=ob.source_entity,
+          col=dk,
+        )
+      }
       if dk != "id" {
         let cr = @ontology.ColRef::new(ob.source_entity, dk)
         match ctx.columns.get(cr) {
@@ -243,9 +250,16 @@ fn validate_outboxes(
       }
     }
 
-    // Validate subject_id_col: existence, Text type, and strict Secret prohibition
+    // Validate subject_id_col: existence, Text type, strict Secret prohibition, & policy visibility (`C-03`)
     match ob.subject_id_col {
-      Some(scol) =>
+      Some(scol) => {
+        if src_count_only {
+          raise PlanError::OutboxColumnNotVisible(
+            outbox=ob.name,
+            entity=ob.source_entity,
+            col=scol,
+          )
+        }
         if scol != "id" {
           let cr = @ontology.ColRef::new(ob.source_entity, scol)
           match ctx.columns.get(cr) {
@@ -263,6 +277,17 @@ fn validate_outboxes(
                   col=scol,
                 )
               }
+              match src_vis {
+                Some(allowed) =>
+                  if !allowed.contains(scol) {
+                    raise PlanError::OutboxColumnNotVisible(
+                      outbox=ob.name,
+                      entity=ob.source_entity,
+                      col=scol,
+                    )
+                  }
+                None => ()
+              }
               if !is_text_col_type(cdecl.value_type) {
                 raise PlanError::InvalidOutboxSpec(
                   outbox=ob.name,
@@ -272,6 +297,7 @@ fn validate_outboxes(
             }
           }
         }
+      }
       None => ()
     }
   }
@@ -1445,28 +1471,48 @@ fn validate_external_processes(
             process=ep.name,
             reason="causal_root_col must not be empty",
           )
-        } else if rcol != "id" {
-          let rcr = @ontology.ColRef::new(ep.host_entity, rcol)
-          match ctx.columns.get(rcr) {
-            None =>
-              raise PlanError::UnknownColumn(
-                entity=ep.host_entity,
-                col=rcol,
-                context="external_process_causal_root:\{ep.name}",
-              )
-            Some(cdecl) => {
-              if is_secret_sensitivity(cdecl.sensitivity) {
-                raise PlanError::SecretColumnProjectionForbidden(
-                  context="external_process_causal_root:\{ep.name}",
+        } else {
+          if host_count_only {
+            raise PlanError::ExternalProcessColumnNotVisible(
+              process=ep.name,
+              entity=ep.host_entity,
+              col=rcol,
+            )
+          }
+          if rcol != "id" {
+            let rcr = @ontology.ColRef::new(ep.host_entity, rcol)
+            match ctx.columns.get(rcr) {
+              None =>
+                raise PlanError::UnknownColumn(
                   entity=ep.host_entity,
                   col=rcol,
+                  context="external_process_causal_root:\{ep.name}",
                 )
-              }
-              if !is_text_col_type(cdecl.value_type) {
-                raise PlanError::InvalidExternalProcessSpec(
-                  process=ep.name,
-                  reason="causal_root_col '\{rcol}' must have Text column type",
-                )
+              Some(cdecl) => {
+                if is_secret_sensitivity(cdecl.sensitivity) {
+                  raise PlanError::SecretColumnProjectionForbidden(
+                    context="external_process_causal_root:\{ep.name}",
+                    entity=ep.host_entity,
+                    col=rcol,
+                  )
+                }
+                match host_vis {
+                  Some(allowed) =>
+                    if !allowed.contains(rcol) {
+                      raise PlanError::ExternalProcessColumnNotVisible(
+                        process=ep.name,
+                        entity=ep.host_entity,
+                        col=rcol,
+                      )
+                    }
+                  None => ()
+                }
+                if !is_text_col_type(cdecl.value_type) {
+                  raise PlanError::InvalidExternalProcessSpec(
+                    process=ep.name,
+                    reason="causal_root_col '\{rcol}' must have Text column type",
+                  )
+                }
               }
             }
           }
@@ -1474,9 +1520,16 @@ fn validate_external_processes(
       None => ()
     }
 
-    // Validate optional subject_id_col
+    // Validate optional subject_id_col (`C-03`: policy visibility & non-CountOnly)
     match ep.subject_id_col {
-      Some(scol) =>
+      Some(scol) => {
+        if host_count_only {
+          raise PlanError::ExternalProcessColumnNotVisible(
+            process=ep.name,
+            entity=ep.host_entity,
+            col=scol,
+          )
+        }
         if scol != "id" {
           let cr = @ontology.ColRef::new(ep.host_entity, scol)
           match ctx.columns.get(cr) {
@@ -1494,6 +1547,17 @@ fn validate_external_processes(
                   col=scol,
                 )
               }
+              match host_vis {
+                Some(allowed) =>
+                  if !allowed.contains(scol) {
+                    raise PlanError::ExternalProcessColumnNotVisible(
+                      process=ep.name,
+                      entity=ep.host_entity,
+                      col=scol,
+                    )
+                  }
+                None => ()
+              }
               if !is_text_col_type(cdecl.value_type) {
                 raise PlanError::InvalidExternalProcessSpec(
                   process=ep.name,
@@ -1503,6 +1567,7 @@ fn validate_external_processes(
             }
           }
         }
+      }
       None => ()
     }
 
