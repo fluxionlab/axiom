@@ -33,11 +33,7 @@ extern "C" fn c_pg_has_conn(c : PgConnHandle) -> Int32 = "axiom_pg_has_conn"
 
 ///|
 #borrow(c)
-extern "C" fn c_pg_peek_notify_read_fd(c : PgConnHandle) -> @types.Fd = "axiom_pg_peek_notify_read_fd"
-
-///|
-#borrow(c)
-extern "C" fn c_pg_clear_notify_read_fd(c : PgConnHandle) -> Unit = "axiom_pg_clear_notify_read_fd"
+extern "C" fn c_pg_take_notify_read_fd(c : PgConnHandle) -> @types.Fd = "axiom_pg_take_notify_read_fd"
 
 ///|
 #borrow(fd)
@@ -374,21 +370,37 @@ async fn connect_pg_nonblocking_with_fd_ctor(
     }
     raise DriverError::ConnectionFailed(detail)
   }
-  let notify_raw_fd = c_pg_peek_notify_read_fd(conn)
-  if c_pg_fd_is_valid(notify_raw_fd) == 0 {
-    raise DriverError::ConnectionFailed(
-      "failed to allocate PostgreSQL notification pipe",
-    )
-  }
-  let notify_fd = wrap_fd(notify_raw_fd) catch {
-    err =>
+  // Atomically transfer ownership of `c->notify_read_fd` to `wrap_fd`
+  // (`@raw_fd.RawFd`) inside `@async.protect_from_cancel`:
+  // 1. Clearing `c->notify_read_fd = -1` before calling `wrap_fd` ensures
+  //    that when `IoHandle::from_fd` fails and closes `fd` via its internal
+  //    `errdefer`, our outer `errdefer c_pg_finish(conn)` never double-closes
+  //    the same fd number.
+  // 2. Shielding both `take` and `wrap_fd` from external cancellation closes
+  //    the window where `@raw_fd.RawFd`'s async `kind_of_fd` could cancel
+  //    after `take` cleared `c->notify_read_fd` and before `IoHandle::from_fd`
+  //    installed its `errdefer close(fd)`.
+  let notify_fd = @async.protect_from_cancel(async fn() {
+    let notify_raw_fd = c_pg_take_notify_read_fd(conn)
+    if c_pg_fd_is_valid(notify_raw_fd) == 0 {
       raise DriverError::ConnectionFailed(
-        "failed to register PostgreSQL notification fd: " + err.to_string(),
+        "failed to allocate PostgreSQL notification pipe",
+      )
+    }
+    wrap_fd(notify_raw_fd) catch {
+      err =>
+        raise DriverError::ConnectionFailed(
+          "failed to register PostgreSQL notification fd: " + err.to_string(),
+        )
+    }
+  }) catch {
+    DriverError::ConnectionFailed(msg) =>
+      raise DriverError::ConnectionFailed(msg)
+    other =>
+      raise DriverError::ConnectionFailed(
+        "failed to register PostgreSQL notification fd: " + other.to_string(),
       )
   }
-  // Transfer ownership only after RawFd registration succeeds so any failure
-  // above lets `errdefer c_pg_finish(conn)` close `c->notify_read_fd`.
-  c_pg_clear_notify_read_fd(conn)
   let slot : PgConnSlot = {
     handle: conn,
     notify_fd,

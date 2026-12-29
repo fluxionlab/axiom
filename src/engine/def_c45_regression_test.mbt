@@ -568,7 +568,7 @@ async test "def_c45_02: full 3-unit deactivate_user runs Mode C zero-row-pull on
       if sql.contains("FROM \"deact_deal\"") &&
         sql.contains("\"buyer_id\" = ANY") &&
         sql.contains("\"seller_id\" = ANY") &&
-        sql.contains("ORDER BY \"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE") {
+        sql.contains("ORDER BY t.\"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE") {
         saw_deal_merged_lock = true
       }
       if sql.contains("UPDATE \"deact_deal\" AS t SET") &&

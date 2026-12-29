@@ -762,15 +762,11 @@ int32_t axiom_pg_has_conn(axiom_pg_conn_t *c) {
 }
 
 MOONBIT_FFI_EXPORT
-int32_t axiom_pg_peek_notify_read_fd(axiom_pg_conn_t *c) {
+int32_t axiom_pg_take_notify_read_fd(axiom_pg_conn_t *c) {
   if (!c) return -1;
-  return (int32_t)c->notify_read_fd;
-}
-
-MOONBIT_FFI_EXPORT
-void axiom_pg_clear_notify_read_fd(axiom_pg_conn_t *c) {
-  if (!c) return;
+  int32_t fd = (int32_t)c->notify_read_fd;
   c->notify_read_fd = -1;
+  return fd;
 }
 
 MOONBIT_FFI_EXPORT

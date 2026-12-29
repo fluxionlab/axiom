@@ -143,6 +143,17 @@ extern "C" fn c_dup2(from : Int32, to : Int32) -> Int32 = "dup2"
 extern "C" fn c_close_fd(fd : Int32) -> Int32 = "close"
 
 ///|
+#borrow(fd)
+extern "C" fn c_close_raw_fd(fd : @types.Fd) -> Int32 = "close"
+
+///|
+#borrow(fds)
+extern "C" fn c_pipe(fds : FixedArray[Int32]) -> Int32 = "pipe"
+
+///|
+extern "C" fn c_dup(fd : Int32) -> Int32 = "dup"
+
+///|
 #borrow(bytes)
 extern "C" fn c_write_fd(fd : Int32, bytes : Bytes, n : UInt64) -> Int64 = "write"
 
@@ -196,20 +207,31 @@ async test "hardening e02: RawFd registration failure after connect_start leaks 
 
       let baseline_fds = c_pg_count_open_fds()
 
-      // 1. Direct C-FFI peek + finish keeps ownership on conn until explicit clear.
+      // 1a. Direct C-FFI connect_start + finish without take closes notify_read_fd on conn.
+      let conn0 = c_pg_connect_start(@utf8.encode(db_url))
+      assert_eq(c_pg_has_conn(conn0), 1)
+      c_pg_finish(conn0)
+      assert_eq(c_pg_count_open_fds(), baseline_fds)
+
+      // 1b. Direct C-FFI atomic take transfers ownership once and clears c->notify_read_fd = -1.
       let conn = c_pg_connect_start(@utf8.encode(db_url))
       assert_eq(c_pg_has_conn(conn), 1)
-      let notify_raw_fd = c_pg_peek_notify_read_fd(conn)
+      let notify_raw_fd = c_pg_take_notify_read_fd(conn)
       assert_eq(c_pg_fd_is_valid(notify_raw_fd), 1)
+      let second_take = c_pg_take_notify_read_fd(conn)
+      assert_eq(c_pg_fd_is_valid(second_take), 0)
+      assert_eq(c_close_raw_fd(notify_raw_fd), 0)
       c_pg_finish(conn)
       assert_eq(c_pg_count_open_fds(), baseline_fds)
 
       // 2. Full `connect_pg_nonblocking_with_fd_ctor` path with injected RawFd failure
+      //    (obeying `@raw_fd.RawFd` ownership transfer by closing `raw_fd` on error)
       //    across 5 rounds must return ConnectionFailed and leak zero fds.
       for _round = 0; _round < 5; _round = _round + 1 {
         let mut saw_err = false
         try {
-          let slot = connect_pg_nonblocking_with_fd_ctor(db_url, None, _fd => {
+          let slot = connect_pg_nonblocking_with_fd_ctor(db_url, None, raw_fd => {
+            ignore(c_close_raw_fd(raw_fd))
             raise DriverError::ConnectionFailed("injected RawFd failure")
           })
           destroy_pg_slot(slot, false)
@@ -229,6 +251,111 @@ async test "hardening e02: RawFd registration failure after connect_start leaks 
         after_fds,
         baseline_fds,
         msg="RawFd registration failure leaked notify_read_fd (baseline=\{baseline_fds}, after=\{after_fds})",
+      )
+    })
+  })
+}
+
+///|
+async test "phase3 r2-d02: notify_read_fd single ownership transfer prevents double-close of reused pipe fd and shields cancellation" {
+  with_fd_inspection_turn(() => {
+    with_isolated_pg_db("r2_d02_notify_fd", max_connections=2, async fn(
+      anchor,
+    ) {
+      let db_url = anchor.url()
+      // Warmup lazy kernel reactor and runtime event-loop state before baseline.
+      let warm = connect_pg_nonblocking(db_url, None)
+      destroy_pg_slot(warm, false)
+      let baseline_fds = c_pg_count_open_fds()
+
+      // 1. Double-close proof with real OS pipe reusing the exact closed notify_read_fd number.
+      //    Simulates `@raw_fd.RawFd` / `IoHandle::from_fd` failing after its internal
+      //    `errdefer close(fd)` already closed `raw_fd`: `errdefer c_pg_finish(conn)` must NOT
+      //    close that fd number a second time and kill the newly allocated canary pipe.
+      for _round = 0; _round < 5; _round = _round + 1 {
+        let canary_pipe : FixedArray[Int32] = [-1, -1]
+        defer {
+          if canary_pipe[0] >= 0 {
+            ignore(c_close_fd(canary_pipe[0]))
+          }
+          if canary_pipe[1] >= 0 {
+            ignore(c_close_fd(canary_pipe[1]))
+          }
+        }
+        let mut saw_err = false
+        try {
+          let slot = connect_pg_nonblocking_with_fd_ctor(db_url, None, raw_fd => {
+            assert_eq(c_close_raw_fd(raw_fd), 0)
+            assert_eq(c_pipe(canary_pipe), 0)
+            raise DriverError::ConnectionFailed(
+              "simulated IoHandle::from_fd failure after closing fd",
+            )
+          })
+          destroy_pg_slot(slot, false)
+        } catch {
+          DriverError::ConnectionFailed(msg) => {
+            assert_true(
+              msg.contains("failed to register PostgreSQL notification fd"),
+            )
+            saw_err = true
+          }
+          _ => ()
+        }
+        assert_true(saw_err)
+        // If `c_pg_finish` double-closed `notify_read_fd`, `canary_pipe[0]` (which reused that
+        // fd number) is now EBADF and `dup(canary_pipe[0])` returns -1.
+        let dup_fd = c_dup(canary_pipe[0])
+        assert_true(
+          dup_fd >= 0,
+          msg="errdefer c_pg_finish double-closed notify_read_fd and killed unrelated reused pipe fd",
+        )
+        assert_eq(c_close_fd(dup_fd), 0)
+        assert_eq(c_write_fd(canary_pipe[1], b"ok", 2UL), 2L)
+        let r0 = c_close_fd(canary_pipe[0])
+        canary_pipe[0] = -1
+        assert_eq(r0, 0)
+        let r1 = c_close_fd(canary_pipe[1])
+        canary_pipe[1] = -1
+        assert_eq(r1, 0)
+      }
+      assert_eq(
+        c_pg_count_open_fds(),
+        baseline_fds,
+        msg="double-close regression rounds must leave zero leaked fds",
+      )
+
+      // 2. Cancellation shield proof: external cancellation arriving during `wrap_fd`'s async
+      //    `kind_of_fd` window must be deferred by `@async.protect_from_cancel` so `RawFd`
+      //    ownership transfer completes cleanly and `errdefer destroy_pg_slot` closes it with 0 leak.
+      for _round = 0; _round < 3; _round = _round + 1 {
+        let wrap_completed : Ref[Bool] = Ref(false)
+        let mut timed_out = false
+        @async.with_timeout(10, async fn() {
+          let slot = connect_pg_nonblocking_with_fd_ctor(db_url, None, async fn(
+            raw_fd,
+          ) {
+            @async.sleep(35)
+            let wrapped = @raw_fd.RawFd(raw_fd)
+            wrap_completed.val = true
+            wrapped
+          })
+          destroy_pg_slot(slot, false)
+        }) catch {
+          _ => timed_out = true
+        }
+        assert_true(
+          timed_out,
+          msg="outer connect call should still honor timeout after shield",
+        )
+        assert_true(
+          wrap_completed.val,
+          msg="take_notify_read_fd + wrap_fd must be protected from cancellation during kind_of_fd",
+        )
+      }
+      assert_eq(
+        c_pg_count_open_fds(),
+        baseline_fds,
+        msg="cancelled connect during wrap_fd must leak zero fds",
       )
     })
   })

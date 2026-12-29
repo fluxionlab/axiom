@@ -2847,7 +2847,9 @@ async test "deact_s42_08_09: M in {1, 20, 1000} O(1) SQL/params/templates for bi
           if tmpl.contains("FROM \"deact_deal\"") &&
             tmpl.contains("\"buyer_id\" = ANY") &&
             tmpl.contains("\"seller_id\" = ANY") &&
-            tmpl.contains("ORDER BY \"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE") {
+            tmpl.contains(
+              "ORDER BY t.\"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE",
+            ) {
             saw_deal_merged_lk = true
           }
           if tmpl.contains("UPDATE \"deact_deal\" AS t SET") &&
@@ -3055,7 +3057,7 @@ async test "deact_s42_08_09: M in {1, 20, 1000} O(1) SQL/params/templates for bi
       if sql.contains("FROM \"deact_deal\"") &&
         sql.contains("\"buyer_id\" = ANY") &&
         sql.contains("\"seller_id\" = ANY") &&
-        sql.contains("ORDER BY \"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE") {
+        sql.contains("ORDER BY t.\"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE") {
         saw_merged_deal_lock = true
       }
       let ex_rows = pg.query("EXPLAIN (COSTS OFF) " + sql, params)

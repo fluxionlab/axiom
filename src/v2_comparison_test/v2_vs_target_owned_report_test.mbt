@@ -619,10 +619,10 @@ fn parse_fingerprinted_part(raw : String) -> (String, String)? {
   if !raw.has_prefix(COMPARISON_FINGERPRINT_PREFIX) {
     return None
   }
-  let chars = raw.to_array()
+  let raw_len = raw.length()
   let mut nl_idx = -1
-  for i = 0; i < chars.length(); i = i + 1 {
-    if chars[i] == '\n' {
+  for i = 0; i < raw_len; i = i + 1 {
+    if raw.code_unit_at(i) == 0x0A {
       nl_idx = i
       break
     }
@@ -644,7 +644,7 @@ fn parse_fingerprinted_part(raw : String) -> (String, String)? {
   if fp == "" {
     return None
   }
-  let body = raw.unsafe_substring(start=nl_idx + 1, end=raw.length())
+  let body = raw.unsafe_substring(start=nl_idx + 1, end=raw_len)
   Some((fp, body))
 }
 
@@ -655,6 +655,48 @@ fn format_fingerprinted_part(fp : String, body : String) -> String {
   COMPARISON_FINGERPRINT_SUFFIX +
   "\n" +
   body
+}
+
+///|
+let comparison_lock_nonce_seq : Ref[Int64] = Ref(0L)
+
+///|
+fn next_comparison_lock_nonce() -> Int64 {
+  let next = comparison_lock_nonce_seq.val + 1L
+  comparison_lock_nonce_seq.val = next
+  next
+}
+
+///|
+fn parse_lock_owner_token(owner_text : String) -> String? {
+  let mut line_idx = 0
+  for part in owner_text.split("\n") {
+    if line_idx == 2 {
+      let token = trim_ascii_ws(part.to_owned())
+      return if token == "" { None } else { Some(token) }
+    }
+    line_idx = line_idx + 1
+  }
+  None
+}
+
+///|
+async fn release_comparison_lock_if_owned(
+  lock_dir : String,
+  expected_token : String,
+  wrote_owner : Ref[Bool],
+) -> Unit nocancel {
+  @async.protect_from_cancel(async fn() {
+    match comparison_read_text_opt(lock_dir + "/owner.txt") {
+      Some(current) =>
+        if parse_lock_owner_token(current) == Some(expected_token) {
+          comparison_remove_dir_recursive(lock_dir)
+        }
+      None => if !wrote_owner.val { comparison_remove_dir_recursive(lock_dir) }
+    }
+  }) catch {
+    _ => ()
+  }
 }
 
 ///|
@@ -684,32 +726,56 @@ async fn[T] with_comparison_lock(
   let lock_dir = dir + "/" + COMPARISON_LOCK_DIRNAME
   let start_ms = @driver.current_time_ms()
   let mut attempt = 0
-  let mut acquired = false
-  while !acquired {
+  while true {
     if comparison_try_mkdir_exclusive(dir, lock_dir) {
       let now_ms = @driver.current_time_ms()
+      let nonce = next_comparison_lock_nonce()
+      let owner_token = now_ms.to_string() +
+        ":" +
+        backend +
+        ":" +
+        nonce.to_string()
+      let wrote_owner : Ref[Bool] = Ref(false)
+      // Register ownership-verified cleanup immediately after mkdir succeeds,
+      // prior to async owner.txt publication, so cancellation never leaks lock_dir
+      // and a slow holder whose lock was reclaimed never deletes its successor's lock.
+      defer release_comparison_lock_if_owned(lock_dir, owner_token, wrote_owner)
       let owner_tmp = lock_dir +
         "/owner." +
         backend +
         "." +
         now_ms.to_string() +
+        "." +
+        nonce.to_string() +
         ".tmp"
-      let owner_content = now_ms.to_string() + "\n" + backend + "\n"
-      comparison_write_text_atomic(
-        lock_dir,
-        lock_dir + "/owner.txt",
-        owner_tmp,
-        owner_content,
-      ) catch {
+      let owner_content = now_ms.to_string() +
+        "\n" +
+        backend +
+        "\n" +
+        owner_token +
+        "\n"
+      let mut write_ok = false
+      try {
+        comparison_write_text_atomic(
+          lock_dir,
+          lock_dir + "/owner.txt",
+          owner_tmp,
+          owner_content,
+        )
+        write_ok = true
+      } catch {
         _ => ()
       }
-      acquired = true
-      break
+      if write_ok {
+        wrote_owner.val = true
+      }
+      return body()
     }
     let now_ms = @driver.current_time_ms()
     match read_lock_timestamp_ms(lock_dir) {
       Some(lock_ts) =>
         if now_ms - lock_ts > stale_lock_ms {
+          let reclaim_nonce = next_comparison_lock_nonce()
           let trash = dir +
             "/" +
             COMPARISON_LOCK_DIRNAME +
@@ -718,7 +784,9 @@ async fn[T] with_comparison_lock(
             "." +
             now_ms.to_string() +
             "." +
-            attempt.to_string()
+            attempt.to_string() +
+            "." +
+            reclaim_nonce.to_string()
           if comparison_rename_if_exists(lock_dir, trash) {
             comparison_remove_dir_recursive(trash)
             continue
@@ -736,8 +804,9 @@ async fn[T] with_comparison_lock(
     @async.sleep(sleep_ms)
     attempt = attempt + 1
   }
-  defer comparison_remove_dir_recursive(lock_dir)
-  body()
+  fail(
+    "unreachable: comparison lock loop exited without acquiring or timing out",
+  )
 }
 
 ///|
@@ -1230,4 +1299,160 @@ async test "hardening e01: cross-process lock, stale lock recovery, batch finger
   }
   defer comparison_remove_dir_recursive(tmp_dir)
   run_test()
+}
+
+///|
+async test "phase3 r2-d01: stale lock takeover by successor is not deleted when slow previous holder exits" {
+  let backend = comparison_backend_name()
+  let tmp_dir = "_build/v2_cmp_r2_d01_" +
+    backend +
+    "_" +
+    @driver.current_time_ms().to_string()
+  let lock_dir = tmp_dir + "/" + COMPARISON_LOCK_DIRNAME
+  comparison_remove_dir_recursive(tmp_dir)
+  defer comparison_remove_dir_recursive(tmp_dir)
+
+  let a_entered : Ref[Bool] = Ref(false)
+  let a_exited : Ref[Bool] = Ref(false)
+  let b_entered : Ref[Bool] = Ref(false)
+
+  @async.with_task_group(fn(group) {
+    // Slow holder A acquires lock_dir, stalls past stale_lock_ms (40ms), and exits
+    // while successor holder B is actively inside its critical section.
+    group.spawn_bg(async fn() {
+      with_comparison_lock(
+        tmp_dir,
+        backend,
+        stale_lock_ms=40L,
+        timeout_ms=5_000L,
+        async fn() {
+          a_entered.val = true
+          // Hold long enough for B to reclaim the stale lock and enter its body.
+          let mut waited = 0
+          while !b_entered.val && waited < 3_000 {
+            @async.sleep(10)
+            waited = waited + 10
+          }
+          assert_true(
+            b_entered.val,
+            msg="successor holder B should reclaim stale lock while A is stalled",
+          )
+        },
+      )
+      a_exited.val = true
+    })
+
+    // Successor holder B waits for A's lock to become stale, reclaims it, and then
+    // verifies that A's delayed exit does not remove B's active lock directory.
+    group.spawn_bg(async fn() {
+      let mut waited_a = 0
+      while !a_entered.val && waited_a < 2_000 {
+        @async.sleep(10)
+        waited_a = waited_a + 10
+      }
+      assert_true(a_entered.val, msg="holder A should acquire initial lock")
+      @async.sleep(70)
+      with_comparison_lock(
+        tmp_dir,
+        backend,
+        stale_lock_ms=40L,
+        timeout_ms=5_000L,
+        async fn() {
+          let b_owner_before = comparison_read_text_opt(lock_dir + "/owner.txt")
+          assert_true(
+            b_owner_before is Some(_),
+            msg="successor holder B must have written owner.txt",
+          )
+          b_entered.val = true
+          let mut waited_exit = 0
+          while !a_exited.val && waited_exit < 2_000 {
+            @async.sleep(10)
+            waited_exit = waited_exit + 10
+          }
+          assert_true(a_exited.val, msg="slow holder A should finish and exit")
+          @async.sleep(20)
+          assert_true(
+            comparison_exists(lock_dir),
+            msg="slow holder A exit must NOT delete successor holder B's active lock directory",
+          )
+          assert_eq(
+            comparison_read_text_opt(lock_dir + "/owner.txt"),
+            b_owner_before,
+            msg="successor holder B's owner.txt must remain intact after slow holder A exits",
+          )
+          assert_false(
+            comparison_try_mkdir_exclusive(tmp_dir, lock_dir),
+            msg="third contender must not be able to acquire lock while successor B still holds it",
+          )
+        },
+      )
+    })
+  })
+
+  assert_true(a_entered.val)
+  assert_true(a_exited.val)
+  assert_true(b_entered.val)
+  assert_false(
+    comparison_exists(lock_dir),
+    msg="successor holder B must clean up its own lock directory on exit",
+  )
+
+  // Also verify error unwinding inside with_comparison_lock removes our owned lock.
+  let mut caught_err = false
+  try {
+    let _ : Unit = with_comparison_lock(
+      tmp_dir,
+      backend,
+      stale_lock_ms=60_000L,
+      timeout_ms=5_000L,
+      async fn() {
+        @async.sleep(0)
+        fail("intentional body failure")
+      },
+    )
+  } catch {
+    _ => caught_err = true
+  }
+  assert_true(caught_err)
+  assert_false(
+    comparison_exists(lock_dir),
+    msg="owned lock directory must be removed when body raises an error",
+  )
+}
+
+///|
+test "phase3 r2-d03: parse_fingerprinted_part handles supplementary-plane Unicode without UTF-16 offset truncation" {
+  // 1. Fingerprint containing supplementary-plane Unicode (emoji U+1F680 & CJK Ext B U+20000)
+  let fp_sup = "fp-🚀-𠀀-abc123"
+  let body_sup = "## Live Benchmark Results\nline1 🚀\nline2 𠀀\n"
+  let formatted = format_fingerprinted_part(fp_sup, body_sup)
+  assert_eq(parse_fingerprinted_part(formatted), Some((fp_sup, body_sup)))
+
+  // 2. Multiple supplementary-plane characters plus trailing spaces before newline
+  let raw_ws = COMPARISON_FINGERPRINT_PREFIX +
+    "🚀🧪𠀀" +
+    COMPARISON_FINGERPRINT_SUFFIX +
+    "  \nbody-start\nsecond-line"
+  assert_eq(
+    parse_fingerprinted_part(raw_ws),
+    Some(("🚀🧪𠀀", "body-start\nsecond-line")),
+  )
+
+  // 3. CRLF line ending with supplementary-plane Unicode in fingerprint
+  let raw_crlf = COMPARISON_FINGERPRINT_PREFIX +
+    "𠀀-crlf" +
+    COMPARISON_FINGERPRINT_SUFFIX +
+    "\r\nhello-crlf\n"
+  assert_eq(
+    parse_fingerprinted_part(raw_crlf),
+    Some(("𠀀-crlf", "hello-crlf\n")),
+  )
+
+  // 4. ASCII fingerprint with supplementary-plane Unicode at the start of body
+  let fp_ascii = "ascii-fp-1234"
+  let body_emoji = "🚀𠀀-start\nnext-line"
+  assert_eq(
+    parse_fingerprinted_part(format_fingerprinted_part(fp_ascii, body_emoji)),
+    Some((fp_ascii, body_emoji)),
+  )
 }
