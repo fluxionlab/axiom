@@ -918,6 +918,176 @@ fn find_filter_bound_param_for_col(
 }
 
 ///|
+/// Validates an inner `Expr` occurring inside a `PolicyExpr` (either `PolicySpec.predicate`
+/// with `host_entity = Some(ent)` or `InteractionDecl.caller_policy` with `host_entity = None`,
+/// switching to `Some(has_ent)` inside `PolicyExpr::Has(has_ent, _)`).
+/// Enforces entity & column existence, rejects `CauseCol`/`CausePk`/`JoinCol`/`ArgField`,
+/// rejects bare top-level `TargetCol`/`TargetPk` when `host_entity is None`, and rejects
+/// cross-entity `TargetCol(entity != host_ent)` (`R2-A-05`).
+fn validate_policy_inner_expr(
+  ctx : CompileCtx,
+  context : String,
+  host_entity : String?,
+  expr : @ontology.Expr,
+) -> Unit raise PlanError {
+  match expr {
+    @ontology.Expr::LitInt(_)
+    | @ontology.Expr::LitDecimal(..)
+    | @ontology.Expr::LitString(_)
+    | @ontology.Expr::LitBool(_)
+    | @ontology.Expr::LitNull
+    | @ontology.Expr::Param(_)
+    | @ontology.Expr::CallerId
+    | @ontology.Expr::NowMs => ()
+    @ontology.Expr::TargetPk =>
+      match host_entity {
+        Some(_) => ()
+        None =>
+          raise PlanError::InvalidCauseTrigger(
+            decl=context,
+            reason="top-level caller_policy cannot reference bare TargetPk outside PolicyExpr::Has",
+          )
+      }
+    @ontology.Expr::TargetCol(entity~, col~) =>
+      match host_entity {
+        None =>
+          raise PlanError::InvalidCauseTrigger(
+            decl=context,
+            reason="top-level caller_policy cannot reference bare TargetCol '\{entity}.\{col}' outside PolicyExpr::Has",
+          )
+        Some(he) => {
+          if entity != he {
+            raise PlanError::InvalidCauseTrigger(
+              decl=context,
+              reason="policy TargetCol entity '\{entity}' does not match scope entity '\{he}'",
+            )
+          }
+          if col != "id" &&
+            col != "_version" &&
+            !ctx.columns.contains(@ontology.ColRef::new(entity, col)) {
+            raise PlanError::UnknownColumn(entity~, col~, context~)
+          }
+        }
+      }
+    @ontology.Expr::EntityCol(entity~, row_id_expr~, col~) => {
+      if !ctx.entities.contains(entity) {
+        raise PlanError::UnknownEntity(entity~, context~)
+      }
+      if col != "id" &&
+        col != "_version" &&
+        !ctx.columns.contains(@ontology.ColRef::new(entity, col)) {
+        raise PlanError::UnknownColumn(entity~, col~, context~)
+      }
+      validate_policy_inner_expr(ctx, context, host_entity, row_id_expr)
+    }
+    @ontology.Expr::CauseCol(entity~, col~) =>
+      raise PlanError::InvalidCauseTrigger(
+        decl=context,
+        reason="policy expression cannot reference CauseCol '\{entity}.\{col}'",
+      )
+    @ontology.Expr::CausePk =>
+      raise PlanError::InvalidCauseTrigger(
+        decl=context,
+        reason="policy expression cannot reference CausePk",
+      )
+    @ontology.Expr::JoinCol(join_alias~, col~) =>
+      raise PlanError::InvalidCauseTrigger(
+        decl=context,
+        reason="policy expression cannot reference JoinCol '\{join_alias}.\{col}'",
+      )
+    @ontology.Expr::ArgField(name) =>
+      raise PlanError::InvalidCauseTrigger(
+        decl=context,
+        reason="policy expression cannot reference ArgField '\{name}'",
+      )
+    @ontology.Expr::Unary(_, inner) =>
+      validate_policy_inner_expr(ctx, context, host_entity, inner)
+    @ontology.Expr::Binary(_, lhs, rhs) => {
+      validate_policy_inner_expr(ctx, context, host_entity, lhs)
+      validate_policy_inner_expr(ctx, context, host_entity, rhs)
+    }
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
+      validate_policy_inner_expr(ctx, context, host_entity, cond)
+      validate_policy_inner_expr(ctx, context, host_entity, then_expr)
+      validate_policy_inner_expr(ctx, context, host_entity, else_expr)
+    }
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
+      validate_policy_inner_expr(ctx, context, host_entity, col_expr)
+      validate_policy_inner_expr(ctx, context, host_entity, fallback)
+    }
+  }
+}
+
+///|
+/// Exhaustively validates entities, columns, scope rules, and forbidden AST nodes across a
+/// `PolicyExpr` (`R2-A-05`).
+fn validate_policy_expr_ast(
+  ctx : CompileCtx,
+  context : String,
+  host_entity : String?,
+  pe : @ontology.PolicyExpr,
+) -> Unit raise PlanError {
+  match pe {
+    @ontology.PolicyExpr::AllowAll
+    | @ontology.PolicyExpr::DenyAll
+    | @ontology.PolicyExpr::OnlyToExclude => ()
+    @ontology.PolicyExpr::OnlyBy(col~) =>
+      match host_entity {
+        None =>
+          raise PlanError::InvalidCauseTrigger(
+            decl=context,
+            reason="top-level caller_policy cannot use PolicyExpr::OnlyBy('\{col}') outside PolicyExpr::Has",
+          )
+        Some(he) =>
+          if col != "id" &&
+            col != "_version" &&
+            !ctx.columns.contains(@ontology.ColRef::new(he, col)) {
+            raise PlanError::UnknownColumn(entity=he, col~, context~)
+          }
+      }
+    @ontology.PolicyExpr::Predicate(expr) =>
+      validate_policy_inner_expr(ctx, context, host_entity, expr)
+    @ontology.PolicyExpr::Has(entity~, predicate~) => {
+      if !ctx.entities.contains(entity) {
+        raise PlanError::UnknownEntity(entity~, context~)
+      }
+      validate_policy_expr_ast(ctx, context, Some(entity), predicate)
+    }
+    @ontology.PolicyExpr::IsLive(subject_expr~, ..) =>
+      validate_policy_inner_expr(ctx, context, host_entity, subject_expr)
+    @ontology.PolicyExpr::IsLiveEntity(
+      subject_entity~,
+      subject_expr~,
+      live_col~,
+      ..
+    ) => {
+      if !ctx.entities.contains(subject_entity) {
+        raise PlanError::UnknownEntity(entity=subject_entity, context~)
+      }
+      match live_col {
+        Some(lc) =>
+          if lc != "id" &&
+            !ctx.columns.contains(@ontology.ColRef::new(subject_entity, lc)) {
+            raise PlanError::UnknownColumn(
+              entity=subject_entity,
+              col=lc,
+              context~,
+            )
+          }
+        None => ()
+      }
+      validate_policy_inner_expr(ctx, context, host_entity, subject_expr)
+    }
+    @ontology.PolicyExpr::And(a, b) | @ontology.PolicyExpr::Or(a, b) => {
+      validate_policy_expr_ast(ctx, context, host_entity, a)
+      validate_policy_expr_ast(ctx, context, host_entity, b)
+    }
+    @ontology.PolicyExpr::Not(inner) =>
+      validate_policy_expr_ast(ctx, context, host_entity, inner)
+  }
+}
+
+///|
 /// Validates all `EntitySpec.vector_indexes`, `PolicySpec`s, and `InteractionDecl.outcome`s.
 fn validate_vector_indexes_policies_and_outcomes(
   ctx : CompileCtx,
@@ -1090,6 +1260,12 @@ fn validate_vector_indexes_policies_and_outcomes(
       Some(pol.entity),
       pol.predicate,
     )
+    validate_policy_expr_ast(
+      ctx,
+      "policy:\{pol.name}",
+      Some(pol.entity),
+      pol.predicate,
+    )
   }
 
   // Q7: Reject entities that declare OnlyToExclude with zero positive Allow/OnlyBy/CountOnly policies
@@ -1102,10 +1278,10 @@ fn validate_vector_indexes_policies_and_outcomes(
     }
   }
 
-  // Q5: Validate IsLive / IsLiveEntity inside every interaction's `caller_policy`
+  // Q5 + R2-A-05: Validate IsLive / IsLiveEntity and full AST inside every interaction's `caller_policy`
   for inter in ctx.all_interactions {
     match inter.caller_policy {
-      Some(cp) =>
+      Some(cp) => {
         validate_is_live_in_policy_expr(
           ctx,
           all_policies,
@@ -1114,6 +1290,13 @@ fn validate_vector_indexes_policies_and_outcomes(
           None,
           cp,
         )
+        validate_policy_expr_ast(
+          ctx,
+          "interaction_caller_policy:\{inter.name}",
+          None,
+          cp,
+        )
+      }
       None => ()
     }
   }

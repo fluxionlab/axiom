@@ -28,112 +28,121 @@ priv struct CascadeEdge {
 }
 
 ///|
-/// Computes per-(entity, state) non-reentrancy strictly over all declared transitions.
-/// Unrestricted non-birth transitions conservatively add edges from EVERY declared state
-/// `s_from != s_to` (including inter-destination hops between multiple `to_states`).
+/// Computes per-`(entity, state_col, state)` non-reentrancy strictly over all declared transitions
+/// (`R2-A-01`). Each target `StateRole` column `dst_col` has its own scoped state graph:
+/// - `from_states` applies ONLY when `d.from_state_col == Some(dst_col)`;
+/// - `valid_from_states` applies ONLY when `d.valid_from_state_col == Some(dst_col)`;
+/// - when neither constrains `dst_col`, conservatively add edges from EVERY declared state
+///   `s_from != s_to` in `(entity, dst_col)`.
 fn compute_entity_non_reentrant_states(
   ctx : CompileCtx,
   all_decls : Array[NormDecl],
-) -> Map[(String, String), Bool] raise PlanError {
-  for d in all_decls {
-    if d.to_states.length() > 0 {
-      for ts in d.to_states {
-        add_state_to_entity(ctx, d.target_ent, ts)
-      }
-      match d.from_states {
-        Some(fs) =>
-          for s in fs {
-            add_state_to_entity(ctx, d.target_ent, s)
-          }
-        None => ()
-      }
-      match d.valid_from_states {
-        Some(vfs) =>
-          for s in vfs {
-            add_state_to_entity(ctx, d.target_ent, s)
-          }
-        None => ()
-      }
-    }
-    if !d.is_action && !d.cause_on_born && d.cause_state != "" {
-      add_state_to_entity(ctx, d.cause_ent, d.cause_state)
-    }
-  }
-
-  let state_edges : Map[String, Map[String, Array[String]]] = Map([])
+) -> Map[(String, String, String), Bool] raise PlanError {
+  let state_edges : Map[(String, String), Map[String, Array[String]]] = Map([])
 
   for d in all_decls {
     if d.to_states.length() == 0 || d.pure_born() {
       continue
     }
     let ent = d.target_ent
-    let srcs : Array[String] = []
-    match (d.from_states, d.valid_from_states) {
-      (Some(fs), Some(vfs)) => {
-        let vf_set : Map[String, Bool] = Map([])
-        for s in vfs {
-          vf_set[s] = true
-        }
-        for s in fs {
-          if vf_set.contains(s) {
-            srcs.push(s)
+    // Partition `d.to_states` by each target state's owning `StateRole` column.
+    let to_by_col : Map[String, Array[String]] = Map([])
+    let dst_cols_order : Array[String] = []
+    for ts in d.to_states {
+      match ctx.state_col_by_state.get((ent, ts)) {
+        Some(dst_col) =>
+          match to_by_col.get(dst_col) {
+            Some(arr) => arr.push(ts)
+            None => {
+              to_by_col[dst_col] = [ts]
+              dst_cols_order.push(dst_col)
+            }
+          }
+        None => ()
+      }
+    }
+
+    for dst_col in dst_cols_order {
+      let col_to_states = to_by_col[dst_col]
+      let eff_from : ReadOnlyArray[String]? = match
+        (d.from_states, d.from_state_col) {
+        (Some(fs), Some(fcol)) if fcol == dst_col => Some(fs)
+        _ => None
+      }
+      let eff_valid_from : ReadOnlyArray[String]? = match
+        (d.valid_from_states, d.valid_from_state_col) {
+        (Some(vfs), Some(vfcol)) if vfcol == dst_col => Some(vfs)
+        _ => None
+      }
+      let srcs : Array[String] = []
+      match (eff_from, eff_valid_from) {
+        (Some(fs), Some(vfs)) => {
+          let vf_set : Map[String, Bool] = Map([])
+          for s in vfs {
+            vf_set[s] = true
+          }
+          for s in fs {
+            if vf_set.contains(s) {
+              srcs.push(s)
+            }
           }
         }
-      }
-      (Some(fs), None) =>
-        for s in fs {
-          srcs.push(s)
-        }
-      (None, Some(vfs)) =>
-        for s in vfs {
-          srcs.push(s)
-        }
-      (None, None) => {
-        let ent_states = ctx.entity_states.get(ent)
-        match ent_states {
-          None =>
-            raise PlanError::IncompleteStateMetadataForUnrestrictedTransition(
-              entity=ent,
-              decl=d.name,
-            )
-          Some(st_map) => {
-            if st_map.length() < 2 {
+        (Some(fs), None) =>
+          for s in fs {
+            srcs.push(s)
+          }
+        (None, Some(vfs)) =>
+          for s in vfs {
+            srcs.push(s)
+          }
+        (None, None) => {
+          let col_states = ctx.state_col_states.get((ent, dst_col))
+          match col_states {
+            None =>
               raise PlanError::IncompleteStateMetadataForUnrestrictedTransition(
                 entity=ent,
                 decl=d.name,
               )
-            }
-            for st, _ in st_map {
-              srcs.push(st)
+            Some(st_map) => {
+              if st_map.length() < 2 {
+                raise PlanError::IncompleteStateMetadataForUnrestrictedTransition(
+                  entity=ent,
+                  decl=d.name,
+                )
+              }
+              for st, _ in st_map {
+                srcs.push(st)
+              }
             }
           }
         }
       }
-    }
 
-    let g = match state_edges.get(ent) {
-      Some(existing) => existing
-      None => {
-        let fresh : Map[String, Array[String]] = Map([])
-        state_edges[ent] = fresh
-        fresh
+      let g = match state_edges.get((ent, dst_col)) {
+        Some(existing) => existing
+        None => {
+          let fresh : Map[String, Array[String]] = Map([])
+          state_edges[(ent, dst_col)] = fresh
+          fresh
+        }
       }
-    }
-    for s_from in srcs {
-      for s_to in d.to_states {
-        if s_from != s_to {
-          match g.get(s_from) {
-            Some(arr) => arr.push(s_to)
-            None => g[s_from] = [s_to]
+      for s_from in srcs {
+        for s_to in col_to_states {
+          if s_from != s_to {
+            match g.get(s_from) {
+              Some(arr) => arr.push(s_to)
+              None => g[s_from] = [s_to]
+            }
           }
         }
       }
     }
   }
 
-  let result : Map[(String, String), Bool] = Map([])
-  for ent, st_map in ctx.entity_states {
-    let g = state_edges.get(ent)
+  let result : Map[(String, String, String), Bool] = Map([])
+  for key, st_map in ctx.state_col_states {
+    let (ent, scol) = key
+    let g = state_edges.get((ent, scol))
     for st, _ in st_map {
       let mut reentrant = false
       match g {
@@ -167,7 +176,7 @@ fn compute_entity_non_reentrant_states(
         }
         None => ()
       }
-      result[(ent, st)] = !reentrant
+      result[(ent, scol, st)] = !reentrant
     }
   }
   result
@@ -502,7 +511,11 @@ fn build_and_validate_graph2(
       edges.push({ src: u, dst: b_node, hop, dst_non_reentrant: false, })
       for ts in r.to_states {
         let v = TriggerNode::Enters(entity=r.target_ent, state=ts)
-        let nr = non_reentrant.get((r.target_ent, ts)).unwrap_or(true)
+        let nr = match ctx.state_col_by_state.get((r.target_ent, ts)) {
+          Some(scol) =>
+            non_reentrant.get((r.target_ent, scol, ts)).unwrap_or(true)
+          None => true
+        }
         edges.push({
           src: b_node,
           dst: v,
@@ -516,7 +529,11 @@ fn build_and_validate_graph2(
     } else {
       for ts in r.to_states {
         let v = TriggerNode::Enters(entity=r.target_ent, state=ts)
-        let nr = non_reentrant.get((r.target_ent, ts)).unwrap_or(true)
+        let nr = match ctx.state_col_by_state.get((r.target_ent, ts)) {
+          Some(scol) =>
+            non_reentrant.get((r.target_ent, scol, ts)).unwrap_or(true)
+          None => true
+        }
         edges.push({ src: u, dst: v, hop, dst_non_reentrant: nr, })
       }
     }

@@ -53,6 +53,7 @@ fn validate_write_expr(
   expr : @ontology.Expr,
   is_action : Bool,
   cause_ent : String,
+  target_ent : String,
   decl_name : String,
 ) -> Unit raise PlanError {
   match expr {
@@ -61,12 +62,27 @@ fn validate_write_expr(
     | @ontology.Expr::LitString(_)
     | @ontology.Expr::LitBool(_)
     | @ontology.Expr::LitNull
-    | @ontology.Expr::TargetCol(..)
     | @ontology.Expr::Param(_)
     | @ontology.Expr::ArgField(_)
     | @ontology.Expr::TargetPk
     | @ontology.Expr::CallerId
     | @ontology.Expr::NowMs => ()
+    @ontology.Expr::TargetCol(entity~, col~) => {
+      if entity != target_ent {
+        raise PlanError::InvalidCauseTrigger(
+          decl=decl_name,
+          reason="TargetCol entity '\{entity}' does not match target entity '\{target_ent}'",
+        )
+      }
+      if col != "id" &&
+        !ctx.columns.contains(@ontology.ColRef::new(entity, col)) {
+        raise PlanError::UnknownColumn(
+          entity~,
+          col~,
+          context="TargetCol:\{decl_name}",
+        )
+      }
+    }
     @ontology.Expr::JoinCol(join_alias~, col~) =>
       raise PlanError::InvalidCauseTrigger(
         decl=decl_name,
@@ -90,30 +106,144 @@ fn validate_write_expr(
           decl=decl_name,
           reason="CauseCol entity '\{entity}' does not match cascade cause_ent '\{cause_ent}'",
         )
+      } else if col != "id" &&
+        !ctx.columns.contains(@ontology.ColRef::new(entity, col)) {
+        raise PlanError::UnknownColumn(
+          entity~,
+          col~,
+          context="CauseCol:\{decl_name}",
+        )
       }
-    @ontology.Expr::EntityCol(entity~, row_id_expr~, ..) => {
+    @ontology.Expr::EntityCol(entity~, row_id_expr~, col~) => {
       if !ctx.entities.contains(entity) {
         raise PlanError::UnknownEntity(
           entity~,
           context="EntityCol:\{decl_name}",
         )
       }
-      validate_write_expr(ctx, row_id_expr, is_action, cause_ent, decl_name)
+      if col != "id" &&
+        !ctx.columns.contains(@ontology.ColRef::new(entity, col)) {
+        raise PlanError::UnknownColumn(
+          entity~,
+          col~,
+          context="EntityCol:\{decl_name}",
+        )
+      }
+      validate_write_expr(
+        ctx, row_id_expr, is_action, cause_ent, target_ent, decl_name,
+      )
     }
     @ontology.Expr::Unary(_, inner) =>
-      validate_write_expr(ctx, inner, is_action, cause_ent, decl_name)
+      validate_write_expr(
+        ctx, inner, is_action, cause_ent, target_ent, decl_name,
+      )
     @ontology.Expr::Binary(_, lhs, rhs) => {
-      validate_write_expr(ctx, lhs, is_action, cause_ent, decl_name)
-      validate_write_expr(ctx, rhs, is_action, cause_ent, decl_name)
+      validate_write_expr(ctx, lhs, is_action, cause_ent, target_ent, decl_name)
+      validate_write_expr(ctx, rhs, is_action, cause_ent, target_ent, decl_name)
     }
     @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
-      validate_write_expr(ctx, cond, is_action, cause_ent, decl_name)
-      validate_write_expr(ctx, then_expr, is_action, cause_ent, decl_name)
-      validate_write_expr(ctx, else_expr, is_action, cause_ent, decl_name)
+      validate_write_expr(
+        ctx, cond, is_action, cause_ent, target_ent, decl_name,
+      )
+      validate_write_expr(
+        ctx, then_expr, is_action, cause_ent, target_ent, decl_name,
+      )
+      validate_write_expr(
+        ctx, else_expr, is_action, cause_ent, target_ent, decl_name,
+      )
     }
     @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
-      validate_write_expr(ctx, col_expr, is_action, cause_ent, decl_name)
-      validate_write_expr(ctx, fallback, is_action, cause_ent, decl_name)
+      validate_write_expr(
+        ctx, col_expr, is_action, cause_ent, target_ent, decl_name,
+      )
+      validate_write_expr(
+        ctx, fallback, is_action, cause_ent, target_ent, decl_name,
+      )
+    }
+  }
+}
+
+///|
+/// Validates a `GateDecl.predicate` expression after Pass 0a has registered all entities and
+/// columns (`R2-A-04`): rejects unknown entities/columns, cross-entity `TargetCol`, and
+/// forbidden AST nodes (`CauseCol`, `CausePk`, `JoinCol`, `Param`, `ArgField`).
+fn validate_gate_predicate_expr(
+  ctx : CompileCtx,
+  gate_ent : String,
+  gate_name : String,
+  expr : @ontology.Expr,
+) -> Unit raise PlanError {
+  let ctx_label = "gate:\{gate_ent}.\{gate_name}"
+  match expr {
+    @ontology.Expr::LitInt(_)
+    | @ontology.Expr::LitDecimal(..)
+    | @ontology.Expr::LitString(_)
+    | @ontology.Expr::LitBool(_)
+    | @ontology.Expr::LitNull
+    | @ontology.Expr::TargetPk
+    | @ontology.Expr::CallerId
+    | @ontology.Expr::NowMs => ()
+    @ontology.Expr::TargetCol(entity~, col~) => {
+      if entity != gate_ent {
+        raise PlanError::InvalidCauseTrigger(
+          decl=ctx_label,
+          reason="GateDecl predicate TargetCol entity '\{entity}' does not match gate entity '\{gate_ent}'",
+        )
+      }
+      if col != "id" &&
+        !ctx.columns.contains(@ontology.ColRef::new(entity, col)) {
+        raise PlanError::UnknownColumn(entity~, col~, context=ctx_label)
+      }
+    }
+    @ontology.Expr::EntityCol(entity~, row_id_expr~, col~) => {
+      if !ctx.entities.contains(entity) {
+        raise PlanError::UnknownEntity(entity~, context=ctx_label)
+      }
+      if col != "id" &&
+        !ctx.columns.contains(@ontology.ColRef::new(entity, col)) {
+        raise PlanError::UnknownColumn(entity~, col~, context=ctx_label)
+      }
+      validate_gate_predicate_expr(ctx, gate_ent, gate_name, row_id_expr)
+    }
+    @ontology.Expr::CauseCol(entity~, col~) =>
+      raise PlanError::InvalidCauseTrigger(
+        decl=ctx_label,
+        reason="GateDecl predicate cannot reference CauseCol '\{entity}.\{col}'",
+      )
+    @ontology.Expr::CausePk =>
+      raise PlanError::InvalidCauseTrigger(
+        decl=ctx_label,
+        reason="GateDecl predicate cannot reference CausePk",
+      )
+    @ontology.Expr::JoinCol(join_alias~, col~) =>
+      raise PlanError::InvalidCauseTrigger(
+        decl=ctx_label,
+        reason="GateDecl predicate cannot reference JoinCol '\{join_alias}.\{col}'",
+      )
+    @ontology.Expr::Param(p) =>
+      raise PlanError::InvalidCauseTrigger(
+        decl=ctx_label,
+        reason="GateDecl predicate cannot reference Param '\{p}'",
+      )
+    @ontology.Expr::ArgField(f) =>
+      raise PlanError::InvalidCauseTrigger(
+        decl=ctx_label,
+        reason="GateDecl predicate cannot reference ArgField '\{f}'",
+      )
+    @ontology.Expr::Unary(_, inner) =>
+      validate_gate_predicate_expr(ctx, gate_ent, gate_name, inner)
+    @ontology.Expr::Binary(_, lhs, rhs) => {
+      validate_gate_predicate_expr(ctx, gate_ent, gate_name, lhs)
+      validate_gate_predicate_expr(ctx, gate_ent, gate_name, rhs)
+    }
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
+      validate_gate_predicate_expr(ctx, gate_ent, gate_name, cond)
+      validate_gate_predicate_expr(ctx, gate_ent, gate_name, then_expr)
+      validate_gate_predicate_expr(ctx, gate_ent, gate_name, else_expr)
+    }
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
+      validate_gate_predicate_expr(ctx, gate_ent, gate_name, col_expr)
+      validate_gate_predicate_expr(ctx, gate_ent, gate_name, fallback)
     }
   }
 }
@@ -145,7 +275,9 @@ fn validate_write_stmt(
         }
         match p.kind() {
           @ontology.FieldPatchKind::Set(expr~, ..) => {
-            validate_write_expr(ctx, expr, is_action, cause_ent, decl_name)
+            validate_write_expr(
+              ctx, expr, is_action, cause_ent, target_ent, decl_name,
+            )
             if is_st_col {
               if !written_state_cols_seen.contains(p.col()) {
                 written_state_cols_seen[p.col()] = true
@@ -179,7 +311,9 @@ fn validate_write_stmt(
             }
           }
           @ontology.FieldPatchKind::AddDelta(delta~) =>
-            validate_write_expr(ctx, delta, is_action, cause_ent, decl_name)
+            validate_write_expr(
+              ctx, delta, is_action, cause_ent, target_ent, decl_name,
+            )
           @ontology.FieldPatchKind::SetState(state~) =>
             if is_st_col {
               if !written_state_cols_seen.contains(p.col()) {
@@ -210,7 +344,9 @@ fn validate_write_stmt(
         }
       }
     @ontology.TransitionStmt::Branch(cond~, then_branch~, else_branch~) => {
-      validate_write_expr(ctx, cond, is_action, cause_ent, decl_name)
+      validate_write_expr(
+        ctx, cond, is_action, cause_ent, target_ent, decl_name,
+      )
       validate_write_stmt(
         ctx, then_branch, is_action, is_key_or_born, in_birth_ctx, cause_ent, target_ent,
         target_state_cols, decl_name, written_state_cols_seen, written_state_cols,
@@ -461,22 +597,24 @@ fn normalize_and_validate_decl(
         )
       }
       match extra_filter {
-        Some(ef) => validate_write_expr(ctx, ef, is_action, cause_ent, name)
+        Some(ef) =>
+          validate_write_expr(ctx, ef, is_action, cause_ent, target_ent, name)
         None => ()
       }
     }
     @ontology.MatchSpec::MatchBorn(id_expr~)
     | @ontology.MatchSpec::MatchKeyOrBorn(id_expr~) =>
-      validate_write_expr(ctx, id_expr, is_action, cause_ent, name)
+      validate_write_expr(ctx, id_expr, is_action, cause_ent, target_ent, name)
     _ => ()
   }
   match order {
     Some(@ontology.OrderSpec::ArgOrder(expr~)) =>
-      validate_write_expr(ctx, expr, is_action, cause_ent, name)
+      validate_write_expr(ctx, expr, is_action, cause_ent, target_ent, name)
     _ => ()
   }
   match param_expr {
-    Some(pe) => validate_write_expr(ctx, pe, is_action, cause_ent, name)
+    Some(pe) =>
+      validate_write_expr(ctx, pe, is_action, cause_ent, target_ent, name)
     None => ()
   }
 
@@ -740,14 +878,13 @@ fn normalize_and_validate_decl(
       )
     None => None
   }
-  match valid_from_states {
-    Some(vfs) => {
-      let _ = resolve_and_validate_state_set_col(
+  let valid_from_state_col : String? = match valid_from_states {
+    Some(vfs) =>
+      resolve_and_validate_state_set_col(
         ctx, target_ent, target_state_cols, written_state_cols, vfs, "valid_from_states",
         name,
       )
-    }
-    None => ()
+    None => None
   }
   match reached_state {
     Some(rs) => {
@@ -940,6 +1077,7 @@ fn normalize_and_validate_decl(
     from_states,
     from_state_col,
     valid_from_states,
+    valid_from_state_col,
     to_states: effects.to_states,
     shared_transition,
     w_cols: effects.w_cols,
@@ -977,6 +1115,7 @@ pub fn compile_modules(
     entity_state_cols: Map([]),
     state_col_states: Map([]),
     state_col_initial_states: Map([]),
+    state_col_by_state: Map([]),
     derived_defs: Map([]),
     all_gates: [],
     all_interactions: [],
@@ -1035,6 +1174,16 @@ pub fn compile_modules(
             }
             let st_set : Map[String, Bool] = Map([])
             for st in states {
+              match ctx.state_col_by_state.get((ent.name(), st)) {
+                Some(prev_col) =>
+                  if prev_col != c.name {
+                    raise PlanError::InvalidCauseTrigger(
+                      decl="entity:\{ent.name()}.\{c.name}",
+                      reason="duplicate state literal '\{st}' across State columns '\{prev_col}' and '\{c.name}' on entity '\{ent.name()}'",
+                    )
+                  }
+                None => ctx.state_col_by_state[(ent.name(), st)] = c.name
+              }
               st_set[st] = true
               add_state_to_entity(ctx, ent.name(), st)
             }
@@ -1136,6 +1285,11 @@ pub fn compile_modules(
     }
   }
   ctx.entity_names.sort_by(String::lexical_compare)
+
+  // Validate GateDecl.predicate after all entities and columns across all modules are indexed (R2-A-04).
+  for g in ctx.all_gates {
+    validate_gate_predicate_expr(ctx, g.entity(), g.name(), g.predicate())
+  }
 
   // Pass 0b: Classify UniqueConstraints (ImmediateImmutable vs DeferredMutable).
   for ent_name in ctx.entity_names {
@@ -1356,13 +1510,14 @@ pub fn compile_modules(
 
   // Pass 4: Per-interaction abstract layer simulation, dual-window SCC saturation, & collision/order checks.
   let interaction_layer_plans : Array[Array[CompiledLayerPlan]] = []
+  let interaction_layer_decls : Array[Array[Array[NormDecl]]] = []
   let interaction_checks_visited : Array[Int32] = []
   let interaction_touched : Array[Array[String]] = []
   let interaction_reachable_rules : Array[Array[NormDecl]] = []
   let mut total_checks = 0
 
   for i_idx = 0; i_idx < ctx.all_interactions.length(); i_idx = i_idx + 1 {
-    let (lplans, visited, touched, reach_rules, _ldecls) = simulate_interaction_layers(
+    let (lplans, visited, touched, reach_rules, ldecls) = simulate_interaction_layers(
       ctx,
       interaction_norm_actions[i_idx],
       norm_rules,
@@ -1371,6 +1526,7 @@ pub fn compile_modules(
       closure_map,
     )
     interaction_layer_plans.push(lplans)
+    interaction_layer_decls.push(ldecls)
     interaction_checks_visited.push(visited)
     interaction_touched.push(touched)
     interaction_reachable_rules.push(reach_rules)
@@ -1379,13 +1535,14 @@ pub fn compile_modules(
 
   // Pass 4b: Simulate synthetic timer target actions through the exact same layered collision/SCC checker.
   let timer_syn_layers : Map[String, Array[CompiledLayerPlan]] = Map([])
+  let timer_syn_layer_decls : Map[String, Array[Array[NormDecl]]] = Map([])
   let timer_syn_checks : Map[String, Int32] = Map([])
   let timer_syn_touched : Map[String, Array[String]] = Map([])
   let timer_syn_reach : Map[String, Array[NormDecl]] = Map([])
   for tt in timer_targets {
     match tt.synthetic {
       Some((_, norm_act)) => {
-        let (lplans, visited, touched, reach_rules, _ldecls) = simulate_interaction_layers(
+        let (lplans, visited, touched, reach_rules, ldecls) = simulate_interaction_layers(
           ctx,
           [norm_act],
           norm_rules,
@@ -1394,6 +1551,7 @@ pub fn compile_modules(
           closure_map,
         )
         timer_syn_layers[tt.timer_name] = lplans
+        timer_syn_layer_decls[tt.timer_name] = ldecls
         timer_syn_checks[tt.timer_name] = visited
         timer_syn_touched[tt.timer_name] = touched
         timer_syn_reach[tt.timer_name] = reach_rules
@@ -1456,6 +1614,7 @@ pub fn compile_modules(
     inter_lock_specs.push({
       caller_locked_ents: cp_locked,
       layer_footprints: fps,
+      layer_decls: interaction_layer_decls[i_idx],
     })
   }
   for tt in timer_targets {
@@ -1465,15 +1624,65 @@ pub fn compile_modules(
         for lp in timer_syn_layers.get(tt.timer_name).unwrap_or([]) {
           fps.push(lp.lock_footprint)
         }
-        inter_lock_specs.push({ caller_locked_ents: [], layer_footprints: fps, })
+        inter_lock_specs.push({
+          caller_locked_ents: [],
+          layer_footprints: fps,
+          layer_decls: timer_syn_layer_decls.get(tt.timer_name).unwrap_or([]),
+        })
       }
       None => ()
     }
   }
 
   // Host row is locked BEFORE Layer 0 executes in `fire_due_timer` & `settle_external_process`,
-  // so `host_entity` precedes every distinct entity in Layer 0's lock footprint (`DEF-C4-01`).
+  // so `host_entity` precedes every distinct entity in Layer 0's lock footprint (`DEF-C4-01`),
+  // AND any cross-row touch of `host_entity` in Layer 0 emits `(host_entity, host_entity)` (`R2-B-02`).
   let host_prelock_edges : Array[(String, String)] = []
+  fn l0_touches_host_cross_row(
+    host_ent : String,
+    l0_decls : Array[NormDecl],
+  ) -> Bool {
+    let other_decls : Array[NormDecl] = []
+    for d in l0_decls {
+      if d.entity_col_read_ents.contains(host_ent) {
+        return true
+      }
+      if d.to_states.length() > 0 {
+        for g in ctx.all_gates {
+          if g.entity() == d.target_ent {
+            let mut activated = false
+            for ts in d.to_states {
+              if ts == g.entered_state() {
+                activated = true
+                break
+              }
+            }
+            if activated {
+              for cr in @ontology.extract_expr_reads(g.predicate()) {
+                if cr.entity == host_ent &&
+                  @ontology.expr_has_cross_row_or_entity_read(
+                    g.predicate(),
+                    d.target_ent,
+                  ) {
+                  return true
+                }
+              }
+            }
+          }
+        }
+      }
+      if d.target_ent != host_ent {
+        other_decls.push(d)
+      }
+    }
+    if other_decls.length() > 0 {
+      let other_fp = compute_layer_lock_footprint(ctx, closure_map, other_decls)
+      if other_fp.contains(host_ent) {
+        return true
+      }
+    }
+    false
+  }
   let timer_by_name : Map[String, @ontology.TimerDecl] = Map([])
   for tm in all_timers {
     timer_by_name[tm.name] = tm
@@ -1481,29 +1690,42 @@ pub fn compile_modules(
   for tt in timer_targets {
     match timer_by_name.get(tt.timer_name) {
       Some(tm) => {
-        let l0_fp : ReadOnlyArray[String] = match tt.synthetic {
+        let (l0_fp, l0_decls) : (ReadOnlyArray[String], Array[NormDecl]) = match
+          tt.synthetic {
           Some(_) => {
             let lps = timer_syn_layers.get(tt.timer_name).unwrap_or([])
-            if lps.length() > 0 {
+            let lds = timer_syn_layer_decls.get(tt.timer_name).unwrap_or([])
+            let fp = if lps.length() > 0 {
               lps[0].lock_footprint
             } else {
               ReadOnlyArray::from_array([])
             }
+            let ds = if lds.length() > 0 { lds[0] } else { [] }
+            (fp, ds)
           }
           None =>
             match tt.existing_inter_idx {
-              Some(i_idx) =>
-                if interaction_layer_plans[i_idx].length() > 0 {
+              Some(i_idx) => {
+                let fp = if interaction_layer_plans[i_idx].length() > 0 {
                   interaction_layer_plans[i_idx][0].lock_footprint
                 } else {
                   ReadOnlyArray::from_array([])
                 }
-              None => ReadOnlyArray::from_array([])
+                let ds = if interaction_layer_decls[i_idx].length() > 0 {
+                  interaction_layer_decls[i_idx][0]
+                } else {
+                  []
+                }
+                (fp, ds)
+              }
+              None => (ReadOnlyArray::from_array([]), [])
             }
         }
         for e in l0_fp {
           if e != tm.host_entity {
             host_prelock_edges.push((tm.host_entity, e))
+          } else if l0_touches_host_cross_row(tm.host_entity, l0_decls) {
+            host_prelock_edges.push((tm.host_entity, tm.host_entity))
           }
         }
       }
@@ -1523,9 +1745,16 @@ pub fn compile_modules(
             Some(i_idx) =>
               if interaction_layer_plans[i_idx].length() > 0 {
                 let l0_fp = interaction_layer_plans[i_idx][0].lock_footprint
+                let l0_decls = if interaction_layer_decls[i_idx].length() > 0 {
+                  interaction_layer_decls[i_idx][0]
+                } else {
+                  []
+                }
                 for e in l0_fp {
                   if e != ep.host_entity {
                     host_prelock_edges.push((ep.host_entity, e))
+                  } else if l0_touches_host_cross_row(ep.host_entity, l0_decls) {
+                    host_prelock_edges.push((ep.host_entity, ep.host_entity))
                   }
                 }
               }
@@ -1537,7 +1766,7 @@ pub fn compile_modules(
   }
 
   let (table_write_graph, _, self_reverse_loop) = build_table_write_graph(
-    ctx, norm_rules, inter_lock_specs, host_prelock_edges,
+    ctx, closure_map, norm_rules, inter_lock_specs, host_prelock_edges,
   )
 
   let compiled_interactions : Array[CompiledInteractionPlan] = []

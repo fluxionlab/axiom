@@ -8,6 +8,7 @@
 priv struct InteractionLockSpec {
   caller_locked_ents : Array[String]
   layer_footprints : Array[ReadOnlyArray[String]]
+  layer_decls : Array[Array[NormDecl]]
 }
 
 ///|
@@ -212,6 +213,29 @@ fn compute_layer_lock_footprint(
     for re in d.entity_col_read_ents {
       fp[re] = true
     }
+    // R2-A-04: Include EntityCol targets & derived columns read by layer-end GateDecls
+    // activated by `d.to_states` in this layer.
+    if d.to_states.length() > 0 {
+      for g in ctx.all_gates {
+        if g.entity() == d.target_ent {
+          let mut activated = false
+          for ts in d.to_states {
+            if ts == g.entered_state() {
+              activated = true
+              break
+            }
+          }
+          if activated {
+            for cr in @ontology.extract_expr_reads(g.predicate()) {
+              fp[cr.entity] = true
+              if ctx.derived_defs.contains(cr) {
+                read_derived_cols[cr] = true
+              }
+            }
+          }
+        }
+      }
+    }
   }
 
   // Forward derived closure from written columns & KeyedProjection sources
@@ -345,14 +369,80 @@ fn compute_layer_lock_footprint(
 }
 
 ///|
+/// Returns true iff an entity `ent` in layer `ldecls` is touched STRICTLY via pure same-row
+/// `MatchSelf` cascade rules on `ent` itself — i.e., no non-`MatchSelf` rule targeting `ent`,
+/// no cross-row `EntityCol(ent, ..)` in any decl or activated `GateDecl`, and no other entity's
+/// write/IVM/Lookup/KeyedProjection/backward-derived closure in `ldecls` reaches `ent` (`R2-B-02`).
+fn layer_touches_entity_only_via_match_self(
+  ctx : CompileCtx,
+  closure_map : Map[@ontology.ColRef, Array[@ontology.ColRef]],
+  ldecls : Array[NormDecl],
+  ent : String,
+) -> Bool {
+  let e_decls : Array[NormDecl] = []
+  let other_decls : Array[NormDecl] = []
+  for d in ldecls {
+    if d.entity_col_read_ents.contains(ent) {
+      return false
+    }
+    if d.to_states.length() > 0 {
+      for g in ctx.all_gates {
+        if g.entity() == d.target_ent {
+          let mut activated = false
+          for ts in d.to_states {
+            if ts == g.entered_state() {
+              activated = true
+              break
+            }
+          }
+          if activated {
+            for cr in @ontology.extract_expr_reads(g.predicate()) {
+              if cr.entity == ent &&
+                @ontology.expr_has_cross_row_or_entity_read(
+                  g.predicate(),
+                  d.target_ent,
+                ) {
+                return false
+              }
+            }
+          }
+        }
+      }
+    }
+    if d.target_ent == ent {
+      if d.is_action ||
+        d.cause_ent != ent ||
+        d.match_spec != @ontology.MatchSpec::MatchSelf {
+        return false
+      }
+      e_decls.push(d)
+    } else {
+      other_decls.push(d)
+    }
+  }
+  if e_decls.length() == 0 {
+    return false
+  }
+  if other_decls.length() > 0 {
+    let other_fp = compute_layer_lock_footprint(ctx, closure_map, other_decls)
+    if other_fp.contains(ent) {
+      return false
+    }
+  }
+  true
+}
+
+///|
 /// Builds table-level lock/write precedence graph `G_tbl` including forward cascades,
 /// Lookup target version-bumps, reverse post-write Lookup/IVM refreshes, single-table
 /// self-referential reverse maintenance self-loops (`emp.mgr_id -> emp.name`), and static
-/// per-interaction execution precedence edges (Step 1c `caller_policy` locks & cross-layer
-/// IVM/read/backward-derived-source precedence across regular and synthetic timer
-/// interactions, `D-03`, `N-04`, `DEF-C4-01`).
+/// per-interaction execution precedence edges (Step 1c `caller_policy` locks including same-table
+/// `p == t` `R2-B-01`, cross-layer IVM/read/backward-derived-source precedence including
+/// same-table non-pure-`MatchSelf` `u == v` `R2-B-02`, and host pre-lock edges across regular
+/// and synthetic timer interactions, `D-03`, `N-04`, `DEF-C4-01`).
 fn build_table_write_graph(
   ctx : CompileCtx,
+  closure_map : Map[@ontology.ColRef, Array[@ontology.ColRef]],
   rule_decls : Array[NormDecl],
   inter_lock_specs : Array[InteractionLockSpec],
   host_prelock_edges : Array[(String, String)],
@@ -378,9 +468,16 @@ fn build_table_write_graph(
     }
   }
 
-  // Forward cascades: cause_ent -> target_ent
+  // Forward cascades: cause_ent -> target_ent; non-MatchSelf self-cascades set self_reverse_loop (R2-B-02)
   for r in rule_decls {
-    add_edge(r.cause_ent, r.target_ent)
+    if r.cause_ent == r.target_ent {
+      match r.match_spec {
+        @ontology.MatchSpec::MatchSelf => ()
+        _ => self_reverse_loop[r.target_ent] = true
+      }
+    } else {
+      add_edge(r.cause_ent, r.target_ent)
+    }
   }
 
   // Derived IVM & Lookup bidirectional write/lock dependencies
@@ -440,10 +537,19 @@ fn build_table_write_graph(
     }
     for k = 0; k < spec.layer_footprints.length(); k = k + 1 {
       for kp = k + 1; kp < spec.layer_footprints.length(); kp = kp + 1 {
+        let kp_decls = if kp < spec.layer_decls.length() {
+          spec.layer_decls[kp]
+        } else {
+          []
+        }
         for u in spec.layer_footprints[k] {
           for v in spec.layer_footprints[kp] {
             if u != v {
               add_edge(u, v)
+            } else if !layer_touches_entity_only_via_match_self(
+                ctx, closure_map, kp_decls, u,
+              ) {
+              self_reverse_loop[u] = true
             }
           }
         }
@@ -451,16 +557,21 @@ fn build_table_write_graph(
     }
     for p in spec.caller_locked_ents {
       for t in full_fp {
-        if p != t {
+        if p == t {
+          self_reverse_loop[p] = true
+        } else {
           add_edge(p, t)
         }
       }
     }
   }
 
-  // Host pre-lock edges for TimerDecl / ExternalProcessDecl (host row locked before Layer 0 reads)
+  // Host pre-lock edges for TimerDecl / ExternalProcessDecl (host row locked before Layer 0 reads;
+  // same-table cross-row edge `edge.0 == edge.1` sets `self_reverse_loop`, `R2-B-02`)
   for edge in host_prelock_edges {
-    if edge.0 != edge.1 {
+    if edge.0 == edge.1 {
+      self_reverse_loop[edge.0] = true
+    } else {
       add_edge(edge.0, edge.1)
     }
   }

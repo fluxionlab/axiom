@@ -323,9 +323,7 @@ fn check_abstract_layer(
     }
     if ex.decl.pure_born() || ex.decl.key_or_born() {
       let id_cr = @ontology.ColRef::new(ex.decl.target_ent, "id")
-      if ex.decl.key_or_born() {
-        ws[id_cr] = true
-      }
+      ws[id_cr] = true
       match closure_map.get(id_cr) {
         Some(closed) =>
           for c in closed {

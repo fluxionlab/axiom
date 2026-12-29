@@ -5112,6 +5112,11 @@ async fn Engine::enforce_caller_policy_in_tx(
     for ent in compiled_inter.touched_entities {
       seed_write_target(ent)
     }
+    for lp in compiled_inter.layers {
+      for ent in lp.lock_footprint {
+        seed_write_target(ent)
+      }
+    }
     for rd in root_decls {
       seed_write_target(rd.target_ent)
     }

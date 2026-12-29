@@ -13,6 +13,7 @@ priv struct CompileCtx {
   entity_state_cols : Map[String, Array[String]]
   state_col_states : Map[(String, String), Map[String, Bool]]
   state_col_initial_states : Map[(String, String), Map[String, Bool]]
+  state_col_by_state : Map[(String, String), String]
   derived_defs : Map[@ontology.ColRef, @ontology.DerivedDef]
   all_gates : Array[@ontology.GateDecl]
   all_interactions : Array[@ontology.InteractionDecl]
@@ -37,6 +38,7 @@ priv struct NormDecl {
   from_states : ReadOnlyArray[String]?
   from_state_col : String?
   valid_from_states : ReadOnlyArray[String]?
+  valid_from_state_col : String?
   to_states : ReadOnlyArray[String]
   shared_transition : @ontology.SharedTransitionSpec?
   w_cols : ReadOnlyArray[@ontology.ColRef]
