@@ -18,6 +18,7 @@ pub(all) struct ColumnDecl {
   nullable : Bool
   sensitivity : FieldSensitivity
   mutable_ref_target : (String, String)?
+  is_blob_ref : Bool
 }
 
 ///|
@@ -217,6 +218,7 @@ fn[E, V, R, Vis] FieldMinter::mint(
   nullable : Bool,
   sensitivity : FieldSensitivity,
   mutable_ref_target : (String, String)?,
+  is_blob_ref~ : Bool = false,
 ) -> Field[E, V, R, Vis] {
   let decl : ColumnDecl = {
     name,
@@ -225,6 +227,7 @@ fn[E, V, R, Vis] FieldMinter::mint(
     nullable,
     sensitivity,
     mutable_ref_target,
+    is_blob_ref,
   }
   self.cols.push(decl)
   {
@@ -240,6 +243,7 @@ pub fn[E] FieldMinter::fact_string(
   self : FieldMinter[E],
   name : String,
   nullable~ : Bool = false,
+  is_blob_ref~ : Bool = false,
 ) -> Field[E, String, FactRole, PublicVis] {
   self.mint(
     name,
@@ -248,6 +252,7 @@ pub fn[E] FieldMinter::fact_string(
     nullable,
     FieldSensitivity::Public,
     None,
+    is_blob_ref~,
   )
 }
 
@@ -322,6 +327,7 @@ pub fn[E] FieldMinter::fact_secret_string(
   self : FieldMinter[E],
   name : String,
   nullable~ : Bool = false,
+  is_blob_ref~ : Bool = false,
 ) -> Field[E, String, FactRole, SecretVis] {
   self.mint(
     name,
@@ -330,6 +336,7 @@ pub fn[E] FieldMinter::fact_secret_string(
     nullable,
     FieldSensitivity::Secret,
     None,
+    is_blob_ref~,
   )
 }
 
@@ -340,6 +347,7 @@ pub fn[E] FieldMinter::fact_personal_string(
   subject_entity~ : String,
   subject_path~ : Array[String],
   nullable~ : Bool = false,
+  is_blob_ref~ : Bool = false,
 ) -> Field[E, String, FactRole, PersonalVis] {
   self.mint(
     name,
@@ -351,6 +359,7 @@ pub fn[E] FieldMinter::fact_personal_string(
       subject_path=ReadOnlyArray::from_array(subject_path),
     ),
     None,
+    is_blob_ref~,
   )
 }
 
@@ -380,6 +389,7 @@ pub fn[E] FieldMinter::registered_string(
   self : FieldMinter[E],
   name : String,
   nullable~ : Bool = false,
+  is_blob_ref~ : Bool = false,
 ) -> Field[E, String, RegisteredRole, PublicVis] {
   self.mint(
     name,
@@ -388,6 +398,7 @@ pub fn[E] FieldMinter::registered_string(
     nullable,
     FieldSensitivity::Public,
     None,
+    is_blob_ref~,
   )
 }
 
@@ -495,6 +506,7 @@ pub fn[E] FieldMinter::registered_secret_string(
   self : FieldMinter[E],
   name : String,
   nullable~ : Bool = false,
+  is_blob_ref~ : Bool = false,
 ) -> Field[E, String, RegisteredRole, SecretVis] {
   self.mint(
     name,
@@ -503,6 +515,7 @@ pub fn[E] FieldMinter::registered_secret_string(
     nullable,
     FieldSensitivity::Secret,
     None,
+    is_blob_ref~,
   )
 }
 
@@ -513,6 +526,7 @@ pub fn[E] FieldMinter::registered_personal_string(
   subject_entity~ : String,
   subject_path~ : Array[String],
   nullable~ : Bool = true,
+  is_blob_ref~ : Bool = false,
 ) -> Field[E, String, RegisteredRole, PersonalVis] {
   self.mint(
     name,
@@ -524,6 +538,7 @@ pub fn[E] FieldMinter::registered_personal_string(
       subject_path=ReadOnlyArray::from_array(subject_path),
     ),
     None,
+    is_blob_ref~,
   )
 }
 
@@ -681,6 +696,7 @@ pub fn[E] FieldMinter::derived_personal_string(
   subject_entity~ : String,
   subject_path~ : Array[String],
   nullable~ : Bool = true,
+  is_blob_ref~ : Bool = false,
 ) -> Field[E, String, DerivedRole, PersonalVis] {
   self.mint(
     name,
@@ -692,6 +708,7 @@ pub fn[E] FieldMinter::derived_personal_string(
       subject_path=ReadOnlyArray::from_array(subject_path),
     ),
     None,
+    is_blob_ref~,
   )
 }
 
@@ -718,6 +735,7 @@ pub fn[E] FieldMinter::fact_personal_int(
   subject_entity~ : String,
   subject_path~ : Array[String],
   nullable~ : Bool = false,
+  is_blob_ref~ : Bool = false,
 ) -> Field[E, Int64, FactRole, PersonalVis] {
   self.mint(
     name,
@@ -729,6 +747,7 @@ pub fn[E] FieldMinter::fact_personal_int(
       subject_path=ReadOnlyArray::from_array(subject_path),
     ),
     None,
+    is_blob_ref~,
   )
 }
 
@@ -1037,6 +1056,422 @@ pub fn[E] FieldMinter::derived_secret_decimal(
     ColumnRoleKind::Derived,
     nullable,
     FieldSensitivity::Secret,
+    None,
+  )
+}
+
+///|
+pub fn[E] FieldMinter::fact_secret_personal_string(
+  self : FieldMinter[E],
+  name : String,
+  subject_entity~ : String,
+  subject_path~ : Array[String],
+  nullable~ : Bool = false,
+  is_blob_ref~ : Bool = false,
+) -> Field[E, String, FactRole, SecretVis] {
+  self.mint(
+    name,
+    ColumnValueType::Text,
+    ColumnRoleKind::Fact,
+    nullable,
+    FieldSensitivity::SecretPersonal(
+      subject_entity~,
+      subject_path=ReadOnlyArray::from_array(subject_path),
+    ),
+    None,
+    is_blob_ref~,
+  )
+}
+
+///|
+pub fn[E] FieldMinter::fact_secret_personal_int(
+  self : FieldMinter[E],
+  name : String,
+  subject_entity~ : String,
+  subject_path~ : Array[String],
+  nullable~ : Bool = false,
+  is_blob_ref~ : Bool = false,
+) -> Field[E, Int64, FactRole, SecretVis] {
+  self.mint(
+    name,
+    ColumnValueType::Int64,
+    ColumnRoleKind::Fact,
+    nullable,
+    FieldSensitivity::SecretPersonal(
+      subject_entity~,
+      subject_path=ReadOnlyArray::from_array(subject_path),
+    ),
+    None,
+    is_blob_ref~,
+  )
+}
+
+///|
+pub fn[E] FieldMinter::fact_secret_personal_bool(
+  self : FieldMinter[E],
+  name : String,
+  subject_entity~ : String,
+  subject_path~ : Array[String],
+  nullable~ : Bool = false,
+) -> Field[E, Bool, FactRole, SecretVis] {
+  self.mint(
+    name,
+    ColumnValueType::Bool,
+    ColumnRoleKind::Fact,
+    nullable,
+    FieldSensitivity::SecretPersonal(
+      subject_entity~,
+      subject_path=ReadOnlyArray::from_array(subject_path),
+    ),
+    None,
+  )
+}
+
+///|
+pub fn[E] FieldMinter::fact_secret_personal_decimal(
+  self : FieldMinter[E],
+  name : String,
+  precision~ : Int32,
+  scale~ : Int32,
+  subject_entity~ : String,
+  subject_path~ : Array[String],
+  nullable~ : Bool = false,
+) -> Field[E, DecimalVal, FactRole, SecretVis] {
+  self.mint(
+    name,
+    ColumnValueType::Decimal(precision~, scale~),
+    ColumnRoleKind::Fact,
+    nullable,
+    FieldSensitivity::SecretPersonal(
+      subject_entity~,
+      subject_path=ReadOnlyArray::from_array(subject_path),
+    ),
+    None,
+  )
+}
+
+///|
+pub fn[E] FieldMinter::fact_secret_personal_bytes(
+  self : FieldMinter[E],
+  name : String,
+  subject_entity~ : String,
+  subject_path~ : Array[String],
+  nullable~ : Bool = false,
+) -> Field[E, Bytes, FactRole, SecretVis] {
+  self.mint(
+    name,
+    ColumnValueType::Bytes,
+    ColumnRoleKind::Fact,
+    nullable,
+    FieldSensitivity::SecretPersonal(
+      subject_entity~,
+      subject_path=ReadOnlyArray::from_array(subject_path),
+    ),
+    None,
+  )
+}
+
+///|
+pub fn[E] FieldMinter::fact_secret_personal_timestamp(
+  self : FieldMinter[E],
+  name : String,
+  subject_entity~ : String,
+  subject_path~ : Array[String],
+  nullable~ : Bool = false,
+) -> Field[E, TimestampMs, FactRole, SecretVis] {
+  self.mint(
+    name,
+    ColumnValueType::TimestampMs,
+    ColumnRoleKind::Fact,
+    nullable,
+    FieldSensitivity::SecretPersonal(
+      subject_entity~,
+      subject_path=ReadOnlyArray::from_array(subject_path),
+    ),
+    None,
+  )
+}
+
+///|
+pub fn[E] FieldMinter::fact_secret_personal_json(
+  self : FieldMinter[E],
+  name : String,
+  subject_entity~ : String,
+  subject_path~ : Array[String],
+  nullable~ : Bool = false,
+) -> Field[E, JsonVal, FactRole, SecretVis] {
+  self.mint(
+    name,
+    ColumnValueType::Json,
+    ColumnRoleKind::Fact,
+    nullable,
+    FieldSensitivity::SecretPersonal(
+      subject_entity~,
+      subject_path=ReadOnlyArray::from_array(subject_path),
+    ),
+    None,
+  )
+}
+
+///|
+pub fn[E] FieldMinter::registered_secret_personal_string(
+  self : FieldMinter[E],
+  name : String,
+  subject_entity~ : String,
+  subject_path~ : Array[String],
+  nullable~ : Bool = true,
+  is_blob_ref~ : Bool = false,
+) -> Field[E, String, RegisteredRole, SecretVis] {
+  self.mint(
+    name,
+    ColumnValueType::Text,
+    ColumnRoleKind::Registered,
+    nullable,
+    FieldSensitivity::SecretPersonal(
+      subject_entity~,
+      subject_path=ReadOnlyArray::from_array(subject_path),
+    ),
+    None,
+    is_blob_ref~,
+  )
+}
+
+///|
+pub fn[E] FieldMinter::registered_secret_personal_int(
+  self : FieldMinter[E],
+  name : String,
+  subject_entity~ : String,
+  subject_path~ : Array[String],
+  nullable~ : Bool = true,
+  is_blob_ref~ : Bool = false,
+) -> Field[E, Int64, RegisteredRole, SecretVis] {
+  self.mint(
+    name,
+    ColumnValueType::Int64,
+    ColumnRoleKind::Registered,
+    nullable,
+    FieldSensitivity::SecretPersonal(
+      subject_entity~,
+      subject_path=ReadOnlyArray::from_array(subject_path),
+    ),
+    None,
+    is_blob_ref~,
+  )
+}
+
+///|
+pub fn[E] FieldMinter::registered_secret_personal_bool(
+  self : FieldMinter[E],
+  name : String,
+  subject_entity~ : String,
+  subject_path~ : Array[String],
+  nullable~ : Bool = true,
+) -> Field[E, Bool, RegisteredRole, SecretVis] {
+  self.mint(
+    name,
+    ColumnValueType::Bool,
+    ColumnRoleKind::Registered,
+    nullable,
+    FieldSensitivity::SecretPersonal(
+      subject_entity~,
+      subject_path=ReadOnlyArray::from_array(subject_path),
+    ),
+    None,
+  )
+}
+
+///|
+pub fn[E] FieldMinter::registered_secret_personal_decimal(
+  self : FieldMinter[E],
+  name : String,
+  precision~ : Int32,
+  scale~ : Int32,
+  subject_entity~ : String,
+  subject_path~ : Array[String],
+  nullable~ : Bool = true,
+) -> Field[E, DecimalVal, RegisteredRole, SecretVis] {
+  self.mint(
+    name,
+    ColumnValueType::Decimal(precision~, scale~),
+    ColumnRoleKind::Registered,
+    nullable,
+    FieldSensitivity::SecretPersonal(
+      subject_entity~,
+      subject_path=ReadOnlyArray::from_array(subject_path),
+    ),
+    None,
+  )
+}
+
+///|
+pub fn[E] FieldMinter::registered_secret_personal_bytes(
+  self : FieldMinter[E],
+  name : String,
+  subject_entity~ : String,
+  subject_path~ : Array[String],
+  nullable~ : Bool = true,
+) -> Field[E, Bytes, RegisteredRole, SecretVis] {
+  self.mint(
+    name,
+    ColumnValueType::Bytes,
+    ColumnRoleKind::Registered,
+    nullable,
+    FieldSensitivity::SecretPersonal(
+      subject_entity~,
+      subject_path=ReadOnlyArray::from_array(subject_path),
+    ),
+    None,
+  )
+}
+
+///|
+pub fn[E] FieldMinter::registered_secret_personal_timestamp(
+  self : FieldMinter[E],
+  name : String,
+  subject_entity~ : String,
+  subject_path~ : Array[String],
+  nullable~ : Bool = true,
+) -> Field[E, TimestampMs, RegisteredRole, SecretVis] {
+  self.mint(
+    name,
+    ColumnValueType::TimestampMs,
+    ColumnRoleKind::Registered,
+    nullable,
+    FieldSensitivity::SecretPersonal(
+      subject_entity~,
+      subject_path=ReadOnlyArray::from_array(subject_path),
+    ),
+    None,
+  )
+}
+
+///|
+pub fn[E] FieldMinter::registered_secret_personal_json(
+  self : FieldMinter[E],
+  name : String,
+  subject_entity~ : String,
+  subject_path~ : Array[String],
+  nullable~ : Bool = true,
+) -> Field[E, JsonVal, RegisteredRole, SecretVis] {
+  self.mint(
+    name,
+    ColumnValueType::Json,
+    ColumnRoleKind::Registered,
+    nullable,
+    FieldSensitivity::SecretPersonal(
+      subject_entity~,
+      subject_path=ReadOnlyArray::from_array(subject_path),
+    ),
+    None,
+  )
+}
+
+///|
+pub fn[E] FieldMinter::registered_secret_personal_vector(
+  self : FieldMinter[E],
+  name : String,
+  dims~ : Int32,
+  subject_entity~ : String,
+  subject_path~ : Array[String],
+  nullable~ : Bool = true,
+) -> Field[E, VectorVal, RegisteredRole, SecretVis] {
+  self.mint(
+    name,
+    ColumnValueType::Vector(dims~),
+    ColumnRoleKind::Registered,
+    nullable,
+    FieldSensitivity::SecretPersonal(
+      subject_entity~,
+      subject_path=ReadOnlyArray::from_array(subject_path),
+    ),
+    None,
+  )
+}
+
+///|
+pub fn[E] FieldMinter::derived_secret_personal_string(
+  self : FieldMinter[E],
+  name : String,
+  subject_entity~ : String,
+  subject_path~ : Array[String],
+  nullable~ : Bool = true,
+  is_blob_ref~ : Bool = false,
+) -> Field[E, String, DerivedRole, SecretVis] {
+  self.mint(
+    name,
+    ColumnValueType::Text,
+    ColumnRoleKind::Derived,
+    nullable,
+    FieldSensitivity::SecretPersonal(
+      subject_entity~,
+      subject_path=ReadOnlyArray::from_array(subject_path),
+    ),
+    None,
+    is_blob_ref~,
+  )
+}
+
+///|
+pub fn[E] FieldMinter::derived_secret_personal_int(
+  self : FieldMinter[E],
+  name : String,
+  subject_entity~ : String,
+  subject_path~ : Array[String],
+  nullable~ : Bool = false,
+) -> Field[E, Int64, DerivedRole, SecretVis] {
+  self.mint(
+    name,
+    ColumnValueType::Int64,
+    ColumnRoleKind::Derived,
+    nullable,
+    FieldSensitivity::SecretPersonal(
+      subject_entity~,
+      subject_path=ReadOnlyArray::from_array(subject_path),
+    ),
+    None,
+  )
+}
+
+///|
+pub fn[E] FieldMinter::derived_secret_personal_bool(
+  self : FieldMinter[E],
+  name : String,
+  subject_entity~ : String,
+  subject_path~ : Array[String],
+  nullable~ : Bool = false,
+) -> Field[E, Bool, DerivedRole, SecretVis] {
+  self.mint(
+    name,
+    ColumnValueType::Bool,
+    ColumnRoleKind::Derived,
+    nullable,
+    FieldSensitivity::SecretPersonal(
+      subject_entity~,
+      subject_path=ReadOnlyArray::from_array(subject_path),
+    ),
+    None,
+  )
+}
+
+///|
+pub fn[E] FieldMinter::derived_secret_personal_decimal(
+  self : FieldMinter[E],
+  name : String,
+  precision~ : Int32,
+  scale~ : Int32,
+  subject_entity~ : String,
+  subject_path~ : Array[String],
+  nullable~ : Bool = true,
+) -> Field[E, DecimalVal, DerivedRole, SecretVis] {
+  self.mint(
+    name,
+    ColumnValueType::Decimal(precision~, scale~),
+    ColumnRoleKind::Derived,
+    nullable,
+    FieldSensitivity::SecretPersonal(
+      subject_entity~,
+      subject_path=ReadOnlyArray::from_array(subject_path),
+    ),
     None,
   )
 }

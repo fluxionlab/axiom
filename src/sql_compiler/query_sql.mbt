@@ -14,6 +14,7 @@ pub(all) enum QueryParamBinding {
   )
   CursorAnchorId
   QueryLimit(default_limit~ : Int32)
+  QueryOffset(offset~ : Int32)
   NearestVector(param_name~ : String)
   NearestAnnK(ann_k~ : Int32)
   NearestLimit(limit~ : Int32)
@@ -64,6 +65,8 @@ fn pg_scalar_cast_for_type(ty : @ontology.ColumnValueType) -> String {
     @ontology.ColumnValueType::TimestampMs => "bigint"
     @ontology.ColumnValueType::Json => "jsonb"
     @ontology.ColumnValueType::Vector(..) => "vector"
+    @ontology.ColumnValueType::TextArray => "text[]"
+    @ontology.ColumnValueType::IntArray => "bigint[]"
   }
 }
 
@@ -255,10 +258,37 @@ fn QuerySlotAlloc::alloc_nearest_limit(
 }
 
 ///|
+fn QuerySlotAlloc::alloc_offset(
+  self : QuerySlotAlloc,
+  offset : Int32,
+) -> String {
+  match self.slots.get("__query_offset") {
+    Some(s) => s
+    None => {
+      let idx = self.next_slot
+      self.next_slot = idx + 1
+      let s = "$\{idx}::bigint"
+      self.slots["__query_offset"] = s
+      self.bindings.push(QueryParamBinding::QueryOffset(offset~))
+      s
+    }
+  }
+}
+
+///|
 fn alloc_expr_slots(alloc : QuerySlotAlloc, expr : @ontology.Expr) -> Unit {
   match expr {
     @ontology.Expr::Param(name) => {
       let _ = alloc.alloc_user_param(name)
+    }
+    @ontology.Expr::InParam(expr=inner, param~)
+    | @ontology.Expr::NotInParam(expr=inner, param~) => {
+      alloc_expr_slots(alloc, inner)
+      let _ = alloc.alloc_user_param(param)
+    }
+    @ontology.Expr::StartsWith(expr=inner, prefix~) => {
+      alloc_expr_slots(alloc, inner)
+      alloc_expr_slots(alloc, prefix)
     }
     @ontology.Expr::CallerId => {
       let _ = alloc.alloc_caller_id()
@@ -392,6 +422,13 @@ fn collect_join_aliases_in_expr(
       for kv in fields {
         collect_join_aliases_in_expr(kv.1, seen, out)
       }
+    @ontology.Expr::InParam(expr=inner, ..)
+    | @ontology.Expr::NotInParam(expr=inner, ..) =>
+      collect_join_aliases_in_expr(inner, seen, out)
+    @ontology.Expr::StartsWith(expr=inner, prefix~) => {
+      collect_join_aliases_in_expr(inner, seen, out)
+      collect_join_aliases_in_expr(prefix, seen, out)
+    }
     _ => ()
   }
 }
@@ -526,7 +563,10 @@ fn expr_is_decimal_with_joins(
         fallback, col_types, join_entities, param_slots,
       )
     @ontology.Expr::RoundDiv(..) => true
-    @ontology.Expr::JsonObject(..) => false
+    @ontology.Expr::JsonObject(..)
+    | @ontology.Expr::InParam(..)
+    | @ontology.Expr::NotInParam(..)
+    | @ontology.Expr::StartsWith(..) => false
     _ => expr_is_decimal(expr, col_types, param_slots)
   }
 }
@@ -592,6 +632,13 @@ fn collect_unconditional_join_aliases(
       for kv in fields {
         collect_unconditional_join_aliases(kv.1, is_filter_context, seen, out)
       }
+    @ontology.Expr::InParam(expr=inner, ..)
+    | @ontology.Expr::NotInParam(expr=inner, ..) =>
+      collect_unconditional_join_aliases(inner, is_filter_context, seen, out)
+    @ontology.Expr::StartsWith(expr=inner, prefix~) => {
+      collect_unconditional_join_aliases(inner, is_filter_context, seen, out)
+      collect_unconditional_join_aliases(prefix, is_filter_context, seen, out)
+    }
     _ => ()
   }
 }
@@ -1338,6 +1385,95 @@ fn compile_query_expr_3vl_sql(
         buf.write_string(")")
         buf.to_string()
       }
+    @ontology.Expr::InParam(expr=inner, param~) => {
+      let es = compile_query_expr_3vl_sql(
+        inner,
+        table_alias,
+        col_types,
+        param_slots,
+        join_chains,
+        join_entities,
+        attach_witnesses,
+        is_filter_context,
+        visible_or_conds~,
+        join_visible_or_conds~,
+      )
+      let slot = param_slots.get(param).unwrap_or("NULL::text[]")
+      let base = "((\{es}) = ANY(\{slot}))"
+      if attach_witnesses {
+        wrap_join_witness_3vl(
+          base,
+          build_unconditional_join_witness_sql(
+            expr, join_chains, is_filter_context,
+          ),
+        )
+      } else {
+        base
+      }
+    }
+    @ontology.Expr::NotInParam(expr=inner, param~) => {
+      let es = compile_query_expr_3vl_sql(
+        inner,
+        table_alias,
+        col_types,
+        param_slots,
+        join_chains,
+        join_entities,
+        attach_witnesses,
+        is_filter_context,
+        visible_or_conds~,
+        join_visible_or_conds~,
+      )
+      let slot = param_slots.get(param).unwrap_or("NULL::text[]")
+      let base = "((\{es}) <> ALL(\{slot}))"
+      if attach_witnesses {
+        wrap_join_witness_3vl(
+          base,
+          build_unconditional_join_witness_sql(
+            expr, join_chains, is_filter_context,
+          ),
+        )
+      } else {
+        base
+      }
+    }
+    @ontology.Expr::StartsWith(expr=inner, prefix~) => {
+      let es = compile_query_expr_3vl_sql(
+        inner,
+        table_alias,
+        col_types,
+        param_slots,
+        join_chains,
+        join_entities,
+        attach_witnesses,
+        is_filter_context,
+        visible_or_conds~,
+        join_visible_or_conds~,
+      )
+      let ps = compile_query_expr_3vl_sql(
+        prefix,
+        table_alias,
+        col_types,
+        param_slots,
+        join_chains,
+        join_entities,
+        attach_witnesses,
+        is_filter_context,
+        visible_or_conds~,
+        join_visible_or_conds~,
+      )
+      let base = "starts_with((\{es})::text, (\{ps})::text)"
+      if attach_witnesses {
+        wrap_join_witness_3vl(
+          base,
+          build_unconditional_join_witness_sql(
+            expr, join_chains, is_filter_context,
+          ),
+        )
+      } else {
+        base
+      }
+    }
     _ =>
       compile_expr_sql(
         expr,
@@ -1907,7 +2043,9 @@ fn build_visible_or_conds(
       for c in spec.columns() {
         cols_to_check.push(c.name)
         match c.sensitivity {
-          @ontology.FieldSensitivity::Secret => secret_cols[c.name] = true
+          @ontology.FieldSensitivity::Secret
+          | @ontology.FieldSensitivity::SecretPersonal(..) =>
+            secret_cols[c.name] = true
           @ontology.FieldSensitivity::Public
           | @ontology.FieldSensitivity::Personal(..) => ()
         }
@@ -2293,6 +2431,7 @@ pub fn compile_read_query(
   cqp : @plan.CompiledQueryPlan,
   cursor_null_mask~ : ReadOnlyArray[Bool]? = None,
   limit_override~ : Int32? = None,
+  offset~ : Int32? = None,
   optional_eq_filters~ : ReadOnlyArray[(String, @ontology.ColumnValueType)] = ReadOnlyArray::from_array([],
   ),
   order_by_override~ : ReadOnlyArray[(String, @ontology.SortDir)]? = None,
@@ -2642,6 +2781,13 @@ pub fn compile_read_query(
           None => ()
         }
     }
+    match offset {
+      Some(off) => {
+        let off_slot = alloc.alloc_offset(off)
+        buf.write_string(" OFFSET \{off_slot}")
+      }
+      None => ()
+    }
     let sql = buf.to_string()
     return {
       op: SqlPlanOp::ReadQueryGroupBy(query=q.name, entity=q.entity, sql~),
@@ -2703,7 +2849,11 @@ pub fn compile_read_query(
           }
           extra_where.push("t.\{qvcol} IS NOT NULL")
           let lim_slot = alloc.alloc_nearest_limit(eff_limit)
-          let sql = "WITH \"auth_rows\" AS MATERIALIZED (SELECT t.\"id\" AS \"_row_id\", \{inner_proj}, t.\{qvcol} AS \"_vec\" FROM \{tbl} AS t\{joins_sql} WHERE \{combine_where(extra_where)}) SELECT \{outer_proj}, (\"_vec\" \{dist_op} \{vec_slot}) AS \"_dist\" FROM \"auth_rows\" ORDER BY (\"_vec\" \{dist_op} \{vec_slot}) ASC, \"_row_id\" COLLATE \"C\" ASC LIMIT \{lim_slot}"
+          let offset_clause = match offset {
+            Some(off) => " OFFSET \{alloc.alloc_offset(off)}"
+            None => ""
+          }
+          let sql = "WITH \"auth_rows\" AS MATERIALIZED (SELECT t.\"id\" AS \"_row_id\", \{inner_proj}, t.\{qvcol} AS \"_vec\" FROM \{tbl} AS t\{joins_sql} WHERE \{combine_where(extra_where)}) SELECT \{outer_proj}, (\"_vec\" \{dist_op} \{vec_slot}) AS \"_dist\" FROM \"auth_rows\" ORDER BY (\"_vec\" \{dist_op} \{vec_slot}) ASC, \"_row_id\" COLLATE \"C\" ASC LIMIT \{lim_slot}\{offset_clause}"
           return {
             op: SqlPlanOp::ReadQueryNearestExact(
               query=q.name,
@@ -2737,15 +2887,20 @@ pub fn compile_read_query(
           // `R2-C-07`: Exclude NULL vectors even when PG planner chooses Seq Scan on small tables
           // (pgvector HNSW index preserves Index Scan with `col IS NOT NULL`).
           extra_where.push("t.\{qvcol} IS NOT NULL")
-          let eff_ann_k = if ns.ann_k >= eff_limit {
+          let needed_ann_k = eff_limit + offset.unwrap_or(0)
+          let eff_ann_k = if ns.ann_k >= needed_ann_k {
             ns.ann_k
           } else {
-            eff_limit
+            needed_ann_k
           }
           let ann_slot = alloc.alloc_nearest_ann_k(eff_ann_k)
           let lim_slot = alloc.alloc_nearest_limit(eff_limit)
+          let offset_clause = match offset {
+            Some(off) => " OFFSET \{alloc.alloc_offset(off)}"
+            None => ""
+          }
           let where_clause = combine_where(extra_where)
-          let sql = "WITH \"_ann\" AS (SELECT t.\"id\" AS \"_row_id\", \{inner_proj}, (t.\{qvcol} \{dist_op} \{vec_slot}) AS \"_dist\" FROM \{tbl} AS t WHERE \{where_clause} ORDER BY t.\{qvcol} \{dist_op} \{vec_slot} ASC LIMIT \{ann_slot}) SELECT \{outer_proj}, \"_dist\" FROM \"_ann\" ORDER BY \"_dist\" ASC, \"_row_id\" COLLATE \"C\" ASC LIMIT \{lim_slot}"
+          let sql = "WITH \"_ann\" AS (SELECT t.\"id\" AS \"_row_id\", \{inner_proj}, (t.\{qvcol} \{dist_op} \{vec_slot}) AS \"_dist\" FROM \{tbl} AS t WHERE \{where_clause} ORDER BY t.\{qvcol} \{dist_op} \{vec_slot} ASC LIMIT \{ann_slot}) SELECT \{outer_proj}, \"_dist\" FROM \"_ann\" ORDER BY \"_dist\" ASC, \"_row_id\" COLLATE \"C\" ASC LIMIT \{lim_slot}\{offset_clause}"
           return {
             op: SqlPlanOp::ReadQueryNearestHnsw(
               query=q.name,
@@ -2790,7 +2945,8 @@ pub fn compile_read_query(
             for c in spec.columns() {
               if c.name == ob.0 {
                 match c.sensitivity {
-                  @ontology.FieldSensitivity::Personal(..) =>
+                  @ontology.FieldSensitivity::Personal(..)
+                  | @ontology.FieldSensitivity::SecretPersonal(..) =>
                     override_has_personal = true
                   @ontology.FieldSensitivity::Public
                   | @ontology.FieldSensitivity::Secret => ()
@@ -3052,7 +3208,11 @@ pub fn compile_read_query(
         None => ""
       }
   }
-  let sql = "WITH \"_base\" AS (SELECT \{inner_sel} FROM \{tbl} AS t\{joins_sql} WHERE \{combine_where([])}) SELECT \{outer_sel} FROM \"_base\" ORDER BY \{ord_outer_sql}\{limit_clause}"
+  let offset_clause = match offset {
+    Some(off) => " OFFSET \{alloc.alloc_offset(off)}"
+    None => ""
+  }
+  let sql = "WITH \"_base\" AS (SELECT \{inner_sel} FROM \{tbl} AS t\{joins_sql} WHERE \{combine_where([])}) SELECT \{outer_sel} FROM \"_base\" ORDER BY \{ord_outer_sql}\{limit_clause}\{offset_clause}"
   {
     op: SqlPlanOp::ReadQuerySelect(query=q.name, entity=q.entity, sql~),
     sql,

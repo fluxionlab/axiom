@@ -223,12 +223,15 @@ pub(all) struct SubjectPathHop {
 }
 
 ///|
-/// Compiled per-table erasure specification for one business table holding `Personal` columns
-/// owned by a given `subject_entity` (`D-09.3`).
+/// Compiled per-table erasure specification for one business table holding `Personal` /
+/// `SecretPersonal` columns owned by a given `subject_entity` (`D-09.3`, `F-04`).
 #derive(Eq, Debug)
 pub(all) struct SubjectErasureTarget {
   entity : String
   personal_cols : ReadOnlyArray[String]
+  /// Subset of `personal_cols` marked `is_blob_ref = true` whose pre-erasure values are
+  /// atomically captured via PG 18 `RETURNING OLD."<col>"::text` (`F-04`, `D-07.2`).
+  blob_ref_cols : ReadOnlyArray[String]
   /// Empty when `entity == subject_entity` (match by `id = $subject_id`);
   /// otherwise ordered FK hops from `entity` to `subject_entity`.
   path_hops : ReadOnlyArray[SubjectPathHop]

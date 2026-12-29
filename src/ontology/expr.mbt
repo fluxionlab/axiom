@@ -79,6 +79,9 @@ pub(all) enum Expr {
     out_scale~ : Int32,
   )
   JsonObject(fields~ : ReadOnlyArray[(String, Expr)])
+  InParam(expr~ : Expr, param~ : String)
+  NotInParam(expr~ : Expr, param~ : String)
+  StartsWith(expr~ : Expr, prefix~ : Expr)
 }
 
 ///|
@@ -209,6 +212,12 @@ fn collect_expr_reads_into(
       for kv in fields {
         collect_expr_reads_into(kv.1, seen, out)
       }
+    InParam(expr~, ..) | NotInParam(expr~, ..) =>
+      collect_expr_reads_into(expr, seen, out)
+    StartsWith(expr~, prefix~) => {
+      collect_expr_reads_into(expr, seen, out)
+      collect_expr_reads_into(prefix, seen, out)
+    }
   }
 }
 
@@ -267,6 +276,11 @@ pub fn expr_has_cross_row_or_entity_read(
       }
       false
     }
+    InParam(expr~, ..) | NotInParam(expr~, ..) =>
+      expr_has_cross_row_or_entity_read(expr, own_entity)
+    StartsWith(expr~, prefix~) =>
+      expr_has_cross_row_or_entity_read(expr, own_entity) ||
+      expr_has_cross_row_or_entity_read(prefix, own_entity)
   }
 }
 
@@ -275,7 +289,12 @@ pub fn expr_has_cross_row_or_entity_read(
 /// cause primary key, or cause columns (forbidden in parameterless `SharedTransition` bodies).
 pub fn expr_uses_external_input(expr : Expr) -> Bool {
   match expr {
-    Param(_) | ArgField(_) | CausePk | CauseCol(..) => true
+    Param(_)
+    | ArgField(_)
+    | CausePk
+    | CauseCol(..)
+    | InParam(..)
+    | NotInParam(..) => true
     LitInt(_)
     | LitDecimal(_)
     | LitString(_)
@@ -307,6 +326,8 @@ pub fn expr_uses_external_input(expr : Expr) -> Bool {
       }
       false
     }
+    StartsWith(expr~, prefix~) =>
+      expr_uses_external_input(expr) || expr_uses_external_input(prefix)
   }
 }
 
@@ -335,6 +356,9 @@ pub fn expr_uses_target_version(expr : Expr) -> Bool {
       }
       false
     }
+    InParam(expr~, ..) | NotInParam(expr~, ..) => expr_uses_target_version(expr)
+    StartsWith(expr~, prefix~) =>
+      expr_uses_target_version(expr) || expr_uses_target_version(prefix)
     LitInt(_)
     | LitDecimal(..)
     | LitString(_)

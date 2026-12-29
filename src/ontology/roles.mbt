@@ -126,6 +126,8 @@ pub(all) enum ColumnValueType {
   TimestampMs
   Json
   Vector(dims~ : Int32)
+  TextArray
+  IntArray
 }
 
 ///|
@@ -135,6 +137,10 @@ pub(all) enum FieldSensitivity {
   Public
   Secret
   Personal(subject_entity~ : String, subject_path~ : ReadOnlyArray[String])
+  SecretPersonal(
+    subject_entity~ : String,
+    subject_path~ : ReadOnlyArray[String],
+  )
 }
 
 ///|

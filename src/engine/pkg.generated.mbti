@@ -41,6 +41,14 @@ pub impl Show for EngineError
 
 // Types and methods
 #derive(Eq, @debug.Debug)
+pub(all) enum ArrayParam {
+  TextArray(ReadOnlyArray[String])
+  IntArray(ReadOnlyArray[Int64])
+}
+pub fn ArrayParam::int(Array[Int64]) -> Self
+pub fn ArrayParam::text(Array[String]) -> Self
+
+#derive(Eq, @debug.Debug)
 pub(all) struct CanaryHit {
   table_name : String
   col_name : String
@@ -58,13 +66,14 @@ pub(all) struct CanaryScanReport {
 
 pub struct DispatchInput {
   params : Map[String, @driver.SqlValue]
+  array_params : Map[String, ArrayParam]
   batch_items : Map[String, Array[Map[String, @driver.SqlValue]]]
   caller_id : String?
   now_ms : Int64
   shuffle_seed : Int64?
   idempotency_key : String?
 }
-pub fn DispatchInput::new(params? : Map[String, @driver.SqlValue], batch_items? : Map[String, Array[Map[String, @driver.SqlValue]]], caller_id? : String?, now_ms? : Int64, shuffle_seed? : Int64?, idempotency_key? : String?) -> Self
+pub fn DispatchInput::new(params? : Map[String, @driver.SqlValue], array_params? : Map[String, ArrayParam], batch_items? : Map[String, Array[Map[String, @driver.SqlValue]]], caller_id? : String?, now_ms? : Int64, shuffle_seed? : Int64?, idempotency_key? : String?) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum DispatchOutcome {
@@ -291,14 +300,16 @@ pub(all) enum OutboxStatus {
 
 pub struct QueryInput {
   params : Map[String, @driver.SqlValue]
+  array_params : Map[String, ArrayParam]
   caller_id : String?
   now_ms : Int64
   cursor : KeysetCursor?
   limit_override : Int32?
+  offset : Int32?
   optional_filters : Map[String, @driver.SqlValue]
   optional_order_by : Array[(String, @ontology.SortDir)]
 }
-pub fn QueryInput::new(params? : Map[String, @driver.SqlValue], caller_id? : String?, now_ms? : Int64, cursor? : KeysetCursor?, limit_override? : Int32?, optional_filters? : Map[String, @driver.SqlValue], optional_order_by? : Array[(String, @ontology.SortDir)]) -> Self
+pub fn QueryInput::new(params? : Map[String, @driver.SqlValue], array_params? : Map[String, ArrayParam], caller_id? : String?, now_ms? : Int64, cursor? : KeysetCursor?, limit_override? : Int32?, offset? : Int32?, optional_filters? : Map[String, @driver.SqlValue], optional_order_by? : Array[(String, @ontology.SortDir)]) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct QueryResult {
@@ -352,6 +363,7 @@ pub(all) struct SubjectErasureResult {
   business_tables_erased : Int32
   internal_tables_erased : Int32
   executed_ops : ReadOnlyArray[@sql_compiler.PlanOpTag]
+  erased_blob_refs : ReadOnlyArray[String]
 }
 
 #derive(Eq, @debug.Debug)

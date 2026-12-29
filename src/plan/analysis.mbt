@@ -43,6 +43,10 @@ fn expr_has_dynamic_row_dep(expr : @ontology.Expr) -> Bool {
       }
       false
     }
+    @ontology.Expr::InParam(expr~, ..)
+    | @ontology.Expr::NotInParam(expr~, ..) => expr_has_dynamic_row_dep(expr)
+    @ontology.Expr::StartsWith(expr~, prefix~) =>
+      expr_has_dynamic_row_dep(expr) || expr_has_dynamic_row_dep(prefix)
     _ => false
   }
 }
@@ -91,6 +95,12 @@ fn collect_caller_policy_locked_entities(
         for kv in fields {
           walk_expr(kv.1)
         }
+      @ontology.Expr::InParam(expr~, ..)
+      | @ontology.Expr::NotInParam(expr~, ..) => walk_expr(expr)
+      @ontology.Expr::StartsWith(expr~, prefix~) => {
+        walk_expr(expr)
+        walk_expr(prefix)
+      }
       _ => ()
     }
   }
@@ -1832,11 +1842,13 @@ fn synthesize_indexes(
   let mut has_personal = false
   for _, col in ctx.columns {
     match col.sensitivity {
-      @ontology.FieldSensitivity::Personal(..) => {
+      @ontology.FieldSensitivity::Personal(..)
+      | @ontology.FieldSensitivity::SecretPersonal(..) => {
         has_personal = true
         break
       }
-      _ => ()
+      @ontology.FieldSensitivity::Public | @ontology.FieldSensitivity::Secret =>
+        ()
     }
   }
   if has_personal {
@@ -1869,7 +1881,11 @@ fn synthesize_indexes(
       let spec = ctx.entities[ent_name]
       for c in spec.columns() {
         match c.sensitivity {
-          @ontology.FieldSensitivity::Personal(subject_entity~, subject_path~) => {
+          @ontology.FieldSensitivity::Personal(subject_entity~, subject_path~)
+          | @ontology.FieldSensitivity::SecretPersonal(
+            subject_entity~,
+            subject_path~,
+          ) => {
             let mut cur_ent = ent_name
             for hop_col in subject_path {
               if cur_ent == subject_entity && hop_col == "id" {

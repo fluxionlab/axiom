@@ -726,7 +726,242 @@ fn eval_pure_caller_expr(
         _ => None
       }
     @ontology.Expr::IfElse(..) => None
+    @ontology.Expr::InParam(expr=inner, param~) =>
+      match input.array_params.get(param) {
+        None => Some(@driver.SqlValue::Null)
+        Some(ArrayParam::TextArray(arr)) =>
+          if arr.length() == 0 {
+            Some(@driver.SqlValue::Bool(false))
+          } else {
+            match eval_pure_caller_expr(inner, input) {
+              None => None
+              Some(v) =>
+                if v.is_null() {
+                  Some(@driver.SqlValue::Null)
+                } else {
+                  match v {
+                    @driver.SqlValue::Text(s) => {
+                      let mut hit = false
+                      for item in arr {
+                        if item == s {
+                          hit = true
+                          break
+                        }
+                      }
+                      Some(@driver.SqlValue::Bool(hit))
+                    }
+                    _ => Some(@driver.SqlValue::Bool(false))
+                  }
+                }
+            }
+          }
+        Some(ArrayParam::IntArray(arr)) =>
+          if arr.length() == 0 {
+            Some(@driver.SqlValue::Bool(false))
+          } else {
+            match eval_pure_caller_expr(inner, input) {
+              None => None
+              Some(v) =>
+                if v.is_null() {
+                  Some(@driver.SqlValue::Null)
+                } else {
+                  match v {
+                    @driver.SqlValue::Int(n) => {
+                      let mut hit = false
+                      for item in arr {
+                        if item == n {
+                          hit = true
+                          break
+                        }
+                      }
+                      Some(@driver.SqlValue::Bool(hit))
+                    }
+                    _ => Some(@driver.SqlValue::Bool(false))
+                  }
+                }
+            }
+          }
+      }
+    @ontology.Expr::NotInParam(expr=inner, param~) =>
+      match input.array_params.get(param) {
+        None => Some(@driver.SqlValue::Null)
+        Some(ArrayParam::TextArray(arr)) =>
+          if arr.length() == 0 {
+            Some(@driver.SqlValue::Bool(true))
+          } else {
+            match eval_pure_caller_expr(inner, input) {
+              None => None
+              Some(v) =>
+                if v.is_null() {
+                  Some(@driver.SqlValue::Null)
+                } else {
+                  match v {
+                    @driver.SqlValue::Text(s) => {
+                      let mut hit = false
+                      for item in arr {
+                        if item == s {
+                          hit = true
+                          break
+                        }
+                      }
+                      Some(@driver.SqlValue::Bool(!hit))
+                    }
+                    _ => Some(@driver.SqlValue::Bool(true))
+                  }
+                }
+            }
+          }
+        Some(ArrayParam::IntArray(arr)) =>
+          if arr.length() == 0 {
+            Some(@driver.SqlValue::Bool(true))
+          } else {
+            match eval_pure_caller_expr(inner, input) {
+              None => None
+              Some(v) =>
+                if v.is_null() {
+                  Some(@driver.SqlValue::Null)
+                } else {
+                  match v {
+                    @driver.SqlValue::Int(n) => {
+                      let mut hit = false
+                      for item in arr {
+                        if item == n {
+                          hit = true
+                          break
+                        }
+                      }
+                      Some(@driver.SqlValue::Bool(!hit))
+                    }
+                    _ => Some(@driver.SqlValue::Bool(true))
+                  }
+                }
+            }
+          }
+      }
+    @ontology.Expr::StartsWith(expr=inner, prefix~) =>
+      match
+        (
+          eval_pure_caller_expr(inner, input),
+          eval_pure_caller_expr(prefix, input),
+        ) {
+        (Some(lv), Some(rv)) =>
+          if lv.is_null() || rv.is_null() {
+            Some(@driver.SqlValue::Null)
+          } else {
+            match (lv, rv) {
+              (@driver.SqlValue::Text(s), @driver.SqlValue::Text(p)) =>
+                Some(@driver.SqlValue::Bool(s.has_prefix(p)))
+              _ => None
+            }
+          }
+        _ => None
+      }
   }
+}
+
+///|
+/// Validates a runtime `ArrayParam` payload against its declared `ColumnValueType`
+/// (rejecting NUL bytes and unpaired UTF-16 surrogates via `string_has_invalid_pg_text`, `F-03`).
+fn validate_declared_params_and_arrays(
+  decls : ReadOnlyArray[@ontology.ParamDecl],
+  params : Map[String, @driver.SqlValue],
+  array_params : Map[String, ArrayParam],
+  context : String,
+) -> Unit raise EngineError {
+  let decl_types : Map[String, @ontology.ColumnValueType] = Map([])
+  for p in decls {
+    decl_types[p.name] = p.value_type
+    match p.value_type {
+      @ontology.ColumnValueType::TextArray => {
+        if params.contains(p.name) {
+          raise EngineError::InvalidParam(
+            name=p.name,
+            reason="TextArray parameter '\{p.name}' must be supplied in array_params, not scalar params for '\{context}'",
+          )
+        }
+        match array_params.get(p.name) {
+          None =>
+            if p.required {
+              raise EngineError::InvalidParam(
+                name=p.name,
+                reason="required TextArray parameter missing for '\{context}'",
+              )
+            }
+          Some(ArrayParam::TextArray(vals)) =>
+            for s in vals {
+              if string_has_invalid_pg_text(s) {
+                raise EngineError::InvalidParam(
+                  name=p.name,
+                  reason="NUL byte or unpaired UTF-16 surrogate not allowed in TextArray parameter '\{p.name}'",
+                )
+              }
+            }
+          Some(ArrayParam::IntArray(_)) =>
+            raise EngineError::InvalidParam(
+              name=p.name,
+              reason="parameter '\{p.name}' expects TextArray, got IntArray",
+            )
+        }
+      }
+      @ontology.ColumnValueType::IntArray => {
+        if params.contains(p.name) {
+          raise EngineError::InvalidParam(
+            name=p.name,
+            reason="IntArray parameter '\{p.name}' must be supplied in array_params, not scalar params for '\{context}'",
+          )
+        }
+        match array_params.get(p.name) {
+          None =>
+            if p.required {
+              raise EngineError::InvalidParam(
+                name=p.name,
+                reason="required IntArray parameter missing for '\{context}'",
+              )
+            }
+          Some(ArrayParam::IntArray(_)) => ()
+          Some(ArrayParam::TextArray(_)) =>
+            raise EngineError::InvalidParam(
+              name=p.name,
+              reason="parameter '\{p.name}' expects IntArray, got TextArray",
+            )
+        }
+      }
+      _ => {
+        if array_params.contains(p.name) {
+          raise EngineError::InvalidParam(
+            name=p.name,
+            reason="scalar parameter '\{p.name}' cannot be supplied in array_params for '\{context}'",
+          )
+        }
+        if p.required {
+          match params.get(p.name) {
+            None | Some(@driver.SqlValue::Null) =>
+              raise EngineError::InvalidParam(
+                name=p.name,
+                reason="required parameter missing or null for '\{context}'",
+              )
+            _ => ()
+          }
+        }
+      }
+    }
+  }
+  // Belt-and-suspenders: validate every `TextArray` element in `array_params` even if undeclared
+  for k, ap in array_params {
+    match ap {
+      ArrayParam::TextArray(vals) =>
+        for s in vals {
+          if string_has_invalid_pg_text(s) {
+            raise EngineError::InvalidParam(
+              name=k,
+              reason="NUL byte or unpaired UTF-16 surrogate not allowed in TextArray parameter '\{k}'",
+            )
+          }
+        }
+      ArrayParam::IntArray(_) => ()
+    }
+  }
+  let _ = decl_types
 }
 
 ///|
@@ -813,7 +1048,8 @@ fn Engine::authorize_optional_query_col_pre_sql(
         None => raise EngineError::FilterNotAllowed(col~)
         Some(cdecl) => {
           match cdecl.sensitivity {
-            @ontology.FieldSensitivity::Secret =>
+            @ontology.FieldSensitivity::Secret
+            | @ontology.FieldSensitivity::SecretPersonal(..) =>
               raise EngineError::FilterNotAllowed(col~)
             @ontology.FieldSensitivity::Public
             | @ontology.FieldSensitivity::Personal(..) => ()
@@ -895,7 +1131,7 @@ fn Engine::compile_and_bind_query(
     None => raise EngineError::UnknownQuery(name=query_name)
   }
 
-  // Q9 runtime belt-and-suspenders: CountOnly queries forbid cursor tokens and pagination limits (sql_count == 0)
+  // Q9 runtime belt-and-suspenders: CountOnly queries forbid cursor tokens, limit, and offset pagination (sql_count == 0)
   if cqp.is_count_only {
     if input.cursor is Some(_) {
       raise EngineError::InvalidCursor(
@@ -908,6 +1144,30 @@ fn Engine::compile_and_bind_query(
         reason="CountOnly query '\{query_name}' forbids limit pagination (Q9)",
       )
     }
+    if input.offset is Some(_) {
+      raise EngineError::InvalidParam(
+        name="offset",
+        reason="CountOnly query '\{query_name}' forbids offset pagination (Q9)",
+      )
+    }
+  }
+  // F-03: Validate `offset` (`>= 0`, mutually exclusive with `cursor`, sql_count == 0)
+  match input.offset {
+    Some(off) => {
+      if off < 0 {
+        raise EngineError::InvalidParam(
+          name="offset",
+          reason="query offset must be >= 0",
+        )
+      }
+      if input.cursor is Some(_) {
+        raise EngineError::InvalidParam(
+          name="offset",
+          reason="query offset and cursor pagination are mutually exclusive for '\{query_name}'",
+        )
+      }
+    }
+    None => ()
   }
   // D-03: Nearest and GROUP BY / aggregate queries do not support keyset cursor pagination (sql_count == 0)
   if input.cursor is Some(_) {
@@ -955,19 +1215,13 @@ fn Engine::compile_and_bind_query(
     None
   }
 
-  // Validate required query parameters, OnlyBy non-null credential binding (Q6), & limit_override > 0
-  for p in q.params {
-    if p.required {
-      match input.params.get(p.name) {
-        None | Some(@driver.SqlValue::Null) =>
-          raise EngineError::InvalidParam(
-            name=p.name,
-            reason="required query parameter missing or null for '\{query_name}'",
-          )
-        _ => ()
-      }
-    }
-  }
+  // Validate required scalar & array query parameters (`F-03`), OnlyBy non-null credential binding (Q6), & limit_override > 0
+  validate_declared_params_and_arrays(
+    q.params,
+    input.params,
+    input.array_params,
+    query_name,
+  )
   // Q6 + DEF-C40-04: Enforce non-null `OnlyBy` credential parameter ONLY when no disjunctive
   // non-OnlyBy `Allow` branch exists, using the exact resolved parameter name from `CompiledQueryPlan`.
   if !cqp.has_non_onlyby_allow {
@@ -1016,7 +1270,8 @@ fn Engine::compile_and_bind_query(
             for c in spec.columns() {
               if c.name == ob.0 {
                 match c.sensitivity {
-                  @ontology.FieldSensitivity::Personal(..) =>
+                  @ontology.FieldSensitivity::Personal(..)
+                  | @ontology.FieldSensitivity::SecretPersonal(..) =>
                     override_has_personal = true
                   @ontology.FieldSensitivity::Public
                   | @ontology.FieldSensitivity::Secret => ()
@@ -1115,6 +1370,7 @@ fn Engine::compile_and_bind_query(
     cqp,
     cursor_null_mask~,
     limit_override=input.limit_override,
+    offset=input.offset,
     optional_eq_filters=ReadOnlyArray::from_array(opt_filter_cols),
     order_by_override~,
   )
@@ -1123,8 +1379,37 @@ fn Engine::compile_and_bind_query(
   let bound : Array[@driver.SqlValue] = []
   for b in compiled.bindings {
     match b {
-      @sql_compiler.QueryParamBinding::UserParam(name~, ..) =>
-        bound.push(input.params.get(name).unwrap_or(@driver.SqlValue::Null))
+      @sql_compiler.QueryParamBinding::UserParam(name~, value_type~) =>
+        match value_type {
+          @ontology.ColumnValueType::TextArray =>
+            match input.array_params.get(name) {
+              Some(ArrayParam::TextArray(vals)) =>
+                bound.push(
+                  @driver.SqlValue::Text(encode_pg_text_ro_array(vals)),
+                )
+              None => bound.push(@driver.SqlValue::Null)
+              Some(ArrayParam::IntArray(_)) =>
+                raise EngineError::InvalidParam(
+                  name~,
+                  reason="parameter '\{name}' expects TextArray, got IntArray",
+                )
+            }
+          @ontology.ColumnValueType::IntArray =>
+            match input.array_params.get(name) {
+              Some(ArrayParam::IntArray(vals)) =>
+                bound.push(
+                  @driver.SqlValue::Text(encode_pg_int64_ro_array(vals)),
+                )
+              None => bound.push(@driver.SqlValue::Null)
+              Some(ArrayParam::TextArray(_)) =>
+                raise EngineError::InvalidParam(
+                  name~,
+                  reason="parameter '\{name}' expects IntArray, got TextArray",
+                )
+            }
+          _ =>
+            bound.push(input.params.get(name).unwrap_or(@driver.SqlValue::Null))
+        }
       @sql_compiler.QueryParamBinding::OptionalFilterParam(col~, ..) =>
         bound.push(
           input.optional_filters.get(col).unwrap_or(@driver.SqlValue::Null),
@@ -1169,6 +1454,8 @@ fn Engine::compile_and_bind_query(
         }
         bound.push(@driver.SqlValue::Int(lim.to_int64()))
       }
+      @sql_compiler.QueryParamBinding::QueryOffset(offset~) =>
+        bound.push(@driver.SqlValue::Int(offset.to_int64()))
       @sql_compiler.QueryParamBinding::NearestVector(param_name~) =>
         match input.params.get(param_name) {
           Some(@driver.SqlValue::Text(vtxt)) =>

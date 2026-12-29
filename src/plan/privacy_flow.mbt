@@ -316,7 +316,8 @@ fn col_vis_level(
     None => 0
     Some(cdecl) =>
       match cdecl.sensitivity {
-        @ontology.FieldSensitivity::Secret => 2
+        @ontology.FieldSensitivity::Secret
+        | @ontology.FieldSensitivity::SecretPersonal(..) => 2
         @ontology.FieldSensitivity::Personal(..)
         | @ontology.FieldSensitivity::Public => {
           let (count_only, vis) = compute_entity_visible_cols(
@@ -353,7 +354,11 @@ fn col_confidentiality_label(
     None => ConfLabel::from_vis(vis)
     Some(cdecl) =>
       match cdecl.sensitivity {
-        @ontology.FieldSensitivity::Personal(subject_entity~, subject_path~) => {
+        @ontology.FieldSensitivity::Personal(subject_entity~, subject_path~)
+        | @ontology.FieldSensitivity::SecretPersonal(
+          subject_entity~,
+          subject_path~,
+        ) => {
           let pk = match
             resolve_personal_subject_hops(
               ctx, entity, subject_entity, subject_path,
@@ -588,6 +593,37 @@ fn expr_confidentiality_label(
       }
       acc
     }
+    @ontology.Expr::InParam(expr~, ..)
+    | @ontology.Expr::NotInParam(expr~, ..) =>
+      expr_confidentiality_label(
+        ctx,
+        all_policies,
+        expr,
+        declassified,
+        arg_field_lbl~,
+        cause_ctx~,
+        target_ent~,
+      )
+    @ontology.Expr::StartsWith(expr~, prefix~) =>
+      expr_confidentiality_label(
+        ctx,
+        all_policies,
+        expr,
+        declassified,
+        arg_field_lbl~,
+        cause_ctx~,
+        target_ent~,
+      ).join(
+        expr_confidentiality_label(
+          ctx,
+          all_policies,
+          prefix,
+          declassified,
+          arg_field_lbl~,
+          cause_ctx~,
+          target_ent~,
+        ),
+      )
   }
 }
 
@@ -851,6 +887,19 @@ fn check_no_unfiltered_entity_col_in_expr(
           declassified,
         )
       }
+    @ontology.Expr::InParam(expr~, ..)
+    | @ontology.Expr::NotInParam(expr~, ..) =>
+      check_no_unfiltered_entity_col_in_expr(
+        ctx, all_policies, inter_name, decl_name, expr, declassified,
+      )
+    @ontology.Expr::StartsWith(expr~, prefix~) => {
+      check_no_unfiltered_entity_col_in_expr(
+        ctx, all_policies, inter_name, decl_name, expr, declassified,
+      )
+      check_no_unfiltered_entity_col_in_expr(
+        ctx, all_policies, inter_name, decl_name, prefix, declassified,
+      )
+    }
   }
 }
 
@@ -2374,6 +2423,10 @@ fn expr_has_caller_param_or_literal(expr : @ontology.Expr) -> Bool {
       }
       false
     }
+    @ontology.Expr::InParam(..) | @ontology.Expr::NotInParam(..) => true
+    @ontology.Expr::StartsWith(expr~, prefix~) =>
+      expr_has_caller_param_or_literal(expr) ||
+      expr_has_caller_param_or_literal(prefix)
   }
 }
 
@@ -2799,6 +2852,12 @@ fn collect_entity_neq_col_edges(
         for kv in fields {
           scan_expr(kv.1)
         }
+      @ontology.Expr::InParam(expr~, ..)
+      | @ontology.Expr::NotInParam(expr~, ..) => scan_expr(expr)
+      @ontology.Expr::StartsWith(expr~, prefix~) => {
+        scan_expr(expr)
+        scan_expr(prefix)
+      }
       _ => ()
     }
   }
@@ -3059,6 +3118,8 @@ fn build_subject_erasure_plans(
   let subject_seen : Map[String, Bool] = Map([])
   let by_subject_path_cols : Map[(String, String, String), Array[String]] = Map([],
   )
+  let by_subject_path_blob_cols : Map[(String, String, String), Array[String]] = Map([],
+  )
   let by_subject_path_hops : Map[
     (String, String, String),
     Array[SubjectPathHop],
@@ -3070,7 +3131,11 @@ fn build_subject_erasure_plans(
     let spec = ctx.entities[ent_name]
     for c in spec.columns() {
       match c.sensitivity {
-        @ontology.FieldSensitivity::Personal(subject_entity~, subject_path~) => {
+        @ontology.FieldSensitivity::Personal(subject_entity~, subject_path~)
+        | @ontology.FieldSensitivity::SecretPersonal(
+          subject_entity~,
+          subject_path~,
+        ) => {
           if !ctx.entities.contains(subject_entity) {
             raise PlanError::InvalidPersonalSubjectPath(
               entity=ent_name,
@@ -3161,9 +3226,17 @@ fn build_subject_erasure_plans(
             subject_targets_seen[sep_key] = true
             subject_targets_map[subject_entity].push((ent_name, path_key))
             by_subject_path_cols[sep_key] = [c.name]
+            by_subject_path_blob_cols[sep_key] = if c.is_blob_ref {
+              [c.name]
+            } else {
+              []
+            }
             by_subject_path_hops[sep_key] = hops
           } else {
             by_subject_path_cols[sep_key].push(c.name)
+            if c.is_blob_ref {
+              by_subject_path_blob_cols[sep_key].push(c.name)
+            }
           }
         }
         @ontology.FieldSensitivity::Public
@@ -3200,6 +3273,7 @@ fn build_subject_erasure_plans(
       let (ent_name, path_key) = pair
       let sep_key = (subj, ent_name, path_key)
       let pcols = by_subject_path_cols.get(sep_key).unwrap_or([])
+      let bcols = by_subject_path_blob_cols.get(sep_key).unwrap_or([])
       let hops = by_subject_path_hops.get(sep_key).unwrap_or([])
       let pcols_ro = ReadOnlyArray::from_array(pcols)
       // `R2-C-05` + `L-02`: Validate low-cardinality composite uniques & NeqCols Bool bipartiteness
@@ -3212,6 +3286,7 @@ fn build_subject_erasure_plans(
       targets.push({
         entity: ent_name,
         personal_cols: pcols_ro,
+        blob_ref_cols: ReadOnlyArray::from_array(bcols),
         path_hops: ReadOnlyArray::from_array(hops),
       })
     }

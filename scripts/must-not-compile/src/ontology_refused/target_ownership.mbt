@@ -88,6 +88,12 @@ fn n3_cannot_project_secret_col() -> @ontology.ProjectedCol {
 }
 
 ///|
+/// N3b: Cannot project a SecretPersonal (`SecretVis`) column (`project_field[Vis : ProjectableVis]`, `F-04`).
+fn n3b_cannot_project_secret_personal_col() -> @ontology.ProjectedCol {
+  @ontology.project_field(@domain_fixture.order_cols.secret_personal_token) //! 4018
+}
+
+///|
 /// N4a: External module cannot patch `@domain_fixture.Order` fields with its own `EntityAuthority[LocalBox]`.
 fn n4a_cannot_cross_module_forge_patch() -> @ontology.FieldPatch {
   @ontology.patch_set(local_auth, @domain_fixture.order_cols.amount, @ontology.Expr::LitInt(0L)) //! 4014 4018

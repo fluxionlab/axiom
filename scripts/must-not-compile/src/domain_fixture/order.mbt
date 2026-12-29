@@ -39,6 +39,12 @@ pub struct OrderCols {
     @ontology.FactRole,
     @ontology.SecretVis,
   ]
+  secret_personal_token : @ontology.Field[
+    Order,
+    String,
+    @ontology.FactRole,
+    @ontology.SecretVis,
+  ]
   state : @ontology.Field[
     Order,
     String,
@@ -59,6 +65,11 @@ let order_bundle : (
     note: m.registered_string("note"),
     total: m.derived_int("total"),
     secret_token: m.fact_secret_string("secret_token"),
+    secret_personal_token: m.fact_secret_personal_string(
+      "secret_personal_token",
+      subject_entity="Order",
+      subject_path=["id"],
+    ),
     state: m.typed_state_col(
       Open,
       "state",

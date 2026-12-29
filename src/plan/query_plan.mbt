@@ -445,13 +445,15 @@ fn check_col_not_secret_and_visible(
     None => raise PlanError::UnknownColumn(entity~, col~, context~)
     Some(cdecl) => {
       match cdecl.sensitivity {
-        @ontology.FieldSensitivity::Secret =>
+        @ontology.FieldSensitivity::Secret
+        | @ontology.FieldSensitivity::SecretPersonal(..) =>
           raise PlanError::SecretColumnProjectionForbidden(
             context~,
             entity~,
             col~,
           )
-        _ => ()
+        @ontology.FieldSensitivity::Public
+        | @ontology.FieldSensitivity::Personal(..) => ()
       }
       match visible_cols {
         Some(allowed) =>
@@ -495,6 +497,7 @@ fn validate_visible_or_inner_expr(
   root_visible_cols : Map[String, Bool]?,
   all_policies : Array[@ontology.PolicySpec],
   expr : @ontology.Expr,
+  param_types~ : Map[String, @ontology.ColumnValueType] = Map([]),
 ) -> Unit raise PlanError {
   match expr {
     @ontology.Expr::LitInt(_)
@@ -502,12 +505,20 @@ fn validate_visible_or_inner_expr(
     | @ontology.Expr::LitString(_)
     | @ontology.Expr::LitBool(_)
     | @ontology.Expr::LitNull
-    | @ontology.Expr::Param(_)
     | @ontology.Expr::ArgField(_)
     | @ontology.Expr::TargetPk
     | @ontology.Expr::CausePk
     | @ontology.Expr::CallerId
     | @ontology.Expr::NowMs => ()
+    @ontology.Expr::Param(p) =>
+      match param_types.get(p) {
+        Some(ty) if is_array_param_type(ty) =>
+          raise PlanError::InvalidQuerySpec(
+            query=query_name,
+            reason="array parameter '\{p}' can only be used inside InParam or NotInParam",
+          )
+        _ => ()
+      }
     @ontology.Expr::TargetVersion =>
       raise PlanError::InvalidQuerySpec(
         query=query_name,
@@ -541,7 +552,8 @@ fn validate_visible_or_inner_expr(
             )
           Some(cdecl) =>
             match cdecl.sensitivity {
-              @ontology.FieldSensitivity::Secret =>
+              @ontology.FieldSensitivity::Secret
+              | @ontology.FieldSensitivity::SecretPersonal(..) =>
                 raise PlanError::SecretColumnProjectionForbidden(
                   context="query_visible_or:\{query_name}",
                   entity~,
@@ -593,7 +605,8 @@ fn validate_visible_or_inner_expr(
                 )
               Some(cdecl) =>
                 match cdecl.sensitivity {
-                  @ontology.FieldSensitivity::Secret =>
+                  @ontology.FieldSensitivity::Secret
+                  | @ontology.FieldSensitivity::SecretPersonal(..) =>
                     raise PlanError::SecretColumnProjectionForbidden(
                       context="query_visible_or_join:\{query_name}",
                       entity=jent,
@@ -629,41 +642,89 @@ fn validate_visible_or_inner_expr(
       )
     @ontology.Expr::Unary(_, inner) =>
       validate_visible_or_inner_expr(
-        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        ctx,
+        query_name,
+        root_entity,
+        join_entities,
+        root_visible_cols,
+        all_policies,
         inner,
+        param_types~,
       )
     @ontology.Expr::Binary(_, lhs, rhs) => {
       validate_visible_or_inner_expr(
-        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        ctx,
+        query_name,
+        root_entity,
+        join_entities,
+        root_visible_cols,
+        all_policies,
         lhs,
+        param_types~,
       )
       validate_visible_or_inner_expr(
-        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        ctx,
+        query_name,
+        root_entity,
+        join_entities,
+        root_visible_cols,
+        all_policies,
         rhs,
+        param_types~,
       )
     }
     @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
       validate_visible_or_inner_expr(
-        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        ctx,
+        query_name,
+        root_entity,
+        join_entities,
+        root_visible_cols,
+        all_policies,
         cond,
+        param_types~,
       )
       validate_visible_or_inner_expr(
-        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        ctx,
+        query_name,
+        root_entity,
+        join_entities,
+        root_visible_cols,
+        all_policies,
         then_expr,
+        param_types~,
       )
       validate_visible_or_inner_expr(
-        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        ctx,
+        query_name,
+        root_entity,
+        join_entities,
+        root_visible_cols,
+        all_policies,
         else_expr,
+        param_types~,
       )
     }
     @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
       validate_visible_or_inner_expr(
-        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        ctx,
+        query_name,
+        root_entity,
+        join_entities,
+        root_visible_cols,
+        all_policies,
         col_expr,
+        param_types~,
       )
       validate_query_expr(
-        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        ctx,
+        query_name,
+        root_entity,
+        join_entities,
+        root_visible_cols,
+        all_policies,
         fallback,
+        param_types~,
       )
     }
     @ontology.Expr::RoundDiv(lhs~, rhs~, out_scale~, ..) => {
@@ -673,12 +734,24 @@ fn validate_visible_or_inner_expr(
         None => ()
       }
       validate_visible_or_inner_expr(
-        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        ctx,
+        query_name,
+        root_entity,
+        join_entities,
+        root_visible_cols,
+        all_policies,
         lhs,
+        param_types~,
       )
       validate_visible_or_inner_expr(
-        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        ctx,
+        query_name,
+        root_entity,
+        join_entities,
+        root_visible_cols,
+        all_policies,
         rhs,
+        param_types~,
       )
     }
     @ontology.Expr::JsonObject(fields~) => {
@@ -696,7 +769,76 @@ fn validate_visible_or_inner_expr(
           root_visible_cols,
           all_policies,
           kv.1,
+          param_types~,
         )
+      }
+    }
+    @ontology.Expr::InParam(expr=inner, param~) => {
+      validate_visible_or_inner_expr(
+        ctx,
+        query_name,
+        root_entity,
+        join_entities,
+        root_visible_cols,
+        all_policies,
+        inner,
+        param_types~,
+      )
+      match
+        check_in_param_types(
+          ctx, "InParam", inner, param, param_types, join_entities,
+        ) {
+        Some(reason) =>
+          raise PlanError::InvalidQuerySpec(query=query_name, reason~)
+        None => ()
+      }
+    }
+    @ontology.Expr::NotInParam(expr=inner, param~) => {
+      validate_visible_or_inner_expr(
+        ctx,
+        query_name,
+        root_entity,
+        join_entities,
+        root_visible_cols,
+        all_policies,
+        inner,
+        param_types~,
+      )
+      match
+        check_in_param_types(
+          ctx, "NotInParam", inner, param, param_types, join_entities,
+        ) {
+        Some(reason) =>
+          raise PlanError::InvalidQuerySpec(query=query_name, reason~)
+        None => ()
+      }
+    }
+    @ontology.Expr::StartsWith(expr=inner, prefix~) => {
+      validate_visible_or_inner_expr(
+        ctx,
+        query_name,
+        root_entity,
+        join_entities,
+        root_visible_cols,
+        all_policies,
+        inner,
+        param_types~,
+      )
+      validate_visible_or_inner_expr(
+        ctx,
+        query_name,
+        root_entity,
+        join_entities,
+        root_visible_cols,
+        all_policies,
+        prefix,
+        param_types~,
+      )
+      match
+        check_starts_with_types(ctx, inner, prefix, param_types, join_entities) {
+        Some(reason) =>
+          raise PlanError::InvalidQuerySpec(query=query_name, reason~)
+        None => ()
       }
     }
   }
@@ -711,6 +853,7 @@ fn validate_query_expr(
   root_visible_cols : Map[String, Bool]?,
   all_policies : Array[@ontology.PolicySpec],
   expr : @ontology.Expr,
+  param_types~ : Map[String, @ontology.ColumnValueType] = Map([]),
 ) -> Unit raise PlanError {
   match expr {
     @ontology.Expr::LitInt(_)
@@ -718,12 +861,20 @@ fn validate_query_expr(
     | @ontology.Expr::LitString(_)
     | @ontology.Expr::LitBool(_)
     | @ontology.Expr::LitNull
-    | @ontology.Expr::Param(_)
     | @ontology.Expr::ArgField(_)
     | @ontology.Expr::TargetPk
     | @ontology.Expr::CausePk
     | @ontology.Expr::CallerId
     | @ontology.Expr::NowMs => ()
+    @ontology.Expr::Param(p) =>
+      match param_types.get(p) {
+        Some(ty) if is_array_param_type(ty) =>
+          raise PlanError::InvalidQuerySpec(
+            query=query_name,
+            reason="array parameter '\{p}' can only be used inside InParam or NotInParam",
+          )
+        _ => ()
+      }
     @ontology.Expr::TargetVersion =>
       raise PlanError::InvalidQuerySpec(
         query=query_name,
@@ -776,43 +927,91 @@ fn validate_query_expr(
       )
     @ontology.Expr::Unary(_, inner) =>
       validate_query_expr(
-        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        ctx,
+        query_name,
+        root_entity,
+        join_entities,
+        root_visible_cols,
+        all_policies,
         inner,
+        param_types~,
       )
     @ontology.Expr::Binary(_, lhs, rhs) => {
       validate_query_expr(
-        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        ctx,
+        query_name,
+        root_entity,
+        join_entities,
+        root_visible_cols,
+        all_policies,
         lhs,
+        param_types~,
       )
       validate_query_expr(
-        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        ctx,
+        query_name,
+        root_entity,
+        join_entities,
+        root_visible_cols,
+        all_policies,
         rhs,
+        param_types~,
       )
     }
     @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
       validate_query_expr(
-        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        ctx,
+        query_name,
+        root_entity,
+        join_entities,
+        root_visible_cols,
+        all_policies,
         cond,
+        param_types~,
       )
       validate_query_expr(
-        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        ctx,
+        query_name,
+        root_entity,
+        join_entities,
+        root_visible_cols,
+        all_policies,
         then_expr,
+        param_types~,
       )
       validate_query_expr(
-        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        ctx,
+        query_name,
+        root_entity,
+        join_entities,
+        root_visible_cols,
+        all_policies,
         else_expr,
+        param_types~,
       )
     }
     @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
       // Q2 + DEF-C40-02: Exhaustively validate `col_expr` across all Expr constructors
       // (`TargetCol`, `JoinCol`, `EntityCol`, nested expressions).
       validate_visible_or_inner_expr(
-        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        ctx,
+        query_name,
+        root_entity,
+        join_entities,
+        root_visible_cols,
+        all_policies,
         col_expr,
+        param_types~,
       )
       validate_query_expr(
-        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        ctx,
+        query_name,
+        root_entity,
+        join_entities,
+        root_visible_cols,
+        all_policies,
         fallback,
+        param_types~,
       )
     }
     @ontology.Expr::RoundDiv(lhs~, rhs~, out_scale~, ..) => {
@@ -822,12 +1021,24 @@ fn validate_query_expr(
         None => ()
       }
       validate_query_expr(
-        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        ctx,
+        query_name,
+        root_entity,
+        join_entities,
+        root_visible_cols,
+        all_policies,
         lhs,
+        param_types~,
       )
       validate_query_expr(
-        ctx, query_name, root_entity, join_entities, root_visible_cols, all_policies,
+        ctx,
+        query_name,
+        root_entity,
+        join_entities,
+        root_visible_cols,
+        all_policies,
         rhs,
+        param_types~,
       )
     }
     @ontology.Expr::JsonObject(fields~) => {
@@ -845,7 +1056,76 @@ fn validate_query_expr(
           root_visible_cols,
           all_policies,
           kv.1,
+          param_types~,
         )
+      }
+    }
+    @ontology.Expr::InParam(expr=inner, param~) => {
+      validate_query_expr(
+        ctx,
+        query_name,
+        root_entity,
+        join_entities,
+        root_visible_cols,
+        all_policies,
+        inner,
+        param_types~,
+      )
+      match
+        check_in_param_types(
+          ctx, "InParam", inner, param, param_types, join_entities,
+        ) {
+        Some(reason) =>
+          raise PlanError::InvalidQuerySpec(query=query_name, reason~)
+        None => ()
+      }
+    }
+    @ontology.Expr::NotInParam(expr=inner, param~) => {
+      validate_query_expr(
+        ctx,
+        query_name,
+        root_entity,
+        join_entities,
+        root_visible_cols,
+        all_policies,
+        inner,
+        param_types~,
+      )
+      match
+        check_in_param_types(
+          ctx, "NotInParam", inner, param, param_types, join_entities,
+        ) {
+        Some(reason) =>
+          raise PlanError::InvalidQuerySpec(query=query_name, reason~)
+        None => ()
+      }
+    }
+    @ontology.Expr::StartsWith(expr=inner, prefix~) => {
+      validate_query_expr(
+        ctx,
+        query_name,
+        root_entity,
+        join_entities,
+        root_visible_cols,
+        all_policies,
+        inner,
+        param_types~,
+      )
+      validate_query_expr(
+        ctx,
+        query_name,
+        root_entity,
+        join_entities,
+        root_visible_cols,
+        all_policies,
+        prefix,
+        param_types~,
+      )
+      match
+        check_starts_with_types(ctx, inner, prefix, param_types, join_entities) {
+        Some(reason) =>
+          raise PlanError::InvalidQuerySpec(query=query_name, reason~)
+        None => ()
       }
     }
   }
@@ -906,6 +1186,13 @@ fn find_first_param_in_expr(expr : @ontology.Expr) -> String? {
       }
       None
     }
+    @ontology.Expr::InParam(param~, ..)
+    | @ontology.Expr::NotInParam(param~, ..) => Some(param)
+    @ontology.Expr::StartsWith(expr~, prefix~) =>
+      match find_first_param_in_expr(expr) {
+        Some(p) => Some(p)
+        None => find_first_param_in_expr(prefix)
+      }
   }
 }
 
@@ -1020,6 +1307,7 @@ fn validate_policy_inner_expr(
   context : String,
   host_entity : String?,
   expr : @ontology.Expr,
+  param_types~ : Map[String, @ontology.ColumnValueType]? = None,
 ) -> Unit raise PlanError {
   match expr {
     @ontology.Expr::LitInt(_)
@@ -1027,9 +1315,21 @@ fn validate_policy_inner_expr(
     | @ontology.Expr::LitString(_)
     | @ontology.Expr::LitBool(_)
     | @ontology.Expr::LitNull
-    | @ontology.Expr::Param(_)
     | @ontology.Expr::CallerId
     | @ontology.Expr::NowMs => ()
+    @ontology.Expr::Param(p) =>
+      match param_types {
+        Some(pt) =>
+          match pt.get(p) {
+            Some(ty) if is_array_param_type(ty) =>
+              raise PlanError::InvalidCauseTrigger(
+                decl=context,
+                reason="array parameter '\{p}' can only be used inside InParam or NotInParam",
+              )
+            _ => ()
+          }
+        None => ()
+      }
     @ontology.Expr::TargetPk =>
       match host_entity {
         Some(_) => ()
@@ -1078,7 +1378,13 @@ fn validate_policy_inner_expr(
         !ctx.columns.contains(@ontology.ColRef::new(entity, col)) {
         raise PlanError::UnknownColumn(entity~, col~, context~)
       }
-      validate_policy_inner_expr(ctx, context, host_entity, row_id_expr)
+      validate_policy_inner_expr(
+        ctx,
+        context,
+        host_entity,
+        row_id_expr,
+        param_types~,
+      )
     }
     @ontology.Expr::CauseCol(entity~, col~) =>
       raise PlanError::InvalidCauseTrigger(
@@ -1101,19 +1407,43 @@ fn validate_policy_inner_expr(
         reason="policy expression cannot reference ArgField '\{name}'",
       )
     @ontology.Expr::Unary(_, inner) =>
-      validate_policy_inner_expr(ctx, context, host_entity, inner)
+      validate_policy_inner_expr(ctx, context, host_entity, inner, param_types~)
     @ontology.Expr::Binary(_, lhs, rhs) => {
-      validate_policy_inner_expr(ctx, context, host_entity, lhs)
-      validate_policy_inner_expr(ctx, context, host_entity, rhs)
+      validate_policy_inner_expr(ctx, context, host_entity, lhs, param_types~)
+      validate_policy_inner_expr(ctx, context, host_entity, rhs, param_types~)
     }
     @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
-      validate_policy_inner_expr(ctx, context, host_entity, cond)
-      validate_policy_inner_expr(ctx, context, host_entity, then_expr)
-      validate_policy_inner_expr(ctx, context, host_entity, else_expr)
+      validate_policy_inner_expr(ctx, context, host_entity, cond, param_types~)
+      validate_policy_inner_expr(
+        ctx,
+        context,
+        host_entity,
+        then_expr,
+        param_types~,
+      )
+      validate_policy_inner_expr(
+        ctx,
+        context,
+        host_entity,
+        else_expr,
+        param_types~,
+      )
     }
     @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
-      validate_policy_inner_expr(ctx, context, host_entity, col_expr)
-      validate_policy_inner_expr(ctx, context, host_entity, fallback)
+      validate_policy_inner_expr(
+        ctx,
+        context,
+        host_entity,
+        col_expr,
+        param_types~,
+      )
+      validate_policy_inner_expr(
+        ctx,
+        context,
+        host_entity,
+        fallback,
+        param_types~,
+      )
     }
     @ontology.Expr::RoundDiv(lhs~, rhs~, out_scale~, ..) => {
       match check_round_div_scale(out_scale) {
@@ -1121,8 +1451,8 @@ fn validate_policy_inner_expr(
           raise PlanError::InvalidCauseTrigger(decl=context, reason~)
         None => ()
       }
-      validate_policy_inner_expr(ctx, context, host_entity, lhs)
-      validate_policy_inner_expr(ctx, context, host_entity, rhs)
+      validate_policy_inner_expr(ctx, context, host_entity, lhs, param_types~)
+      validate_policy_inner_expr(ctx, context, host_entity, rhs, param_types~)
     }
     @ontology.Expr::JsonObject(fields~) => {
       match check_json_object_keys(fields) {
@@ -1131,7 +1461,55 @@ fn validate_policy_inner_expr(
         None => ()
       }
       for kv in fields {
-        validate_policy_inner_expr(ctx, context, host_entity, kv.1)
+        validate_policy_inner_expr(
+          ctx,
+          context,
+          host_entity,
+          kv.1,
+          param_types~,
+        )
+      }
+    }
+    @ontology.Expr::InParam(expr=inner, param~) => {
+      validate_policy_inner_expr(ctx, context, host_entity, inner, param_types~)
+      match param_types {
+        Some(pt) =>
+          match
+            check_in_param_types(ctx, "InParam", inner, param, pt, Map([])) {
+            Some(reason) =>
+              raise PlanError::InvalidCauseTrigger(decl=context, reason~)
+            None => ()
+          }
+        None => ()
+      }
+    }
+    @ontology.Expr::NotInParam(expr=inner, param~) => {
+      validate_policy_inner_expr(ctx, context, host_entity, inner, param_types~)
+      match param_types {
+        Some(pt) =>
+          match
+            check_in_param_types(ctx, "NotInParam", inner, param, pt, Map([])) {
+            Some(reason) =>
+              raise PlanError::InvalidCauseTrigger(decl=context, reason~)
+            None => ()
+          }
+        None => ()
+      }
+    }
+    @ontology.Expr::StartsWith(expr=inner, prefix~) => {
+      validate_policy_inner_expr(ctx, context, host_entity, inner, param_types~)
+      validate_policy_inner_expr(
+        ctx,
+        context,
+        host_entity,
+        prefix,
+        param_types~,
+      )
+      let pt = param_types.unwrap_or(Map([]))
+      match check_starts_with_types(ctx, inner, prefix, pt, Map([])) {
+        Some(reason) =>
+          raise PlanError::InvalidCauseTrigger(decl=context, reason~)
+        None => ()
       }
     }
   }
@@ -1145,6 +1523,7 @@ fn validate_policy_expr_ast(
   context : String,
   host_entity : String?,
   pe : @ontology.PolicyExpr,
+  param_types~ : Map[String, @ontology.ColumnValueType]? = None,
 ) -> Unit raise PlanError {
   match pe {
     @ontology.PolicyExpr::AllowAll
@@ -1165,15 +1544,27 @@ fn validate_policy_expr_ast(
           }
       }
     @ontology.PolicyExpr::Predicate(expr) =>
-      validate_policy_inner_expr(ctx, context, host_entity, expr)
+      validate_policy_inner_expr(ctx, context, host_entity, expr, param_types~)
     @ontology.PolicyExpr::Has(entity~, predicate~) => {
       if !ctx.entities.contains(entity) {
         raise PlanError::UnknownEntity(entity~, context~)
       }
-      validate_policy_expr_ast(ctx, context, Some(entity), predicate)
+      validate_policy_expr_ast(
+        ctx,
+        context,
+        Some(entity),
+        predicate,
+        param_types~,
+      )
     }
     @ontology.PolicyExpr::IsLive(subject_expr~, ..) =>
-      validate_policy_inner_expr(ctx, context, host_entity, subject_expr)
+      validate_policy_inner_expr(
+        ctx,
+        context,
+        host_entity,
+        subject_expr,
+        param_types~,
+      )
     @ontology.PolicyExpr::IsLiveEntity(
       subject_entity~,
       subject_expr~,
@@ -1195,14 +1586,20 @@ fn validate_policy_expr_ast(
           }
         None => ()
       }
-      validate_policy_inner_expr(ctx, context, host_entity, subject_expr)
+      validate_policy_inner_expr(
+        ctx,
+        context,
+        host_entity,
+        subject_expr,
+        param_types~,
+      )
     }
     @ontology.PolicyExpr::And(a, b) | @ontology.PolicyExpr::Or(a, b) => {
-      validate_policy_expr_ast(ctx, context, host_entity, a)
-      validate_policy_expr_ast(ctx, context, host_entity, b)
+      validate_policy_expr_ast(ctx, context, host_entity, a, param_types~)
+      validate_policy_expr_ast(ctx, context, host_entity, b, param_types~)
     }
     @ontology.PolicyExpr::Not(inner) =>
-      validate_policy_expr_ast(ctx, context, host_entity, inner)
+      validate_policy_expr_ast(ctx, context, host_entity, inner, param_types~)
   }
 }
 
@@ -1230,13 +1627,15 @@ fn validate_vector_indexes_policies_and_outcomes(
       match ctx.columns.get(vcr) {
         Some(cdecl) => {
           match cdecl.sensitivity {
-            @ontology.FieldSensitivity::Secret =>
+            @ontology.FieldSensitivity::Secret
+            | @ontology.FieldSensitivity::SecretPersonal(..) =>
               raise PlanError::SecretColumnProjectionForbidden(
                 context="vector_index:\{vi.name}",
                 entity=ent_name,
                 col=vi.vector_col,
               )
-            _ => ()
+            @ontology.FieldSensitivity::Public
+            | @ontology.FieldSensitivity::Personal(..) => ()
           }
           match cdecl.value_type {
             @ontology.ColumnValueType::Vector(..) => ()
@@ -1266,18 +1665,22 @@ fn validate_vector_indexes_policies_and_outcomes(
               )
             Some(pcdecl) => {
               match pcdecl.sensitivity {
-                @ontology.FieldSensitivity::Secret =>
+                @ontology.FieldSensitivity::Secret
+                | @ontology.FieldSensitivity::SecretPersonal(..) =>
                   raise PlanError::SecretColumnProjectionForbidden(
                     context="vector_index_partition:\{vi.name}",
                     entity=ent_name,
                     col=pcol,
                   )
-                _ => ()
+                @ontology.FieldSensitivity::Public
+                | @ontology.FieldSensitivity::Personal(..) => ()
               }
               match pcdecl.value_type {
                 @ontology.ColumnValueType::Vector(..)
                 | @ontology.ColumnValueType::Bytes
-                | @ontology.ColumnValueType::Json =>
+                | @ontology.ColumnValueType::Json
+                | @ontology.ColumnValueType::TextArray
+                | @ontology.ColumnValueType::IntArray =>
                   raise PlanError::InvalidVectorIndexDeclaration(
                     entity=ent_name,
                     index=vi.name,
@@ -1400,6 +1803,10 @@ fn validate_vector_indexes_policies_and_outcomes(
   // Q5 + R2-A-05 + F-02: Validate IsLive / IsLiveEntity and full AST inside every interaction's
   // `caller_policy` and ordered `caller_guards` (rejecting empty guard codes).
   for inter in ctx.all_interactions {
+    let inter_pt : Map[String, @ontology.ColumnValueType] = Map([])
+    for p in inter.params {
+      inter_pt[p.name] = p.value_type
+    }
     match inter.caller_policy {
       Some(cp) => {
         validate_is_live_in_policy_expr(
@@ -1415,6 +1822,7 @@ fn validate_vector_indexes_policies_and_outcomes(
           "interaction_caller_policy:\{inter.name}",
           None,
           cp,
+          param_types=Some(inter_pt),
         )
       }
       None => ()
@@ -1436,7 +1844,13 @@ fn validate_vector_indexes_policies_and_outcomes(
         None,
         guard_pe,
       )
-      validate_policy_expr_ast(ctx, gctx, None, guard_pe)
+      validate_policy_expr_ast(
+        ctx,
+        gctx,
+        None,
+        guard_pe,
+        param_types=Some(inter_pt),
+      )
     }
   }
 
@@ -1611,9 +2025,11 @@ fn validate_and_compile_queries(
       let all_params : Map[String, Bool] = Map([])
       let req_params : Map[String, Bool] = Map([])
       for p in q.params {
-        all_params[p.name] = true
-        if p.required {
-          req_params[p.name] = true
+        if !is_array_param_type(p.value_type) {
+          all_params[p.name] = true
+          if p.required {
+            req_params[p.name] = true
+          }
         }
       }
       for ob_col in onlyby_cols {
@@ -1819,6 +2235,21 @@ fn validate_and_compile_queries(
         }
       }
     }
+    // Build query parameter type map for `InParam` / `NotInParam` / `StartsWith` validation (`F-03`).
+    let q_param_types : Map[String, @ontology.ColumnValueType] = Map([])
+    for p in q.params {
+      q_param_types[p.name] = p.value_type
+    }
+    for pol in app_policies {
+      validate_policy_expr_ast(
+        ctx,
+        "query_policy:\{q.name}:\{pol.name}",
+        Some(q.entity),
+        pol.predicate,
+        param_types=Some(q_param_types),
+      )
+    }
+
     // Q2/Q3: Validate computed projection expressions (e.g. `VisibleOr` or computed fields)
     for cp in q.computed_projections {
       let (_, cexpr) = cp
@@ -1830,6 +2261,7 @@ fn validate_and_compile_queries(
         root_visible_cols,
         all_policies,
         cexpr,
+        param_types=q_param_types,
       )
     }
 
@@ -1844,6 +2276,7 @@ fn validate_and_compile_queries(
           root_visible_cols,
           all_policies,
           qf.expr(),
+          param_types=q_param_types,
         )
       None => ()
     }
@@ -1912,6 +2345,7 @@ fn validate_and_compile_queries(
             rel_vis,
             all_policies,
             pred,
+            param_types=q_param_types,
           )
         None => ()
       }
@@ -1925,6 +2359,7 @@ fn validate_and_compile_queries(
             root_visible_cols,
             all_policies,
             rhs,
+            param_types=q_param_types,
           )
         None => ()
       }
@@ -2008,9 +2443,11 @@ fn validate_and_compile_queries(
         match ctx.columns.get(@ontology.ColRef::new(q.entity, ocol)) {
           Some(cdecl) =>
             match cdecl.sensitivity {
-              @ontology.FieldSensitivity::Personal(..) =>
+              @ontology.FieldSensitivity::Personal(..)
+              | @ontology.FieldSensitivity::SecretPersonal(..) =>
                 has_erasable_sort_col = true
-              _ => ()
+              @ontology.FieldSensitivity::Public
+              | @ontology.FieldSensitivity::Secret => ()
             }
           None => ()
         }
@@ -2046,6 +2483,14 @@ fn validate_and_compile_queries(
             query=q.name,
             reason="Nearest ann_k (\{ns.ann_k}) must be >= limit (\{ns.limit})",
           )
+        }
+        match q_param_types.get(ns.param_name) {
+          Some(ty) if is_array_param_type(ty) =>
+            raise PlanError::InvalidQuerySpec(
+              query=q.name,
+              reason="Nearest param_name '\{ns.param_name}' cannot be an array parameter",
+            )
+          _ => ()
         }
         // Enforce Secret & policy visibility (`root_visible_cols`) on BOTH `vector_col`
         // and `partition_literal` via `check_col_not_secret_and_visible` (`DEF-C31-01`).

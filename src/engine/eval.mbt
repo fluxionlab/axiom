@@ -129,6 +129,7 @@ priv struct EvalCtx {
   own_pk : String
   cause_pk : String
   params : Map[String, @driver.SqlValue]
+  array_params : Map[String, ArrayParam]
   param_types : Map[String, @ontology.ColumnValueType]
   arg_fields : Map[String, @driver.SqlValue]
   caller_id : String?
@@ -584,6 +585,33 @@ fn eval_expr_on_single_state(
       @driver.SqlValue::Text(
         @text.json_text(@text.json_with_sorted_keys(@json.Json::object(obj))),
       )
+    }
+    @ontology.Expr::StartsWith(expr=inner, prefix~) => {
+      let lv = eval_expr_on_single_state(
+        engine,
+        st,
+        inner,
+        own_ent,
+        own_pk,
+        same_row_only~,
+      )
+      let rv = eval_expr_on_single_state(
+        engine,
+        st,
+        prefix,
+        own_ent,
+        own_pk,
+        same_row_only~,
+      )
+      if lv.is_null() || rv.is_null() {
+        @driver.SqlValue::Null
+      } else {
+        match (lv, rv) {
+          (@driver.SqlValue::Text(s), @driver.SqlValue::Text(p)) =>
+            @driver.SqlValue::Bool(s.has_prefix(p))
+          _ => @driver.SqlValue::Null
+        }
+      }
     }
     _ => @driver.SqlValue::Null
   }
@@ -1805,6 +1833,131 @@ fn eval_expr_checked(
         @text.json_text(@text.json_with_sorted_keys(@json.Json::object(obj))),
       )
     }
+    @ontology.Expr::InParam(expr=inner, param~) =>
+      // `L-05`: PG 18.7 3VL semantics:
+      // - `x = ANY(NULL)` -> `NULL`
+      // - `NULL = ANY('{}')` -> `FALSE`, `'a' = ANY('{}')` -> `FALSE`
+      // - `NULL = ANY(non_empty_no_null)` -> `NULL`
+      match ctx.array_params.get(param) {
+        None => @driver.SqlValue::Null
+        Some(ArrayParam::TextArray(arr)) =>
+          if arr.length() == 0 {
+            let _ = eval_expr_checked(view, inner, ctx)
+            @driver.SqlValue::Bool(false)
+          } else {
+            let v = eval_expr_checked(view, inner, ctx)
+            if v.is_null() {
+              @driver.SqlValue::Null
+            } else {
+              match v {
+                @driver.SqlValue::Text(s) => {
+                  let mut hit = false
+                  for item in arr {
+                    if item == s {
+                      hit = true
+                      break
+                    }
+                  }
+                  @driver.SqlValue::Bool(hit)
+                }
+                _ => @driver.SqlValue::Bool(false)
+              }
+            }
+          }
+        Some(ArrayParam::IntArray(arr)) =>
+          if arr.length() == 0 {
+            let _ = eval_expr_checked(view, inner, ctx)
+            @driver.SqlValue::Bool(false)
+          } else {
+            let v = eval_expr_checked(view, inner, ctx)
+            if v.is_null() {
+              @driver.SqlValue::Null
+            } else {
+              match v {
+                @driver.SqlValue::Int(n) => {
+                  let mut hit = false
+                  for item in arr {
+                    if item == n {
+                      hit = true
+                      break
+                    }
+                  }
+                  @driver.SqlValue::Bool(hit)
+                }
+                _ => @driver.SqlValue::Bool(false)
+              }
+            }
+          }
+      }
+    @ontology.Expr::NotInParam(expr=inner, param~) =>
+      // `L-05`: PG 18.7 3VL semantics:
+      // - `x <> ALL(NULL)` -> `NULL`
+      // - `NULL <> ALL('{}')` -> `TRUE`, `'a' <> ALL('{}')` -> `TRUE`
+      // - `NULL <> ALL(non_empty_no_null)` -> `NULL`
+      match ctx.array_params.get(param) {
+        None => @driver.SqlValue::Null
+        Some(ArrayParam::TextArray(arr)) =>
+          if arr.length() == 0 {
+            let _ = eval_expr_checked(view, inner, ctx)
+            @driver.SqlValue::Bool(true)
+          } else {
+            let v = eval_expr_checked(view, inner, ctx)
+            if v.is_null() {
+              @driver.SqlValue::Null
+            } else {
+              match v {
+                @driver.SqlValue::Text(s) => {
+                  let mut hit = false
+                  for item in arr {
+                    if item == s {
+                      hit = true
+                      break
+                    }
+                  }
+                  @driver.SqlValue::Bool(!hit)
+                }
+                _ => @driver.SqlValue::Bool(true)
+              }
+            }
+          }
+        Some(ArrayParam::IntArray(arr)) =>
+          if arr.length() == 0 {
+            let _ = eval_expr_checked(view, inner, ctx)
+            @driver.SqlValue::Bool(true)
+          } else {
+            let v = eval_expr_checked(view, inner, ctx)
+            if v.is_null() {
+              @driver.SqlValue::Null
+            } else {
+              match v {
+                @driver.SqlValue::Int(n) => {
+                  let mut hit = false
+                  for item in arr {
+                    if item == n {
+                      hit = true
+                      break
+                    }
+                  }
+                  @driver.SqlValue::Bool(!hit)
+                }
+                _ => @driver.SqlValue::Bool(true)
+              }
+            }
+          }
+      }
+    @ontology.Expr::StartsWith(expr=inner, prefix~) => {
+      let lv = eval_expr_checked(view, inner, ctx)
+      let rv = eval_expr_checked(view, prefix, ctx)
+      if lv.is_null() || rv.is_null() {
+        @driver.SqlValue::Null
+      } else {
+        match (lv, rv) {
+          (@driver.SqlValue::Text(s), @driver.SqlValue::Text(p)) =>
+            @driver.SqlValue::Bool(s.has_prefix(p))
+          _ => @driver.SqlValue::Null
+        }
+      }
+    }
   }
 }
 
@@ -1848,6 +2001,10 @@ fn expr_has_col_ref_in_eval(expr : @ontology.Expr) -> Bool {
       }
       false
     }
+    @ontology.Expr::InParam(expr~, ..)
+    | @ontology.Expr::NotInParam(expr~, ..) => expr_has_col_ref_in_eval(expr)
+    @ontology.Expr::StartsWith(expr~, prefix~) =>
+      expr_has_col_ref_in_eval(expr) || expr_has_col_ref_in_eval(prefix)
   }
 }
 

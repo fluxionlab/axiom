@@ -139,6 +139,12 @@ fn collect_erasure_unique_and_bool_coloring(
         for kv in fields {
           scan_neq_expr(kv.1)
         }
+      @ontology.Expr::InParam(expr~, ..)
+      | @ontology.Expr::NotInParam(expr~, ..) => scan_neq_expr(expr)
+      @ontology.Expr::StartsWith(expr~, prefix~) => {
+        scan_neq_expr(expr)
+        scan_neq_expr(prefix)
+      }
       _ => ()
     }
   }
@@ -364,6 +370,8 @@ fn anonymized_value_sql(
         "'\{zbuf.to_string()}'::vector"
       }
     }
+    @ontology.ColumnValueType::TextArray => "'{}'::text[]"
+    @ontology.ColumnValueType::IntArray => "'{}'::bigint[]"
   }
 }
 
@@ -502,6 +510,18 @@ pub fn compile_subject_erase_business_table_op(
     }
   }
   buf.write_string(" FROM \"_erase_ids\" AS _k WHERE t.\"id\" = _k.\"id\"")
+  // F-04 (`D-07.2`): Atomically capture pre-erasure blob reference strings via PG 18 `RETURNING OLD`
+  // on the exact same `SubjectEraseTable` UPDATE (0 extra SQL, 0 new SqlPlanOp variants).
+  if target.blob_ref_cols.length() > 0 {
+    buf.write_string(" RETURNING ")
+    for i = 0; i < target.blob_ref_cols.length(); i = i + 1 {
+      if i > 0 {
+        buf.write_string(", ")
+      }
+      let qb = quote_pg_ident(target.blob_ref_cols[i])
+      buf.write_string("OLD.\{qb}::text")
+    }
+  }
   SqlPlanOp::SubjectEraseTable(entity=spec.name(), sql=buf.to_string())
 }
 

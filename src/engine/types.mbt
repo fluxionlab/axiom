@@ -100,9 +100,31 @@ pub(all) struct DispatchResult {
 }
 
 ///|
+/// Typed array parameter payload for `Expr::InParam` / `Expr::NotInParam` (`F-03`, `D-07.1`).
+/// Kept separate from `@driver.SqlValue` so all 21 frozen `v2` packages remain untouched.
+#derive(Eq, Debug)
+pub(all) enum ArrayParam {
+  TextArray(ReadOnlyArray[String])
+  IntArray(ReadOnlyArray[Int64])
+}
+
+///|
+/// Constructs a `TextArray` parameter from a mutable `Array[String]`.
+pub fn ArrayParam::text(vals : Array[String]) -> ArrayParam {
+  ArrayParam::TextArray(ReadOnlyArray::from_array(vals))
+}
+
+///|
+/// Constructs an `IntArray` parameter from a mutable `Array[Int64]`.
+pub fn ArrayParam::int(vals : Array[Int64]) -> ArrayParam {
+  ArrayParam::IntArray(ReadOnlyArray::from_array(vals))
+}
+
+///|
 /// Input payload for `Engine::dispatch`.
 pub struct DispatchInput {
   params : Map[String, @driver.SqlValue]
+  array_params : Map[String, ArrayParam]
   batch_items : Map[String, Array[Map[String, @driver.SqlValue]]]
   caller_id : String?
   now_ms : Int64
@@ -113,13 +135,22 @@ pub struct DispatchInput {
 ///|
 pub fn DispatchInput::new(
   params~ : Map[String, @driver.SqlValue] = Map([]),
+  array_params~ : Map[String, ArrayParam] = Map([]),
   batch_items~ : Map[String, Array[Map[String, @driver.SqlValue]]] = Map([]),
   caller_id~ : String? = None,
   now_ms~ : Int64 = 0L,
   shuffle_seed~ : Int64? = None,
   idempotency_key~ : String? = None,
 ) -> DispatchInput {
-  { params, batch_items, caller_id, now_ms, shuffle_seed, idempotency_key, }
+  {
+    params,
+    array_params,
+    batch_items,
+    caller_id,
+    now_ms,
+    shuffle_seed,
+    idempotency_key,
+  }
 }
 
 ///|
@@ -152,10 +183,12 @@ pub fn KeysetCursor::anchor_erased(self : KeysetCursor) -> Bool? {
 /// Input parameters for a pure read-only `Engine::query` call.
 pub struct QueryInput {
   params : Map[String, @driver.SqlValue]
+  array_params : Map[String, ArrayParam]
   caller_id : String?
   now_ms : Int64
   cursor : KeysetCursor?
   limit_override : Int32?
+  offset : Int32?
   optional_filters : Map[String, @driver.SqlValue]
   optional_order_by : Array[(String, @ontology.SortDir)]
 }
@@ -163,26 +196,30 @@ pub struct QueryInput {
 ///|
 pub fn QueryInput::new(
   params~ : Map[String, @driver.SqlValue] = Map([]),
+  array_params~ : Map[String, ArrayParam] = Map([]),
   caller_id~ : String? = None,
   now_ms~ : Int64 = 0L,
   cursor~ : KeysetCursor? = None,
   limit_override~ : Int32? = None,
+  offset~ : Int32? = None,
   optional_filters~ : Map[String, @driver.SqlValue] = Map([]),
   optional_order_by~ : Array[(String, @ontology.SortDir)] = [],
 ) -> QueryInput {
   {
     params,
+    array_params,
     caller_id,
     now_ms,
     cursor,
     limit_override,
+    offset,
     optional_filters,
     optional_order_by,
   }
 }
 
 ///|
-/// Result of a single-transaction cross-database `Engine::erase_subject` execution (`D-09.3`).
+/// Result of a single-transaction cross-database `Engine::erase_subject` execution (`D-09.3`, `F-04`).
 #derive(Eq, Debug)
 pub(all) struct SubjectErasureResult {
   subject_entity : String
@@ -191,6 +228,7 @@ pub(all) struct SubjectErasureResult {
   business_tables_erased : Int32
   internal_tables_erased : Int32
   executed_ops : ReadOnlyArray[@sql_compiler.PlanOpTag]
+  erased_blob_refs : ReadOnlyArray[String]
 }
 
 ///|

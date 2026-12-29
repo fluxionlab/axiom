@@ -13,6 +13,33 @@ fn compute_dispatch_payload_sha256(
     p_obj[k] = sql_value_to_cursor_json(v)
   }
   root["params"] = @json.Json::object(p_obj)
+  // `L-05`: Include `array_params` in canonical SHA-256 payload digest so identical
+  // `idempotency_key` with differing `array_params` deterministically raises `O3`
+  // `IdempotencyPayloadMismatch`.
+  let ap_obj : Map[String, @json.Json] = Map([])
+  for k, ap in input.array_params {
+    let entry : Map[String, @json.Json] = Map([])
+    match ap {
+      ArrayParam::TextArray(vals) => {
+        entry["t"] = @json.Json::string("text_array")
+        let jarr : Array[@json.Json] = []
+        for s in vals {
+          jarr.push(@json.Json::string(s))
+        }
+        entry["v"] = @json.Json::array(jarr)
+      }
+      ArrayParam::IntArray(vals) => {
+        entry["t"] = @json.Json::string("int_array")
+        let jarr : Array[@json.Json] = []
+        for n in vals {
+          jarr.push(@json.Json::string(n.to_string()))
+        }
+        entry["v"] = @json.Json::array(jarr)
+      }
+    }
+    ap_obj[k] = @json.Json::object(entry)
+  }
+  root["array_params"] = @json.Json::object(ap_obj)
   let b_obj : Map[String, @json.Json] = Map([])
   for bname, items in input.batch_items {
     let arr : Array[@json.Json] = []
@@ -802,7 +829,7 @@ pub async fn Engine::erase_subject(
     subject_entity,
   )
   let sorted_targets = self.sort_erasure_targets(erasure_plan.targets)
-  let biz_ops : Array[@sql_compiler.SqlPlanOp] = []
+  let biz_ops : Array[(@sql_compiler.SqlPlanOp, Int32)] = []
   let involved_seen : Map[String, Bool] = Map([(subject_entity, true)])
   let involved_ents : Array[String] = [subject_entity]
   fn record_involved(e : String) -> Unit {
@@ -820,7 +847,10 @@ pub async fn Engine::erase_subject(
     match self.entity_map.get(tgt.entity) {
       Some(spec) =>
         biz_ops.push(
-          @sql_compiler.compile_subject_erase_business_table_op(spec, tgt),
+          (
+            @sql_compiler.compile_subject_erase_business_table_op(spec, tgt),
+            tgt.blob_ref_cols.length(),
+          ),
         )
       None => ()
     }
@@ -950,18 +980,45 @@ pub async fn Engine::erase_subject(
       executed_tags.push(tombstone_op.op_tag())
       let subject_found = tomb_rows.length() > 0
 
-      // 2. Erase all business tables holding `Personal` columns for `subject_entity`
-      for bop in biz_ops {
+      // 2. Erase all business tables holding `Personal` / `SecretPersonal` columns for `subject_entity`
+      //    and atomically collect pre-erasure `is_blob_ref` values via PG 18 `RETURNING OLD` (`F-04`).
+      let blob_ref_seen : Map[String, Bool] = Map([])
+      let blob_refs : Array[String] = []
+      for entry in biz_ops {
+        let (bop, blob_ref_ncols) = entry
         let bsql = match bop {
           @sql_compiler.SqlPlanOp::SubjectEraseTable(sql~, ..) => sql
           _ => ""
         }
-        let _ = tx.execute(bsql, subj_param) catch {
-          err => raise map_tx_error(err, tx, during_commit=false)
+        if blob_ref_ncols > 0 {
+          let rows = tx.query(bsql, subj_param) catch {
+            err => raise map_tx_error(err, tx, during_commit=false)
+          }
+          for row in rows {
+            for ci = 0; ci < blob_ref_ncols; ci = ci + 1 {
+              match row.get_at(ci) {
+                Some(@driver.SqlValue::Text(s)) =>
+                  if s.length() > 0 &&
+                    s != "[ERASED]" &&
+                    !s.has_prefix("[ERASED:") {
+                    if !blob_ref_seen.contains(s) {
+                      blob_ref_seen[s] = true
+                      blob_refs.push(s)
+                    }
+                  }
+                _ => ()
+              }
+            }
+          }
+        } else {
+          let _ = tx.execute(bsql, subj_param) catch {
+            err => raise map_tx_error(err, tx, during_commit=false)
+          }
         }
         self.record_executed_op_tag(bop.op_tag())
         executed_tags.push(bop.op_tag())
       }
+      blob_refs.sort_by(String::lexical_compare)
 
       // 3. Erase all persistent internal framework tables (up to all 6 tables)
       for iop in internal_ops {
@@ -983,6 +1040,7 @@ pub async fn Engine::erase_subject(
         business_tables_erased: biz_ops.length(),
         internal_tables_erased: internal_ops.length(),
         executed_ops: ReadOnlyArray::from_array(executed_tags),
+        erased_blob_refs: ReadOnlyArray::from_array(blob_refs),
       })
     } catch {
       EngineError::DriverFailure(message~) => {

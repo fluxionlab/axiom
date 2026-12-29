@@ -325,6 +325,14 @@ fn validate_derived_expr_purity(
           None
         }
       }
+    @ontology.Expr::InParam(param~, ..)
+    | @ontology.Expr::NotInParam(param~, ..) =>
+      Some("derived expression cannot reference array parameter '\{param}'")
+    @ontology.Expr::StartsWith(expr~, prefix~) =>
+      match validate_derived_expr_purity(expr, expected_entity) {
+        Some(err) => Some(err)
+        None => validate_derived_expr_purity(prefix, expected_entity)
+      }
   }
 }
 
@@ -493,6 +501,21 @@ fn expand_same_row_scalars_rec(
       }
       @ontology.Expr::JsonObject(fields=ReadOnlyArray::from_array(out))
     }
+    @ontology.Expr::InParam(expr=inner, param~) =>
+      @ontology.Expr::InParam(
+        expr=expand_same_row_scalars_rec(ctx, source_ent, inner, visiting),
+        param~,
+      )
+    @ontology.Expr::NotInParam(expr=inner, param~) =>
+      @ontology.Expr::NotInParam(
+        expr=expand_same_row_scalars_rec(ctx, source_ent, inner, visiting),
+        param~,
+      )
+    @ontology.Expr::StartsWith(expr=inner, prefix~) =>
+      @ontology.Expr::StartsWith(
+        expr=expand_same_row_scalars_rec(ctx, source_ent, inner, visiting),
+        prefix=expand_same_row_scalars_rec(ctx, source_ent, prefix, visiting),
+      )
     _ => expr
   }
 }
@@ -551,6 +574,18 @@ fn expr_eq_modulo_entity(a : @ontology.Expr, b : @ontology.Expr) -> Bool {
       }
       true
     }
+    (
+      @ontology.Expr::InParam(expr=ea, param=pa),
+      @ontology.Expr::InParam(expr=eb, param=pb),
+    )
+    | (
+      @ontology.Expr::NotInParam(expr=ea, param=pa),
+      @ontology.Expr::NotInParam(expr=eb, param=pb),
+    ) => pa == pb && expr_eq_modulo_entity(ea, eb)
+    (
+      @ontology.Expr::StartsWith(expr=ea, prefix=pa),
+      @ontology.Expr::StartsWith(expr=eb, prefix=pb),
+    ) => expr_eq_modulo_entity(ea, eb) && expr_eq_modulo_entity(pa, pb)
     _ => a == b
   }
 }
@@ -823,12 +858,14 @@ fn validate_kp_source_stream(
           reason="host projection key column value_type mismatch with source",
         )
       }
-      // O1: Enforce sensitivity inheritance on verbatim-copied KeyedProjection host key columns (`C-06`)
+      // O1: Enforce sensitivity inheritance on verbatim-copied KeyedProjection host key columns (`C-06`, `F-04`)
       match sdecl.sensitivity {
         @ontology.FieldSensitivity::Secret =>
           match hdecl.sensitivity {
-            @ontology.FieldSensitivity::Secret => ()
-            _ =>
+            @ontology.FieldSensitivity::Secret
+            | @ontology.FieldSensitivity::SecretPersonal(..) => ()
+            @ontology.FieldSensitivity::Public
+            | @ontology.FieldSensitivity::Personal(..) =>
               raise PlanError::DerivedSensitivityLeak(
                 entity=host_ent,
                 col=kcol,
@@ -845,6 +882,10 @@ fn validate_kp_source_stream(
             @ontology.FieldSensitivity::Personal(
               subject_entity=tgt_subj,
               subject_path=tgt_path,
+            )
+            | @ontology.FieldSensitivity::SecretPersonal(
+              subject_entity=tgt_subj,
+              subject_path=tgt_path,
             ) =>
               if !kp_personal_paths_compatible(
                   ctx, source_entity, key_cols, host_ent, src_subj, src_path, tgt_subj,
@@ -858,13 +899,46 @@ fn validate_kp_source_stream(
                   required_sensitivity="Personal(\{src_subj})",
                 )
               }
-            _ =>
+            @ontology.FieldSensitivity::Public
+            | @ontology.FieldSensitivity::Secret =>
               raise PlanError::DerivedSensitivityLeak(
                 entity=host_ent,
                 col=kcol,
                 source_entity~,
                 source_col=kcol,
                 required_sensitivity="Personal(\{src_subj})",
+              )
+          }
+        @ontology.FieldSensitivity::SecretPersonal(
+          subject_entity=src_subj,
+          subject_path=src_path,
+        ) =>
+          match hdecl.sensitivity {
+            @ontology.FieldSensitivity::SecretPersonal(
+              subject_entity=tgt_subj,
+              subject_path=tgt_path,
+            ) =>
+              if !kp_personal_paths_compatible(
+                  ctx, source_entity, key_cols, host_ent, src_subj, src_path, tgt_subj,
+                  tgt_path,
+                ) {
+                raise PlanError::DerivedSensitivityLeak(
+                  entity=host_ent,
+                  col=kcol,
+                  source_entity~,
+                  source_col=kcol,
+                  required_sensitivity="SecretPersonal(\{src_subj})",
+                )
+              }
+            @ontology.FieldSensitivity::Public
+            | @ontology.FieldSensitivity::Personal(..)
+            | @ontology.FieldSensitivity::Secret =>
+              raise PlanError::DerivedSensitivityLeak(
+                entity=host_ent,
+                col=kcol,
+                source_entity~,
+                source_col=kcol,
+                required_sensitivity="SecretPersonal(\{src_subj})",
               )
           }
         @ontology.FieldSensitivity::Public => ()
@@ -1616,7 +1690,8 @@ fn validate_and_build_graph1(
       match src_sens {
         @ontology.FieldSensitivity::Secret =>
           match target_sens {
-            @ontology.FieldSensitivity::Secret => ()
+            @ontology.FieldSensitivity::Secret
+            | @ontology.FieldSensitivity::SecretPersonal(..) => ()
             @ontology.FieldSensitivity::Public
             | @ontology.FieldSensitivity::Personal(..) =>
               raise PlanError::DerivedSensitivityLeak(
@@ -1633,6 +1708,10 @@ fn validate_and_build_graph1(
         ) =>
           match target_sens {
             @ontology.FieldSensitivity::Personal(
+              subject_entity=tgt_subj,
+              subject_path=tgt_path,
+            )
+            | @ontology.FieldSensitivity::SecretPersonal(
               subject_entity=tgt_subj,
               subject_path=tgt_path,
             ) =>
@@ -1655,6 +1734,37 @@ fn validate_and_build_graph1(
                 source_entity=src.entity,
                 source_col=src.col,
                 required_sensitivity="Personal(\{src_subj})",
+              )
+          }
+        @ontology.FieldSensitivity::SecretPersonal(
+          subject_entity=src_subj,
+          subject_path=src_path,
+        ) =>
+          match target_sens {
+            @ontology.FieldSensitivity::SecretPersonal(
+              subject_entity=tgt_subj,
+              subject_path=tgt_path,
+            ) =>
+              if !derived_personal_paths_compatible(
+                  ctx, dn, src, src_subj, src_path, tgt_subj, tgt_path,
+                ) {
+                raise PlanError::DerivedSensitivityLeak(
+                  entity=dn.entity,
+                  col=dn.col,
+                  source_entity=src.entity,
+                  source_col=src.col,
+                  required_sensitivity="SecretPersonal(\{src_subj})",
+                )
+              }
+            @ontology.FieldSensitivity::Secret
+            | @ontology.FieldSensitivity::Personal(..)
+            | @ontology.FieldSensitivity::Public =>
+              raise PlanError::DerivedSensitivityLeak(
+                entity=dn.entity,
+                col=dn.col,
+                source_entity=src.entity,
+                source_col=src.col,
+                required_sensitivity="SecretPersonal(\{src_subj})",
               )
           }
         @ontology.FieldSensitivity::Public => ()

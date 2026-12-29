@@ -106,7 +106,8 @@ fn build_full_returning_and_change_values(
     ret_upd.write_string(", OLD.\{q} AS \{old_col}, NEW.\{q} AS \{new_col}")
     // O5: Never persist `FieldSensitivity::Secret` column values into `"_Change_"`
     let is_secret = match c.sensitivity {
-      @ontology.FieldSensitivity::Secret => true
+      @ontology.FieldSensitivity::Secret
+      | @ontology.FieldSensitivity::SecretPersonal(..) => true
       @ontology.FieldSensitivity::Public
       | @ontology.FieldSensitivity::Personal(..) => false
     }
@@ -751,7 +752,8 @@ fn build_full_delete_returning_and_change_values(
     let old_col = "_old_\{i}"
     ret_del.write_string(", OLD.\{q} AS \{old_col}")
     let is_secret = match c.sensitivity {
-      @ontology.FieldSensitivity::Secret => true
+      @ontology.FieldSensitivity::Secret
+      | @ontology.FieldSensitivity::SecretPersonal(..) => true
       @ontology.FieldSensitivity::Public
       | @ontology.FieldSensitivity::Personal(..) => false
     }

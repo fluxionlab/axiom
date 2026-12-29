@@ -1,7 +1,8 @@
 ///|
 fn is_secret_sensitivity(s : @ontology.FieldSensitivity) -> Bool {
   match s {
-    @ontology.FieldSensitivity::Secret => true
+    @ontology.FieldSensitivity::Secret
+    | @ontology.FieldSensitivity::SecretPersonal(..) => true
     @ontology.FieldSensitivity::Public
     | @ontology.FieldSensitivity::Personal(..) => false
   }
@@ -17,7 +18,9 @@ fn is_timestamp_or_int64(ty : @ontology.ColumnValueType) -> Bool {
     | @ontology.ColumnValueType::Decimal(..)
     | @ontology.ColumnValueType::Bytes
     | @ontology.ColumnValueType::Json
-    | @ontology.ColumnValueType::Vector(..) => false
+    | @ontology.ColumnValueType::Vector(..)
+    | @ontology.ColumnValueType::TextArray
+    | @ontology.ColumnValueType::IntArray => false
   }
 }
 
@@ -31,7 +34,9 @@ fn is_text_col_type(ty : @ontology.ColumnValueType) -> Bool {
     | @ontology.ColumnValueType::Bytes
     | @ontology.ColumnValueType::TimestampMs
     | @ontology.ColumnValueType::Json
-    | @ontology.ColumnValueType::Vector(..) => false
+    | @ontology.ColumnValueType::Vector(..)
+    | @ontology.ColumnValueType::TextArray
+    | @ontology.ColumnValueType::IntArray => false
   }
 }
 
@@ -201,7 +206,8 @@ fn validate_outboxes(
                   )
                 }
               @ontology.FieldSensitivity::Public
-              | @ontology.FieldSensitivity::Secret => ()
+              | @ontology.FieldSensitivity::Secret
+              | @ontology.FieldSensitivity::SecretPersonal(..) => ()
             }
           }
         }
@@ -389,6 +395,20 @@ fn validate_timer_expr_refs(
           allow_arg_field,
         )
       }
+    @ontology.Expr::InParam(param~, ..)
+    | @ontology.Expr::NotInParam(param~, ..) =>
+      raise PlanError::InvalidTimerSpec(
+        timer=timer_name,
+        reason="timer target cannot reference array parameter '\{param}'",
+      )
+    @ontology.Expr::StartsWith(expr~, prefix~) => {
+      validate_timer_expr_refs(
+        timer_name, expr, allowed_params, allow_arg_field,
+      )
+      validate_timer_expr_refs(
+        timer_name, prefix, allowed_params, allow_arg_field,
+      )
+    }
   }
 }
 
@@ -1068,6 +1088,20 @@ fn validate_ep_expr_refs(
       for kv in fields {
         validate_ep_expr_refs(proc_name, kv.1, allowed_params, allow_arg_field)
       }
+    @ontology.Expr::InParam(expr~, param~)
+    | @ontology.Expr::NotInParam(expr~, param~) => {
+      if !allowed_params.contains(param) {
+        raise PlanError::InvalidExternalProcessSpec(
+          process=proc_name,
+          reason="external process settlement references undeclared parameter '\{param}'",
+        )
+      }
+      validate_ep_expr_refs(proc_name, expr, allowed_params, allow_arg_field)
+    }
+    @ontology.Expr::StartsWith(expr~, prefix~) => {
+      validate_ep_expr_refs(proc_name, expr, allowed_params, allow_arg_field)
+      validate_ep_expr_refs(proc_name, prefix, allowed_params, allow_arg_field)
+    }
   }
 }
 
@@ -1504,7 +1538,8 @@ fn validate_external_processes(
                   )
                 }
               @ontology.FieldSensitivity::Public
-              | @ontology.FieldSensitivity::Secret => ()
+              | @ontology.FieldSensitivity::Secret
+              | @ontology.FieldSensitivity::SecretPersonal(..) => ()
             }
           }
         }

@@ -173,7 +173,7 @@ pub fn compile_partial_unique_ddl(@plan.CompiledUniqueConstraint, Map[@ontology.
 
 pub fn compile_plan(@plan.CompiledPlan) -> CompiledSqlBundle
 
-pub fn compile_read_query(@plan.CompiledPlan, @ontology.QuerySpec, @plan.CompiledQueryPlan, cursor_null_mask? : ReadOnlyArray[Bool]?, limit_override? : Int32?, optional_eq_filters? : ReadOnlyArray[(String, @ontology.ColumnValueType)], order_by_override? : ReadOnlyArray[(String, @ontology.SortDir)]?) -> CompiledReadQuery
+pub fn compile_read_query(@plan.CompiledPlan, @ontology.QuerySpec, @plan.CompiledQueryPlan, cursor_null_mask? : ReadOnlyArray[Bool]?, limit_override? : Int32?, offset? : Int32?, optional_eq_filters? : ReadOnlyArray[(String, @ontology.ColumnValueType)], order_by_override? : ReadOnlyArray[(String, @ontology.SortDir)]?) -> CompiledReadQuery
 
 pub fn compile_record_reached_cause_change_sql() -> String
 
@@ -379,6 +379,7 @@ pub(all) enum QueryParamBinding {
   CursorCol(col_index~ : Int32, col_name~ : String, value_type~ : @ontology.ColumnValueType)
   CursorAnchorId
   QueryLimit(default_limit~ : Int32)
+  QueryOffset(offset~ : Int32)
   NearestVector(param_name~ : String)
   NearestAnnK(ann_k~ : Int32)
   NearestLimit(limit~ : Int32)

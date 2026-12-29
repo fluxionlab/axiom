@@ -27,6 +27,20 @@ fn encode_pg_text_array(vals : Array[String]) -> String {
 }
 
 ///|
+fn encode_pg_text_ro_array(vals : ReadOnlyArray[String]) -> String {
+  let buf = StringBuilder()
+  buf.write_char('{')
+  for i = 0; i < vals.length(); i = i + 1 {
+    if i > 0 {
+      buf.write_char(',')
+    }
+    buf.write_string(pg_escape_array_elem(vals[i]))
+  }
+  buf.write_char('}')
+  buf.to_string()
+}
+
+///|
 /// Strict decoder for PG text array literals produced by `encode_pg_text_array` (`{}` or
 /// `{"elem1","elem2",...}` with `\"` / `\\` escapes). Returns `None` on any malformed token
 /// so mechanical lock-footprint verification fails closed.
@@ -84,6 +98,20 @@ fn decode_pg_text_array(raw : String) -> Array[String]? {
 
 ///|
 fn encode_pg_int64_array(vals : Array[Int64]) -> String {
+  let buf = StringBuilder()
+  buf.write_char('{')
+  for i = 0; i < vals.length(); i = i + 1 {
+    if i > 0 {
+      buf.write_char(',')
+    }
+    buf.write_string(vals[i].to_string())
+  }
+  buf.write_char('}')
+  buf.to_string()
+}
+
+///|
+fn encode_pg_int64_ro_array(vals : ReadOnlyArray[Int64]) -> String {
   let buf = StringBuilder()
   buf.write_char('{')
   for i = 0; i < vals.length(); i = i + 1 {

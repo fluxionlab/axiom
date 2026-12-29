@@ -94,6 +94,47 @@ fn ParamBinder::bind_text_array(
 }
 
 ///|
+fn ParamBinder::bind_array_param(
+  self : ParamBinder,
+  name : String,
+  input : DispatchInput,
+  param_types : Map[String, @ontology.ColumnValueType],
+) -> String {
+  match self.slots.get(name) {
+    Some(existing) => existing
+    None => {
+      let slot = self.start_slot + self.params.length()
+      let is_int = match param_types.get(name) {
+        Some(@ontology.ColumnValueType::IntArray) => true
+        Some(@ontology.ColumnValueType::TextArray) => false
+        _ =>
+          match input.array_params.get(name) {
+            Some(ArrayParam::IntArray(_)) => true
+            _ => false
+          }
+      }
+      let (val, cast) = if is_int {
+        match input.array_params.get(name) {
+          Some(ArrayParam::IntArray(vals)) =>
+            (@driver.SqlValue::Text(encode_pg_int64_ro_array(vals)), "bigint[]")
+          _ => (@driver.SqlValue::Null, "bigint[]")
+        }
+      } else {
+        match input.array_params.get(name) {
+          Some(ArrayParam::TextArray(vals)) =>
+            (@driver.SqlValue::Text(encode_pg_text_ro_array(vals)), "text[]")
+          _ => (@driver.SqlValue::Null, "text[]")
+        }
+      }
+      self.params.push(val)
+      let expr = "$\{slot}::\{cast}"
+      self.slots[name] = expr
+      expr
+    }
+  }
+}
+
+///|
 /// Infers the concrete `@ontology.ColumnValueType` of a sub-expression when statically or
 /// runtime-determinable, so untyped `SqlValue::Null` parameters in numeric expressions
 /// (e.g. `Add(Param("opt_n"), LitInt(5))`) bind with the sibling numeric type instead of
@@ -201,6 +242,9 @@ fn infer_expr_val_type(
     @ontology.Expr::RoundDiv(out_scale~, ..) =>
       Some(@ontology.ColumnValueType::Decimal(precision=38, scale=out_scale))
     @ontology.Expr::JsonObject(..) => Some(@ontology.ColumnValueType::Json)
+    @ontology.Expr::InParam(..)
+    | @ontology.Expr::NotInParam(..)
+    | @ontology.Expr::StartsWith(..) => Some(@ontology.ColumnValueType::Bool)
   }
 }
 
@@ -426,6 +470,40 @@ fn ParamBinder::bind_expr_params(
           inferred_ty=None,
         )
       }
+    @ontology.Expr::InParam(expr=inner, param~)
+    | @ontology.Expr::NotInParam(expr=inner, param~) => {
+      let elem_ty : @ontology.ColumnValueType? = match param_types.get(param) {
+        Some(@ontology.ColumnValueType::TextArray) =>
+          Some(@ontology.ColumnValueType::Text)
+        Some(@ontology.ColumnValueType::IntArray) =>
+          Some(@ontology.ColumnValueType::Int64)
+        _ => None
+      }
+      self.bind_expr_params(
+        inner,
+        input,
+        param_types,
+        col_types~,
+        inferred_ty=elem_ty,
+      )
+      let _ = self.bind_array_param(param, input, param_types)
+    }
+    @ontology.Expr::StartsWith(expr=inner, prefix~) => {
+      self.bind_expr_params(
+        inner,
+        input,
+        param_types,
+        col_types~,
+        inferred_ty=Some(@ontology.ColumnValueType::Text),
+      )
+      self.bind_expr_params(
+        prefix,
+        input,
+        param_types,
+        col_types~,
+        inferred_ty=Some(@ontology.ColumnValueType::Text),
+      )
+    }
     _ => ()
   }
 }
@@ -541,6 +619,10 @@ fn expr_has_db_read(expr : @ontology.Expr) -> Bool {
       }
       false
     }
+    @ontology.Expr::InParam(expr~, ..)
+    | @ontology.Expr::NotInParam(expr~, ..) => expr_has_db_read(expr)
+    @ontology.Expr::StartsWith(expr~, prefix~) =>
+      expr_has_db_read(expr) || expr_has_db_read(prefix)
     _ => false
   }
 }
@@ -570,6 +652,10 @@ fn expr_uses_target_pk(expr : @ontology.Expr) -> Bool {
       }
       false
     }
+    @ontology.Expr::InParam(expr~, ..)
+    | @ontology.Expr::NotInParam(expr~, ..) => expr_uses_target_pk(expr)
+    @ontology.Expr::StartsWith(expr~, prefix~) =>
+      expr_uses_target_pk(expr) || expr_uses_target_pk(prefix)
     _ => false
   }
 }
@@ -606,6 +692,10 @@ fn expr_uses_cause_pk(expr : @ontology.Expr) -> Bool {
       }
       false
     }
+    @ontology.Expr::InParam(expr~, ..)
+    | @ontology.Expr::NotInParam(expr~, ..) => expr_uses_cause_pk(expr)
+    @ontology.Expr::StartsWith(expr~, prefix~) =>
+      expr_uses_cause_pk(expr) || expr_uses_cause_pk(prefix)
     _ => false
   }
 }
@@ -667,6 +757,10 @@ fn expr_uses_cause_col_or_arg(expr : @ontology.Expr) -> Bool {
       }
       false
     }
+    @ontology.Expr::InParam(expr~, ..)
+    | @ontology.Expr::NotInParam(expr~, ..) => expr_uses_cause_col_or_arg(expr)
+    @ontology.Expr::StartsWith(expr~, prefix~) =>
+      expr_uses_cause_col_or_arg(expr) || expr_uses_cause_col_or_arg(prefix)
     _ => false
   }
 }
@@ -737,6 +831,12 @@ fn expr_collect_entities(
       for kv in fields {
         expr_collect_entities(kv.1, out)
       }
+    @ontology.Expr::InParam(expr~, ..)
+    | @ontology.Expr::NotInParam(expr~, ..) => expr_collect_entities(expr, out)
+    @ontology.Expr::StartsWith(expr~, prefix~) => {
+      expr_collect_entities(expr, out)
+      expr_collect_entities(prefix, out)
+    }
     _ => ()
   }
 }
@@ -1547,6 +1647,10 @@ fn expr_uses_cause_col_only(expr : @ontology.Expr) -> Bool {
       }
       false
     }
+    @ontology.Expr::InParam(expr~, ..)
+    | @ontology.Expr::NotInParam(expr~, ..) => expr_uses_cause_col_only(expr)
+    @ontology.Expr::StartsWith(expr~, prefix~) =>
+      expr_uses_cause_col_only(expr) || expr_uses_cause_col_only(prefix)
     _ => false
   }
 }
@@ -4225,6 +4329,7 @@ fn prepare_flat_birth_plan(
           own_pk: "",
           cause_pk: cpk,
           params: input.params,
+          array_params: input.array_params,
           param_types,
           arg_fields: item,
           caller_id: input.caller_id,
@@ -6448,6 +6553,13 @@ fn compute_fold_entity_scopes(
         for kv in fields {
           scan_expr_entity_cols(kv.1, ectx, ad_idx, cause_ent, cause_pks)
         }
+      @ontology.Expr::InParam(expr~, ..)
+      | @ontology.Expr::NotInParam(expr~, ..) =>
+        scan_expr_entity_cols(expr, ectx, ad_idx, cause_ent, cause_pks)
+      @ontology.Expr::StartsWith(expr~, prefix~) => {
+        scan_expr_entity_cols(expr, ectx, ad_idx, cause_ent, cause_pks)
+        scan_expr_entity_cols(prefix, ectx, ad_idx, cause_ent, cause_pks)
+      }
       _ => ()
     }
   }
@@ -6514,6 +6626,7 @@ fn compute_fold_entity_scopes(
           own_pk: "",
           cause_pk: cpk,
           params: input.params,
+          array_params: input.array_params,
           param_types,
           arg_fields: item,
           caller_id: input.caller_id,
@@ -6874,6 +6987,7 @@ fn compute_fold_entity_scopes(
                           own_pk: "",
                           cause_pk: cpk,
                           params: input.params,
+                          array_params: input.array_params,
                           param_types,
                           arg_fields: item,
                           caller_id: input.caller_id,

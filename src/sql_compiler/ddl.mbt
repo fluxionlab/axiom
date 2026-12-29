@@ -43,6 +43,8 @@ pub fn pg_column_type(ty : @ontology.ColumnValueType) -> String {
     @ontology.ColumnValueType::TimestampMs => "BIGINT"
     @ontology.ColumnValueType::Json => "JSONB"
     @ontology.ColumnValueType::Vector(dims~) => "vector(\{dims})"
+    @ontology.ColumnValueType::TextArray => "TEXT[]"
+    @ontology.ColumnValueType::IntArray => "BIGINT[]"
   }
 }
 
@@ -58,6 +60,8 @@ pub fn pg_array_type(ty : @ontology.ColumnValueType) -> String {
     @ontology.ColumnValueType::TimestampMs => "bigint[]"
     @ontology.ColumnValueType::Json => "jsonb[]"
     @ontology.ColumnValueType::Vector(..) => "text[]"
+    @ontology.ColumnValueType::TextArray => "text[]"
+    @ontology.ColumnValueType::IntArray => "bigint[]"
   }
 }
 

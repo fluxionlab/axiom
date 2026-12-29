@@ -193,6 +193,7 @@ pub(all) struct ColumnDecl {
   nullable : Bool
   sensitivity : FieldSensitivity
   mutable_ref_target : (String, String)?
+  is_blob_ref : Bool
 }
 
 #derive(Eq, @debug.Debug)
@@ -214,6 +215,8 @@ pub(all) enum ColumnValueType {
   TimestampMs
   Json
   Vector(dims~ : Int32)
+  TextArray
+  IntArray
 }
 
 pub struct DecimalVal {
@@ -303,6 +306,9 @@ pub(all) enum Expr {
   VisibleOr(col_expr~ : Expr, fallback~ : Expr)
   RoundDiv(lhs~ : Expr, rhs~ : Expr, rounding~ : RoundingMode, out_scale~ : Int32)
   JsonObject(fields~ : ReadOnlyArray[(String, Expr)])
+  InParam(expr~ : Expr, param~ : String)
+  NotInParam(expr~ : Expr, param~ : String)
+  StartsWith(expr~ : Expr, prefix~ : Expr)
 }
 
 #derive(Eq, @debug.Debug)
@@ -360,10 +366,14 @@ pub fn[E] FieldMinter::derived_int(Self[E], String, nullable? : Bool) -> Field[E
 pub fn[E] FieldMinter::derived_personal_bool(Self[E], String, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool) -> Field[E, Bool, DerivedRole, PersonalVis]
 pub fn[E] FieldMinter::derived_personal_decimal(Self[E], String, precision~ : Int32, scale~ : Int32, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool) -> Field[E, DecimalVal, DerivedRole, PersonalVis]
 pub fn[E] FieldMinter::derived_personal_int(Self[E], String, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool) -> Field[E, Int64, DerivedRole, PersonalVis]
-pub fn[E] FieldMinter::derived_personal_string(Self[E], String, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool) -> Field[E, String, DerivedRole, PersonalVis]
+pub fn[E] FieldMinter::derived_personal_string(Self[E], String, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool, is_blob_ref? : Bool) -> Field[E, String, DerivedRole, PersonalVis]
 pub fn[E] FieldMinter::derived_secret_bool(Self[E], String, nullable? : Bool) -> Field[E, Bool, DerivedRole, SecretVis]
 pub fn[E] FieldMinter::derived_secret_decimal(Self[E], String, precision~ : Int32, scale~ : Int32, nullable? : Bool) -> Field[E, DecimalVal, DerivedRole, SecretVis]
 pub fn[E] FieldMinter::derived_secret_int(Self[E], String, nullable? : Bool) -> Field[E, Int64, DerivedRole, SecretVis]
+pub fn[E] FieldMinter::derived_secret_personal_bool(Self[E], String, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool) -> Field[E, Bool, DerivedRole, SecretVis]
+pub fn[E] FieldMinter::derived_secret_personal_decimal(Self[E], String, precision~ : Int32, scale~ : Int32, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool) -> Field[E, DecimalVal, DerivedRole, SecretVis]
+pub fn[E] FieldMinter::derived_secret_personal_int(Self[E], String, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool) -> Field[E, Int64, DerivedRole, SecretVis]
+pub fn[E] FieldMinter::derived_secret_personal_string(Self[E], String, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool, is_blob_ref? : Bool) -> Field[E, String, DerivedRole, SecretVis]
 pub fn[E] FieldMinter::derived_secret_string(Self[E], String, nullable? : Bool) -> Field[E, String, DerivedRole, SecretVis]
 pub fn[E] FieldMinter::derived_string(Self[E], String, nullable? : Bool) -> Field[E, String, DerivedRole, PublicVis]
 pub fn[E] FieldMinter::fact_bool(Self[E], String, nullable? : Bool) -> Field[E, Bool, FactRole, PublicVis]
@@ -371,11 +381,18 @@ pub fn[E] FieldMinter::fact_decimal(Self[E], String, precision~ : Int32, scale~ 
 pub fn[E] FieldMinter::fact_int(Self[E], String, nullable? : Bool) -> Field[E, Int64, FactRole, PublicVis]
 pub fn[E] FieldMinter::fact_personal_bool(Self[E], String, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool) -> Field[E, Bool, FactRole, PersonalVis]
 pub fn[E] FieldMinter::fact_personal_decimal(Self[E], String, precision~ : Int32, scale~ : Int32, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool) -> Field[E, DecimalVal, FactRole, PersonalVis]
-pub fn[E] FieldMinter::fact_personal_int(Self[E], String, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool) -> Field[E, Int64, FactRole, PersonalVis]
-pub fn[E] FieldMinter::fact_personal_string(Self[E], String, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool) -> Field[E, String, FactRole, PersonalVis]
+pub fn[E] FieldMinter::fact_personal_int(Self[E], String, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool, is_blob_ref? : Bool) -> Field[E, Int64, FactRole, PersonalVis]
+pub fn[E] FieldMinter::fact_personal_string(Self[E], String, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool, is_blob_ref? : Bool) -> Field[E, String, FactRole, PersonalVis]
 pub fn[E, Target] FieldMinter::fact_ref(Self[E], Entity[Target], String, parent_ref_col? : String, nullable? : Bool) -> Field[E, String, ImmutableRefRole[Target], PublicVis]
-pub fn[E] FieldMinter::fact_secret_string(Self[E], String, nullable? : Bool) -> Field[E, String, FactRole, SecretVis]
-pub fn[E] FieldMinter::fact_string(Self[E], String, nullable? : Bool) -> Field[E, String, FactRole, PublicVis]
+pub fn[E] FieldMinter::fact_secret_personal_bool(Self[E], String, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool) -> Field[E, Bool, FactRole, SecretVis]
+pub fn[E] FieldMinter::fact_secret_personal_bytes(Self[E], String, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool) -> Field[E, Bytes, FactRole, SecretVis]
+pub fn[E] FieldMinter::fact_secret_personal_decimal(Self[E], String, precision~ : Int32, scale~ : Int32, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool) -> Field[E, DecimalVal, FactRole, SecretVis]
+pub fn[E] FieldMinter::fact_secret_personal_int(Self[E], String, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool, is_blob_ref? : Bool) -> Field[E, Int64, FactRole, SecretVis]
+pub fn[E] FieldMinter::fact_secret_personal_json(Self[E], String, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool) -> Field[E, JsonVal, FactRole, SecretVis]
+pub fn[E] FieldMinter::fact_secret_personal_string(Self[E], String, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool, is_blob_ref? : Bool) -> Field[E, String, FactRole, SecretVis]
+pub fn[E] FieldMinter::fact_secret_personal_timestamp(Self[E], String, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool) -> Field[E, TimestampMs, FactRole, SecretVis]
+pub fn[E] FieldMinter::fact_secret_string(Self[E], String, nullable? : Bool, is_blob_ref? : Bool) -> Field[E, String, FactRole, SecretVis]
+pub fn[E] FieldMinter::fact_string(Self[E], String, nullable? : Bool, is_blob_ref? : Bool) -> Field[E, String, FactRole, PublicVis]
 pub fn[E] FieldMinter::fact_timestamp(Self[E], String, nullable? : Bool) -> Field[E, TimestampMs, FactRole, PublicVis]
 pub fn[E] FieldMinter::registered_bool(Self[E], String, nullable? : Bool) -> Field[E, Bool, RegisteredRole, PublicVis]
 pub fn[E] FieldMinter::registered_decimal(Self[E], String, precision~ : Int32, scale~ : Int32, nullable? : Bool) -> Field[E, DecimalVal, RegisteredRole, PublicVis]
@@ -386,13 +403,21 @@ pub fn[E] FieldMinter::registered_personal_bytes(Self[E], String, subject_entity
 pub fn[E] FieldMinter::registered_personal_decimal(Self[E], String, precision~ : Int32, scale~ : Int32, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool) -> Field[E, DecimalVal, RegisteredRole, PersonalVis]
 pub fn[E] FieldMinter::registered_personal_int(Self[E], String, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool) -> Field[E, Int64, RegisteredRole, PersonalVis]
 pub fn[E] FieldMinter::registered_personal_json(Self[E], String, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool) -> Field[E, JsonVal, RegisteredRole, PersonalVis]
-pub fn[E] FieldMinter::registered_personal_string(Self[E], String, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool) -> Field[E, String, RegisteredRole, PersonalVis]
+pub fn[E] FieldMinter::registered_personal_string(Self[E], String, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool, is_blob_ref? : Bool) -> Field[E, String, RegisteredRole, PersonalVis]
 pub fn[E] FieldMinter::registered_personal_timestamp(Self[E], String, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool) -> Field[E, TimestampMs, RegisteredRole, PersonalVis]
 pub fn[E] FieldMinter::registered_personal_vector(Self[E], String, dims~ : Int32, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool) -> Field[E, VectorVal, RegisteredRole, PersonalVis]
 pub fn[E, Target] FieldMinter::registered_ref(Self[E], Entity[Target], String, parent_ref_col? : String, nullable? : Bool) -> Field[E, String, RegisteredRole, PublicVis]
-pub fn[E] FieldMinter::registered_secret_string(Self[E], String, nullable? : Bool) -> Field[E, String, RegisteredRole, SecretVis]
+pub fn[E] FieldMinter::registered_secret_personal_bool(Self[E], String, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool) -> Field[E, Bool, RegisteredRole, SecretVis]
+pub fn[E] FieldMinter::registered_secret_personal_bytes(Self[E], String, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool) -> Field[E, Bytes, RegisteredRole, SecretVis]
+pub fn[E] FieldMinter::registered_secret_personal_decimal(Self[E], String, precision~ : Int32, scale~ : Int32, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool) -> Field[E, DecimalVal, RegisteredRole, SecretVis]
+pub fn[E] FieldMinter::registered_secret_personal_int(Self[E], String, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool, is_blob_ref? : Bool) -> Field[E, Int64, RegisteredRole, SecretVis]
+pub fn[E] FieldMinter::registered_secret_personal_json(Self[E], String, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool) -> Field[E, JsonVal, RegisteredRole, SecretVis]
+pub fn[E] FieldMinter::registered_secret_personal_string(Self[E], String, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool, is_blob_ref? : Bool) -> Field[E, String, RegisteredRole, SecretVis]
+pub fn[E] FieldMinter::registered_secret_personal_timestamp(Self[E], String, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool) -> Field[E, TimestampMs, RegisteredRole, SecretVis]
+pub fn[E] FieldMinter::registered_secret_personal_vector(Self[E], String, dims~ : Int32, subject_entity~ : String, subject_path~ : Array[String], nullable? : Bool) -> Field[E, VectorVal, RegisteredRole, SecretVis]
+pub fn[E] FieldMinter::registered_secret_string(Self[E], String, nullable? : Bool, is_blob_ref? : Bool) -> Field[E, String, RegisteredRole, SecretVis]
 pub fn[E] FieldMinter::registered_self_ref(Self[E], String, parent_ref_col? : String, nullable? : Bool) -> Field[E, String, RegisteredRole, PublicVis]
-pub fn[E] FieldMinter::registered_string(Self[E], String, nullable? : Bool) -> Field[E, String, RegisteredRole, PublicVis]
+pub fn[E] FieldMinter::registered_string(Self[E], String, nullable? : Bool, is_blob_ref? : Bool) -> Field[E, String, RegisteredRole, PublicVis]
 pub fn[E] FieldMinter::registered_timestamp(Self[E], String, nullable? : Bool) -> Field[E, TimestampMs, RegisteredRole, PublicVis]
 pub fn[E] FieldMinter::registered_vector(Self[E], String, dims~ : Int32, nullable? : Bool) -> Field[E, VectorVal, RegisteredRole, PublicVis]
 pub fn[E] FieldMinter::state_col(Self[E], String, states~ : Array[String], initial_states~ : Array[String]) -> Field[E, String, StateRole[String], PublicVis]
@@ -419,6 +444,7 @@ pub(all) enum FieldSensitivity {
   Public
   Secret
   Personal(subject_entity~ : String, subject_path~ : ReadOnlyArray[String])
+  SecretPersonal(subject_entity~ : String, subject_path~ : ReadOnlyArray[String])
 }
 
 #derive(Eq, Hash, @debug.Debug)

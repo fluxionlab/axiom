@@ -3831,19 +3831,13 @@ pub async fn Engine::dispatch(
     None => raise EngineError::UnknownInteraction(name=interaction_name)
   }
 
-  // Validate required interaction parameters
-  for p in inter_decl.params {
-    if p.required {
-      match input.params.get(p.name) {
-        None | Some(@driver.SqlValue::Null) =>
-          raise EngineError::InvalidParam(
-            name=p.name,
-            reason="required parameter missing or null",
-          )
-        _ => ()
-      }
-    }
-  }
+  // Validate required scalar & array interaction parameters (`F-03`)
+  validate_declared_params_and_arrays(
+    inter_decl.params,
+    input.params,
+    input.array_params,
+    interaction_name,
+  )
 
   let (root_decls, rule_decls) = self.build_runtime_decls_for_interaction(
     inter_decl,
@@ -4492,6 +4486,7 @@ async fn Engine::execute_dispatch_body_in_tx(
                             own_pk: "",
                             cause_pk: cpk,
                             params: input.params,
+                            array_params: input.array_params,
                             param_types,
                             arg_fields: item,
                             caller_id: input.caller_id,
@@ -5370,6 +5365,7 @@ async fn Engine::enforce_caller_policy_in_tx(
       own_pk: "",
       cause_pk: "",
       params: input.params,
+      array_params: input.array_params,
       param_types,
       arg_fields: Map([]),
       caller_id: input.caller_id,
@@ -5429,6 +5425,13 @@ async fn Engine::enforce_caller_policy_in_tx(
           for kv in fields {
             collect_expr_lock_targets(kv.1)
           }
+        @ontology.Expr::InParam(expr~, ..)
+        | @ontology.Expr::NotInParam(expr~, ..) =>
+          collect_expr_lock_targets(expr)
+        @ontology.Expr::StartsWith(expr~, prefix~) => {
+          collect_expr_lock_targets(expr)
+          collect_expr_lock_targets(prefix)
+        }
         _ => ()
       }
     }

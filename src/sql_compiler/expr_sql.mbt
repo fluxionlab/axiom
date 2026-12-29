@@ -138,7 +138,10 @@ fn expr_is_decimal(
       expr_is_decimal(col_expr, col_types, param_slots) ||
       expr_is_decimal(fallback, col_types, param_slots)
     @ontology.Expr::RoundDiv(..) => true
-    @ontology.Expr::JsonObject(..) => false
+    @ontology.Expr::JsonObject(..)
+    | @ontology.Expr::InParam(..)
+    | @ontology.Expr::NotInParam(..)
+    | @ontology.Expr::StartsWith(..) => false
   }
 }
 
@@ -281,6 +284,13 @@ fn collect_visible_or_refs(
       for kv in fields {
         collect_visible_or_refs(kv.1, out_cols, out_joins)
       }
+    @ontology.Expr::InParam(expr~, ..)
+    | @ontology.Expr::NotInParam(expr~, ..) =>
+      collect_visible_or_refs(expr, out_cols, out_joins)
+    @ontology.Expr::StartsWith(expr~, prefix~) => {
+      collect_visible_or_refs(expr, out_cols, out_joins)
+      collect_visible_or_refs(prefix, out_cols, out_joins)
+    }
   }
 }
 
@@ -605,6 +615,53 @@ pub fn compile_expr_sql(
         buf.write_string(")")
         buf.to_string()
       }
+    @ontology.Expr::InParam(expr=inner, param~) => {
+      let e = compile_expr_sql(
+        inner,
+        table_alias~,
+        col_types~,
+        subst_map~,
+        param_slots~,
+        visible_or_conds~,
+        join_visible_or_conds~,
+      )
+      let slot = param_slots.get(param).unwrap_or("NULL::text[]")
+      "((\{e}) = ANY(\{slot}))"
+    }
+    @ontology.Expr::NotInParam(expr=inner, param~) => {
+      let e = compile_expr_sql(
+        inner,
+        table_alias~,
+        col_types~,
+        subst_map~,
+        param_slots~,
+        visible_or_conds~,
+        join_visible_or_conds~,
+      )
+      let slot = param_slots.get(param).unwrap_or("NULL::text[]")
+      "((\{e}) <> ALL(\{slot}))"
+    }
+    @ontology.Expr::StartsWith(expr=inner, prefix~) => {
+      let e = compile_expr_sql(
+        inner,
+        table_alias~,
+        col_types~,
+        subst_map~,
+        param_slots~,
+        visible_or_conds~,
+        join_visible_or_conds~,
+      )
+      let p = compile_expr_sql(
+        prefix,
+        table_alias~,
+        col_types~,
+        subst_map~,
+        param_slots~,
+        visible_or_conds~,
+        join_visible_or_conds~,
+      )
+      "starts_with((\{e})::text, (\{p})::text)"
+    }
   }
 }
 
