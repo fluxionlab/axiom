@@ -251,6 +251,76 @@ pub fn compile_group_anchor_from_src_update_sql(
 }
 
 ///|
+/// Compiles a standalone deduplicated, `COLLATE "C"` ascending `"_GroupAnchor_"` pre-statement
+/// UPSERT derived directly from a `SetDeleteWithChange`'s matched source rows with 0 row pulls (`F-06`).
+pub fn compile_group_anchor_from_src_delete_sql(
+  source_entity : String,
+  where_sql : String,
+  targets : ReadOnlyArray[NaturalKeyAnchorTarget],
+  pre_ctes~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
+  using_clause_sql~ : String = "",
+) -> String {
+  let src_tbl = quote_pg_ident(source_entity)
+  let from_extra = if using_clause_sql.length() > 0 {
+    let stripped = if using_clause_sql.has_prefix("USING ") {
+      using_clause_sql
+      .clamped_view(start=6, end=using_clause_sql.length())
+      .to_owned()
+    } else if using_clause_sql.has_prefix("FROM ") {
+      using_clause_sql
+      .clamped_view(start=5, end=using_clause_sql.length())
+      .to_owned()
+    } else {
+      using_clause_sql
+    }
+    ", \{stripped}"
+  } else {
+    ""
+  }
+  let union_parts : Array[String] = []
+  for tgt in targets {
+    let aid_lit = quote_pg_literal(tgt.agg_id)
+    let old_exprs : Array[String] = []
+    let old_nn = StringBuilder()
+    for i = 0; i < tgt.group_by_fks.length(); i = i + 1 {
+      let cfk = tgt.group_by_fks[i].child_fk_col
+      let oe = "t.\{quote_pg_ident(cfk)}"
+      old_exprs.push(oe)
+      if i > 0 {
+        old_nn.write_string(" AND ")
+      }
+      old_nn.write_string("(\{oe}) IS NOT NULL")
+    }
+    let old_hash = "encode(sha256(convert_to(\{pg_escaped_tuple_expr(old_exprs)}, 'UTF8')), 'hex')"
+    union_parts.push(
+      "SELECT \{aid_lit}::text AS agg_id, \{old_hash} AS group_key_hash FROM \{src_tbl} AS t\{from_extra} WHERE (\{where_sql}) AND (\{old_nn.to_string()})",
+    )
+  }
+  let ubuf = StringBuilder()
+  for i = 0; i < union_parts.length(); i = i + 1 {
+    if i > 0 {
+      ubuf.write_string(" UNION ALL ")
+    }
+    ubuf.write_string(union_parts[i])
+  }
+  let cte_prefix = if pre_ctes.length() > 0 {
+    let cb = StringBuilder()
+    cb.write_string("WITH ")
+    for i = 0; i < pre_ctes.length(); i = i + 1 {
+      if i > 0 {
+        cb.write_string(", ")
+      }
+      cb.write_string(pre_ctes[i])
+    }
+    cb.write_string(" ")
+    cb.to_string()
+  } else {
+    ""
+  }
+  "\{cte_prefix}INSERT INTO \"_GroupAnchor_\" (\"agg_id\", \"group_key_hash\", \"_version\") SELECT u.agg_id COLLATE \"C\", u.group_key_hash COLLATE \"C\", 1 FROM (\{ubuf.to_string()}) AS u GROUP BY u.agg_id COLLATE \"C\", u.group_key_hash COLLATE \"C\" ORDER BY u.agg_id COLLATE \"C\" ASC, u.group_key_hash COLLATE \"C\" ASC ON CONFLICT (\"agg_id\", \"group_key_hash\") DO UPDATE SET \"_version\" = \"_GroupAnchor_\".\"_version\" + 1"
+}
+
+///|
 /// Compiles single-FK `Count` / `Sum` incremental delta IVM SQL for existing host rows,
 /// supporting both `"id"` and alternate immutable unique `parent_ref_col` (D-05.1).
 /// Bound params: `$1` = `parent_ref_keys` (`text[]`), `$2` = `deltas` (`bigint[]` or `numeric[]`).
@@ -698,6 +768,7 @@ pub fn compile_merged_host_multi_ivm_delta_cte(
   plan_opt~ : @plan.CompiledPlan? = None,
   old_watch_cols~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
   emit_old_watch_json~ : Bool = false,
+  is_delete~ : Bool = false,
 ) -> String? {
   let n = aggs.length()
   if n == 0 {
@@ -710,8 +781,12 @@ pub fn compile_merged_host_multi_ivm_delta_cte(
   for i = 0; i < src_cols.length(); i = i + 1 {
     let cname = src_cols[i].name
     col_idx_map[cname] = i
-    old_subst[cname] = "u._old_\{i}"
-    new_subst[cname] = "u._new_\{i}"
+    if !is_birth {
+      old_subst[cname] = "u._old_\{i}"
+    }
+    if !is_delete {
+      new_subst[cname] = "u._new_\{i}"
+    }
   }
   // Expand source entity `SameRowScalar` derived columns in topological order over old/new projections
   match plan_opt {
@@ -738,14 +813,16 @@ pub fn compile_merged_host_multi_ivm_delta_cte(
                   )
                   old_subst[cr.col] = "CAST((\{oe}) AS NUMERIC(\{precision}, \{scale}))"
                 }
-                let ne = compile_expr_sql(
-                  expr,
-                  table_alias="u",
-                  col_types~,
-                  subst_map=new_subst,
-                  target_div_scale=Some(scale),
-                )
-                new_subst[cr.col] = "CAST((\{ne}) AS NUMERIC(\{precision}, \{scale}))"
+                if !is_delete {
+                  let ne = compile_expr_sql(
+                    expr,
+                    table_alias="u",
+                    col_types~,
+                    subst_map=new_subst,
+                    target_div_scale=Some(scale),
+                  )
+                  new_subst[cr.col] = "CAST((\{ne}) AS NUMERIC(\{precision}, \{scale}))"
+                }
               }
               _ => {
                 if !is_birth {
@@ -757,13 +834,15 @@ pub fn compile_merged_host_multi_ivm_delta_cte(
                   )
                   old_subst[cr.col] = "(\{oe})"
                 }
-                let ne = compile_expr_sql(
-                  expr,
-                  table_alias="u",
-                  col_types~,
-                  subst_map=new_subst,
-                )
-                new_subst[cr.col] = "(\{ne})"
+                if !is_delete {
+                  let ne = compile_expr_sql(
+                    expr,
+                    table_alias="u",
+                    col_types~,
+                    subst_map=new_subst,
+                  )
+                  new_subst[cr.col] = "(\{ne})"
+                }
               }
             }
           _ => ()
@@ -790,7 +869,7 @@ pub fn compile_merged_host_multi_ivm_delta_cte(
     }
   }
 
-  let src_cte = if is_birth { "ins" } else { "upd" }
+  let src_cte = if is_birth { "ins" } else if is_delete { "del" } else { "upd" }
   let host_tbl = quote_pg_ident(host_entity)
   let union_parts : Array[String] = []
   let casts : Array[String] = []
@@ -996,7 +1075,9 @@ pub fn compile_merged_host_multi_ivm_delta_cte(
     if !is_birth {
       union_parts.push(build_branch_sql(true))
     }
-    union_parts.push(build_branch_sql(false))
+    if !is_delete {
+      union_parts.push(build_branch_sql(false))
+    }
   }
 
   let union_buf = StringBuilder()
@@ -1325,6 +1406,7 @@ pub fn compile_extremum_key_extract_cte(
   cte_idx : Int32,
   source_spec : @ontology.EntitySpec,
   group_by_fks : ReadOnlyArray[@ontology.FkPair],
+  is_delete~ : Bool = false,
 ) -> String? {
   let src_cols = non_derived_columns(source_spec)
   let col_idx_map : Map[String, Int32] = Map([])
@@ -1352,6 +1434,11 @@ pub fn compile_extremum_key_extract_cte(
     new_nn.write_string("\{ne} IS NOT NULL")
   }
   let old_tup = pg_escaped_tuple_expr(old_exprs)
+  if is_delete {
+    return Some(
+      "ext_k_\{cte_idx} AS (SELECT DISTINCT \{old_tup} AS _row_id FROM del AS u WHERE \{old_nn.to_string()})",
+    )
+  }
   let new_tup = pg_escaped_tuple_expr(new_exprs)
   Some(
     "ext_k_\{cte_idx} AS (SELECT DISTINCT _ek AS _row_id FROM (SELECT \{old_tup} AS _ek FROM upd AS u WHERE \{old_nn.to_string()} UNION ALL SELECT \{new_tup} AS _ek FROM upd AS u WHERE \{new_nn.to_string()}) AS _eks)",
@@ -1862,6 +1949,7 @@ pub fn compile_set_kp_delta_cte(
   plan : @plan.CompiledPlan,
   old_watch_cols~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
   emit_old_watch_json~ : Bool = false,
+  is_delete~ : Bool = false,
 ) -> String? {
   let src_entity = source_spec.name()
   let host_entity = host_spec.name()
@@ -1886,7 +1974,9 @@ pub fn compile_set_kp_delta_cte(
     if !is_birth {
       old_subst[cn] = "u._old_\{i}"
     }
-    new_subst[cn] = "u._new_\{i}"
+    if !is_delete {
+      new_subst[cn] = "u._new_\{i}"
+    }
   }
   for cr in plan.derived_graph().topo_order {
     if cr.entity != src_entity {
@@ -1908,14 +1998,16 @@ pub fn compile_set_kp_delta_cte(
                   )
                   old_subst[cr.col] = "CAST((\{oe}) AS NUMERIC(\{precision}, \{scale}))"
                 }
-                let ne = compile_expr_sql(
-                  expr,
-                  table_alias="u",
-                  col_types~,
-                  subst_map=new_subst,
-                  target_div_scale=Some(scale),
-                )
-                new_subst[cr.col] = "CAST((\{ne}) AS NUMERIC(\{precision}, \{scale}))"
+                if !is_delete {
+                  let ne = compile_expr_sql(
+                    expr,
+                    table_alias="u",
+                    col_types~,
+                    subst_map=new_subst,
+                    target_div_scale=Some(scale),
+                  )
+                  new_subst[cr.col] = "CAST((\{ne}) AS NUMERIC(\{precision}, \{scale}))"
+                }
               }
               _ => {
                 if !is_birth {
@@ -1927,13 +2019,15 @@ pub fn compile_set_kp_delta_cte(
                   )
                   old_subst[cr.col] = "(\{oe})"
                 }
-                let ne = compile_expr_sql(
-                  expr,
-                  table_alias="u",
-                  col_types~,
-                  subst_map=new_subst,
-                )
-                new_subst[cr.col] = "(\{ne})"
+                if !is_delete {
+                  let ne = compile_expr_sql(
+                    expr,
+                    table_alias="u",
+                    col_types~,
+                    subst_map=new_subst,
+                  )
+                  new_subst[cr.col] = "(\{ne})"
+                }
               }
             }
           _ => ()
@@ -1942,14 +2036,19 @@ pub fn compile_set_kp_delta_cte(
     }
   }
 
-  // Resolve key column expressions in `ins` / `upd`
+  // Resolve key column expressions in `ins` / `upd` / `del`
   let key_exprs : Array[String] = []
   for kc in key_cols {
     if kc == "id" {
       key_exprs.push("u._row_id")
     } else {
       match col_idx_map.get(kc) {
-        Some(idx) => key_exprs.push("u._new_\{idx}")
+        Some(idx) =>
+          if is_delete {
+            key_exprs.push("u._old_\{idx}")
+          } else {
+            key_exprs.push("u._new_\{idx}")
+          }
         None => return None
       }
     }
@@ -2012,7 +2111,7 @@ pub fn compile_set_kp_delta_cte(
     return None
   }
 
-  let src_cte = if is_birth { "ins" } else { "upd" }
+  let src_cte = if is_birth { "ins" } else if is_delete { "del" } else { "upd" }
   let grp_buf = StringBuilder()
   let sel_keys_buf = StringBuilder()
   let key_match_buf = StringBuilder()
@@ -2077,10 +2176,14 @@ pub fn compile_set_kp_delta_cte(
     let col_row_mults : Array[String] = []
     for st in cstreams {
       let filter = st.2
-      let new_act = match filter {
-        Some(f) =>
-          "((\{compile_expr_sql(f, table_alias="u", col_types~, subst_map=new_subst)}) IS TRUE)"
-        None => "TRUE"
+      let new_act = if is_delete {
+        "FALSE"
+      } else {
+        match filter {
+          Some(f) =>
+            "((\{compile_expr_sql(f, table_alias="u", col_types~, subst_map=new_subst)}) IS TRUE)"
+          None => "TRUE"
+        }
       }
       let old_act = if is_birth {
         "FALSE"
@@ -2093,6 +2196,8 @@ pub fn compile_set_kp_delta_cte(
       }
       let row_mult = if is_birth {
         "(CASE WHEN \{new_act} THEN 1::bigint ELSE 0::bigint END)"
+      } else if is_delete {
+        "(-(CASE WHEN \{old_act} THEN 1::bigint ELSE 0::bigint END))"
       } else {
         "((CASE WHEN \{new_act} THEN 1::bigint ELSE 0::bigint END) - (CASE WHEN \{old_act} THEN 1::bigint ELSE 0::bigint END))"
       }
@@ -2138,16 +2243,32 @@ pub fn compile_set_kp_delta_cte(
           }
           let new_act = col_new_acts[m]
           let old_act = col_old_acts[m]
-          let ne = compile_expr_sql(
-            se,
-            table_alias="u",
-            col_types~,
-            subst_map=new_subst,
-            target_div_scale~,
-          )
           let sum_term = if is_birth {
+            let ne = compile_expr_sql(
+              se,
+              table_alias="u",
+              col_types~,
+              subst_map=new_subst,
+              target_div_scale~,
+            )
             "(CASE WHEN \{new_act} THEN COALESCE((\{ne})::\{cast_ty}, 0) ELSE 0::\{cast_ty} END)"
+          } else if is_delete {
+            let oe = compile_expr_sql(
+              se,
+              table_alias="u",
+              col_types~,
+              subst_map=old_subst,
+              target_div_scale~,
+            )
+            "(-(CASE WHEN \{old_act} THEN COALESCE((\{oe})::\{cast_ty}, 0) ELSE 0::\{cast_ty} END))"
           } else {
+            let ne = compile_expr_sql(
+              se,
+              table_alias="u",
+              col_types~,
+              subst_map=new_subst,
+              target_div_scale~,
+            )
             let oe = compile_expr_sql(
               se,
               table_alias="u",
@@ -2202,7 +2323,7 @@ pub fn compile_set_kp_delta_cte(
             cstreams[0].0,
             table_alias="u",
             col_types~,
-            subst_map=new_subst,
+            subst_map=if is_delete { old_subst } else { new_subst },
             target_div_scale~,
           )
           agg_sels.push("(ARRAY_AGG(\{ne0}))[1] AS _v\{ci}")
@@ -2217,7 +2338,7 @@ pub fn compile_set_kp_delta_cte(
               cstreams[m].0,
               table_alias="u",
               col_types~,
-              subst_map=new_subst,
+              subst_map=if is_delete { old_subst } else { new_subst },
               target_div_scale~,
             )
             let new_act = col_new_acts[m]
@@ -2227,6 +2348,8 @@ pub fn compile_set_kp_delta_cte(
             }
             if is_birth {
               has_cond_buf.write_string(new_act)
+            } else if is_delete {
+              has_cond_buf.write_string(old_act)
             } else {
               has_cond_buf.write_string("(\{new_act} OR \{old_act})")
             }
@@ -2618,8 +2741,14 @@ pub fn compile_plan(plan : @plan.CompiledPlan) -> CompiledSqlBundle {
                 let has_pure_birth = has_plan_time_pure_birth_for_entity(
                   inter_decl_opt, e,
                 )
+                let has_pure_delete = has_plan_time_pure_delete_for_entity(
+                  inter_decl_opt, e,
+                )
                 if is_layer0 && has_pure_birth {
                   ops.push(compile_set_birth_with_change_op(sp))
+                } else if is_layer0 && has_pure_delete {
+                  ops.push(compile_ordered_lateral_lock_op(e, for_update=true))
+                  ops.push(compile_set_delete_with_change_op(sp, "TRUE"))
                 } else {
                   let (brs, add_brs) = if is_layer0 {
                     compile_plan_time_branches_for_entity(
@@ -2744,6 +2873,50 @@ pub fn compile_plan(plan : @plan.CompiledPlan) -> CompiledSqlBundle {
     external_process_ops: ReadOnlyArray::from_array(external_process_ops),
     has_deferred_constraints: has_deferred,
     internal_seal: seal,
+  }
+}
+
+///|
+fn plan_time_stmt_is_pure_delete(stmt : @ontology.TransitionStmt) -> Bool {
+  match stmt {
+    @ontology.TransitionStmt::Delete(_) => true
+    @ontology.TransitionStmt::Skip => false
+    @ontology.TransitionStmt::Branch(then_branch~, else_branch~, ..) =>
+      (
+        plan_time_stmt_is_pure_delete(then_branch) ||
+        then_branch is @ontology.TransitionStmt::Skip
+      ) &&
+      (
+        plan_time_stmt_is_pure_delete(else_branch) ||
+        else_branch is @ontology.TransitionStmt::Skip
+      ) &&
+      (
+        plan_time_stmt_is_pure_delete(then_branch) ||
+        plan_time_stmt_is_pure_delete(else_branch)
+      )
+    _ => false
+  }
+}
+
+///|
+fn has_plan_time_pure_delete_for_entity(
+  inter_decl_opt : @ontology.InteractionDecl?,
+  entity : String,
+) -> Bool {
+  match inter_decl_opt {
+    None => false
+    Some(idecl) => {
+      let mut saw_any = false
+      for a in idecl.actions {
+        if a.target_ent() == entity {
+          saw_any = true
+          if !plan_time_stmt_is_pure_delete(a.body()) {
+            return false
+          }
+        }
+      }
+      saw_any
+    }
   }
 }
 

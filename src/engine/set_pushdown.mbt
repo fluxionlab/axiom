@@ -440,7 +440,9 @@ fn ParamBinder::bind_stmt_params(
   only_patch_cols~ : Map[String, Bool]? = None,
 ) -> Unit {
   match stmt {
-    @ontology.TransitionStmt::Skip | @ontology.TransitionStmt::Refuse(..) => ()
+    @ontology.TransitionStmt::Skip
+    | @ontology.TransitionStmt::Refuse(..)
+    | @ontology.TransitionStmt::Delete(_) => ()
     @ontology.TransitionStmt::Patch(patches) =>
       for p in patches {
         let include_col = match only_patch_cols {
@@ -611,8 +613,9 @@ fn expr_uses_cause_pk(expr : @ontology.Expr) -> Bool {
 ///|
 fn stmt_uses_cause_pk(stmt : @ontology.TransitionStmt) -> Bool {
   match stmt {
-    @ontology.TransitionStmt::Skip | @ontology.TransitionStmt::Refuse(..) =>
-      false
+    @ontology.TransitionStmt::Skip
+    | @ontology.TransitionStmt::Refuse(..)
+    | @ontology.TransitionStmt::Delete(_) => false
     @ontology.TransitionStmt::Patch(patches) => {
       for p in patches {
         match p.kind() {
@@ -671,8 +674,9 @@ fn expr_uses_cause_col_or_arg(expr : @ontology.Expr) -> Bool {
 ///|
 fn stmt_uses_cause_col_or_arg(stmt : @ontology.TransitionStmt) -> Bool {
   match stmt {
-    @ontology.TransitionStmt::Skip | @ontology.TransitionStmt::Refuse(..) =>
-      false
+    @ontology.TransitionStmt::Skip
+    | @ontology.TransitionStmt::Refuse(..)
+    | @ontology.TransitionStmt::Delete(_) => false
     @ontology.TransitionStmt::Patch(patches) => {
       for p in patches {
         match p.kind() {
@@ -743,7 +747,9 @@ fn stmt_collect_entities(
   out : Map[String, Bool],
 ) -> Unit {
   match stmt {
-    @ontology.TransitionStmt::Skip | @ontology.TransitionStmt::Refuse(..) => ()
+    @ontology.TransitionStmt::Skip
+    | @ontology.TransitionStmt::Refuse(..)
+    | @ontology.TransitionStmt::Delete(_) => ()
     @ontology.TransitionStmt::Patch(patches) =>
       for p in patches {
         match p.kind() {
@@ -850,6 +856,7 @@ priv struct SetIvmBuildResult {
   lookup_host_anchors : Array[(String, String, String)]
   lookup_direct_refreshes : Array[(@ontology.ColRef, @ontology.DerivedDef)]
   lookup_reverse_refreshes : Array[(@ontology.ColRef, @ontology.DerivedDef)]
+  lookup_reverse_nullifies : Array[(String, String, String, Array[String])]
   src_natural_key_anchors : Array[@sql_compiler.NaturalKeyAnchorTarget]
   host_birth_anchors : Array[(String, Array[String])]
   born_host_recomputes : Array[(@ontology.ColRef, @ontology.DerivedDef)]
@@ -861,12 +868,13 @@ priv struct SetIvmBuildResult {
 /// Collects all cross-table `GroupAggregate` delta IVM CTEs (supporting ALL 6 `AggOp`s and
 /// single/multi-column natural keys), standalone `_GroupAnchor_` targets, born-host indexed
 /// recomputes, `Extremum` refreshes, `SameRowScalar` (self + post-aggregate host), and `Lookup`
-/// refreshes for zero-row-pull Mode C execution.
+/// refreshes / reverse nullifies for zero-row-pull Mode C execution.
 fn try_build_set_ivm_ctes_for_entity(
   engine : Engine,
   entity : String,
   is_birth : Bool,
   written_cols : Map[String, Bool],
+  is_delete~ : Bool = false,
 ) -> SetIvmBuildResult? {
   let spec = match engine.entity_map.get(entity) {
     Some(s) => s
@@ -898,6 +906,8 @@ fn try_build_set_ivm_ctes_for_entity(
   let lookup_host_anchors : Array[(String, String, String)] = []
   let lookup_direct_refreshes : Array[(@ontology.ColRef, @ontology.DerivedDef)] = []
   let lookup_reverse_refreshes : Array[(@ontology.ColRef, @ontology.DerivedDef)] = []
+  let lookup_nullify_order : Array[(String, String, String)] = []
+  let lookup_nullify_cols : Map[(String, String, String), Array[String]] = Map([])
   let src_natural_key_anchors : Array[@sql_compiler.NaturalKeyAnchorTarget] = []
   let host_birth_anchors : Array[(String, Array[String])] = []
   let born_host_recomputes : Array[(@ontology.ColRef, @ontology.DerivedDef)] = []
@@ -964,7 +974,9 @@ fn try_build_set_ivm_ctes_for_entity(
       None => ()
       Some(@ontology.DerivedDef::SameRowScalar(..)) =>
         if d_cr.entity == entity {
-          same_row_scalar_cols.push(d_cr.col)
+          if !is_delete {
+            same_row_scalar_cols.push(d_cr.col)
+          }
         } else {
           // Recorded via `check_downstream_only_host_scalars` when triggered by host agg/extremum
           record_host_post_scalar(d_cr.entity, d_cr.col)
@@ -981,6 +993,10 @@ fn try_build_set_ivm_ctes_for_entity(
           return None
         }
         if d_cr.entity == entity {
+          if is_delete && source_entity != entity {
+            // Host row itself is being deleted; no aggregate refresh needed on deleted row.
+            continue
+          }
           // Newly born host row: exact-once indexed recompute + optional natural-key anchor!
           if is_birth && source_entity != entity {
             if !check_downstream_only_host_scalars(d_cr) {
@@ -1063,6 +1079,9 @@ fn try_build_set_ivm_ctes_for_entity(
           return None
         }
         if d_cr.entity == entity {
+          if is_delete && source_entity != entity {
+            continue
+          }
           if is_birth && source_entity != entity {
             if !check_downstream_only_host_scalars(d_cr) {
               return None
@@ -1110,6 +1129,7 @@ fn try_build_set_ivm_ctes_for_entity(
           return None
         }
         if d_cr.entity == entity &&
+          !is_delete &&
           (is_birth || written_cols.contains(pointer_fk.child_fk_col)) {
           let akey = (
             pointer_fk.child_fk_col,
@@ -1122,14 +1142,31 @@ fn try_build_set_ivm_ctes_for_entity(
           }
           lookup_direct_refreshes.push((d_cr, ldef))
         }
-        if target_entity == entity &&
-          (
-            is_birth ||
+        if target_entity == entity {
+          if is_delete {
+            if d_cr.entity != entity {
+              let nkey = (
+                d_cr.entity,
+                pointer_fk.child_fk_col,
+                pointer_fk.parent_ref_col,
+              )
+              match lookup_nullify_cols.get(nkey) {
+                Some(arr) => arr.push(d_cr.col)
+                None => {
+                  lookup_nullify_order.push(nkey)
+                  lookup_nullify_cols[nkey] = [d_cr.col]
+                }
+              }
+            } else {
+              // Self-referential lookup target deletion routes to Mode D for full accuracy
+              return None
+            }
+          } else if is_birth ||
             written_cols.contains(target_col) ||
             written_cols.contains(pointer_fk.parent_ref_col) ||
-            same_row_scalar_cols.contains(target_col)
-          ) {
-          lookup_reverse_refreshes.push((d_cr, ldef))
+            same_row_scalar_cols.contains(target_col) {
+            lookup_reverse_refreshes.push((d_cr, ldef))
+          }
         }
       }
       Some(
@@ -1204,7 +1241,7 @@ fn try_build_set_ivm_ctes_for_entity(
           kp_host_entities.push(d_cr.entity)
         }
         if !is_birth &&
-          stream_has_filter &&
+          (is_delete || stream_has_filter) &&
           !kp_delete_risk_seen.contains(d_cr.entity) {
           kp_delete_risk_seen[d_cr.entity] = true
           kp_has_delete_risk.push(d_cr.entity)
@@ -1298,6 +1335,7 @@ fn try_build_set_ivm_ctes_for_entity(
         plan_opt=Some(engine.plan),
         old_watch_cols=ReadOnlyArray::from_array(old_watch_cols),
         emit_old_watch_json=ivm_has_old_watch_json,
+        is_delete~,
       ) {
       Some(cte_sql) => ivm_ctes.push(cte_sql)
       None => return None
@@ -1334,6 +1372,7 @@ fn try_build_set_ivm_ctes_for_entity(
         engine.plan,
         old_watch_cols=ReadOnlyArray::from_array(kp_old_watch_cols),
         emit_old_watch_json=ivm_has_old_watch_json,
+        is_delete~,
       ) {
       Some(cte_sql) => kp_ctes.push(cte_sql)
       None => return None
@@ -1360,6 +1399,25 @@ fn try_build_set_ivm_ctes_for_entity(
     })
     host_post_scalar_cols.push((he, cols))
   }
+  lookup_nullify_order.sort_by(fn(a, b) {
+    let c = cmp_ivm_lock_ord(a.0, b.0)
+    if c != 0 {
+      c
+    } else {
+      let c2 = a.1.lexical_compare(b.1)
+      if c2 != 0 {
+        c2
+      } else {
+        a.2.lexical_compare(b.2)
+      }
+    }
+  })
+  let lookup_reverse_nullifies : Array[(String, String, String, Array[String])] = []
+  for nk in lookup_nullify_order {
+    let dcols = lookup_nullify_cols[nk]
+    dcols.sort_by(String::lexical_compare)
+    lookup_reverse_nullifies.push((nk.0, nk.1, nk.2, dcols))
+  }
   Some({
     ivm_ctes,
     ivm_host_entities: host_order,
@@ -1371,6 +1429,7 @@ fn try_build_set_ivm_ctes_for_entity(
     lookup_host_anchors,
     lookup_direct_refreshes,
     lookup_reverse_refreshes,
+    lookup_reverse_nullifies,
     src_natural_key_anchors,
     host_birth_anchors,
     born_host_recomputes,
@@ -1496,8 +1555,9 @@ fn expr_uses_cause_col_only(expr : @ontology.Expr) -> Bool {
 /// Returns `true` iff `stmt` reads a column of `cause_ent` via `Expr::CauseCol`.
 fn stmt_uses_cause_col_only(stmt : @ontology.TransitionStmt) -> Bool {
   match stmt {
-    @ontology.TransitionStmt::Skip | @ontology.TransitionStmt::Refuse(..) =>
-      false
+    @ontology.TransitionStmt::Skip
+    | @ontology.TransitionStmt::Refuse(..)
+    | @ontology.TransitionStmt::Delete(_) => false
     @ontology.TransitionStmt::Patch(ps) => {
       for p in ps {
         match p.kind() {
@@ -1583,7 +1643,15 @@ fn flat_plan_lock_phases(
   ep : FlatEntityExecPlan,
   lock_ord : Map[String, Int32],
 ) -> (String, Array[Array[String]]) {
-  let (entity, ivm_hosts, kp_hosts, ext_refs, lkp_anchors, lkp_revs, kp_del_risk
+  let (
+    entity,
+    ivm_hosts,
+    kp_hosts,
+    ext_refs,
+    lkp_anchors,
+    lkp_revs,
+    lkp_nulls,
+    kp_del_risk,
   ) = match ep {
     FlatEntityExecPlan::Birth(
       entity~,
@@ -1596,8 +1664,14 @@ fn flat_plan_lock_phases(
       ..
     ) =>
       (
-        entity, ivm_host_entities, kp_host_entities, extremum_refreshes, lookup_host_anchors,
-        lookup_reverse_refreshes, kp_has_delete_risk,
+        entity,
+        ivm_host_entities,
+        kp_host_entities,
+        extremum_refreshes,
+        lookup_host_anchors,
+        lookup_reverse_refreshes,
+        [],
+        kp_has_delete_risk,
       )
     FlatEntityExecPlan::Update(
       entity~,
@@ -1610,8 +1684,33 @@ fn flat_plan_lock_phases(
       ..
     ) =>
       (
-        entity, ivm_host_entities, kp_host_entities, extremum_refreshes, lookup_host_anchors,
-        lookup_reverse_refreshes, kp_has_delete_risk,
+        entity,
+        ivm_host_entities,
+        kp_host_entities,
+        extremum_refreshes,
+        lookup_host_anchors,
+        lookup_reverse_refreshes,
+        [],
+        kp_has_delete_risk,
+      )
+    FlatEntityExecPlan::Delete(
+      entity~,
+      ivm_host_entities~,
+      kp_host_entities~,
+      extremum_refreshes~,
+      lookup_reverse_nullifies~,
+      kp_has_delete_risk~,
+      ..
+    ) =>
+      (
+        entity,
+        ivm_host_entities,
+        kp_host_entities,
+        extremum_refreshes,
+        [],
+        [],
+        lookup_reverse_nullifies,
+        kp_has_delete_risk,
       )
   }
   let inline_hosts : Array[String] = []
@@ -1643,6 +1742,9 @@ fn flat_plan_lock_phases(
   for lr in lkp_revs {
     rev_hosts.push(lr.0.entity)
   }
+  for ln in lkp_nulls {
+    rev_hosts.push(ln.0)
+  }
   (
     entity,
     [[entity], inline_hosts, ext_hosts, anc_tgts, rev_hosts, kp_del_risk],
@@ -1668,7 +1770,8 @@ fn flat_plan_lock_footprint(
 fn flat_plan_has_kp_delete_risk(ep : FlatEntityExecPlan) -> Bool {
   match ep {
     FlatEntityExecPlan::Birth(kp_has_delete_risk~, ..)
-    | FlatEntityExecPlan::Update(kp_has_delete_risk~, ..) =>
+    | FlatEntityExecPlan::Update(kp_has_delete_risk~, ..)
+    | FlatEntityExecPlan::Delete(kp_has_delete_risk~, ..) =>
       kp_has_delete_risk.length() > 0
   }
 }
@@ -1812,19 +1915,30 @@ fn Engine::partition_layer_mode_c_and_mode_d(
     let ads = by_ent[ent]
     let mut all_born = true
     let mut all_upd = true
+    let mut all_del = true
     for ad in ads {
       if ad.decl.pure_born {
         all_upd = false
+        all_del = false
+      } else if ad.decl.deletes_row {
+        all_born = false
+        all_upd = false
+        if !stmt_is_pure_delete(ad.decl.body) {
+          all_del = false
+        }
       } else {
         all_born = false
+        all_del = false
       }
     }
-    if !all_born && !all_upd {
+    if !all_born && !all_upd && !all_del {
       mode_d_ent[ent] = true
       continue
     }
     let plan_opt = if all_born {
       prepare_flat_birth_plan(self, spec, ads, input, param_types)
+    } else if all_del {
+      prepare_flat_delete_plan(self, spec, ads, input, param_types)
     } else {
       prepare_flat_update_plan(
         self, spec, ads, input, param_types, already_used_dispatch_reached,
@@ -1850,7 +1964,8 @@ fn Engine::partition_layer_mode_c_and_mode_d(
     let demote_ents : Array[String] = []
     for ent, p in cand_c {
       match p {
-        FlatEntityExecPlan::Update(on_zero_match_refuse=Some(_), ..) =>
+        FlatEntityExecPlan::Update(on_zero_match_refuse=Some(_), ..)
+        | FlatEntityExecPlan::Delete(on_zero_match_refuse=Some(_), ..) =>
           demote_ents.push(ent)
         _ => ()
       }
@@ -1901,6 +2016,30 @@ fn Engine::partition_layer_mode_c_and_mode_d(
         wfp[fc.entity] = true
         for dcr in self.plan.derived_graph().closure_of(fc) {
           wfp[dcr.entity] = true
+        }
+      }
+      if d.deletes_row {
+        for
+          dcr in self.plan
+          .derived_graph()
+          .closure_of(@ontology.ColRef::new(ent, "id")) {
+          wfp[dcr.entity] = true
+        }
+        match self.entity_map.get(ent) {
+          Some(sp) =>
+            for cdecl in sp.columns() {
+              match cdecl.role {
+                @ontology.ColumnRoleKind::Derived => ()
+                _ =>
+                  for
+                    dcr in self.plan
+                    .derived_graph()
+                    .closure_of(@ontology.ColRef::new(ent, cdecl.name)) {
+                    wfp[dcr.entity] = true
+                  }
+              }
+            }
+          None => ()
         }
       }
       if d.pure_born || d.key_or_born {
@@ -2300,6 +2439,7 @@ async fn Engine::execute_flat_entity_plans_in_tx(
   reached : Map[ReachedKey, Array[ReachedCauseRecord]],
   created_ids_by_ent : Map[String, Array[String]],
   touched_ids_by_ent : Map[String, Map[String, Bool]],
+  deleted_ids_by_ent : Map[String, Map[String, Bool]],
   updated_max_version_by_ent : Map[String, Int64],
   all_reached_causes : Array[ReachedCauseRecord],
   tx_initial_state : Map[(String, String), String?],
@@ -3087,6 +3227,473 @@ async fn Engine::execute_flat_entity_plans_in_tx(
           touched_ids_by_ent, updated_max_version_by_ent, tx_initial_col_vals,
         )
       }
+      FlatEntityExecPlan::Delete(
+        entity~,
+        anchor_sql_opt~,
+        lateral_locks~,
+        sql~,
+        extra_params~,
+        ivm_host_col_idx~,
+        old_watch_col_idx~,
+        host_post_scalar_cols~,
+        lookup_reverse_nullifies~,
+        extremum_refreshes~,
+        ext_key_tags~,
+        kp_has_delete_risk~,
+        on_zero_match_refuse~,
+        ..
+      ) => {
+        for kh in kp_has_delete_risk {
+          kp_delete_check_hosts[kh] = true
+        }
+        // 1. Standalone deduplicated `_GroupAnchor_` pre-statement UPSERT (D-05.1)
+        match anchor_sql_opt {
+          Some((asql, aparams)) => {
+            let _ = tx.execute(asql, aparams) catch {
+              err => raise map_tx_error(err, tx, during_commit=false)
+            }
+            self.record_executed_op_tag(
+              @sql_compiler.PlanOpTag::GroupAnchorUpsertTag,
+            )
+          }
+          None => ()
+        }
+        // 2. Deterministic ascending `OrderedLateralLock` (`FOR UPDATE`) before set DELETE (`F-06`, `D-06.1`)
+        if lateral_locks.length() == 1 {
+          match lateral_locks[0] {
+            ModeCLateralLockSpec::ByColValues(ref_col~, vals~, is_multi_key~) =>
+              if ref_col == "id" || !is_multi_key {
+                let _ = self.execute_ordered_lateral_lock_typed(
+                  tx,
+                  entity,
+                  vals,
+                  ref_col~,
+                  for_update=true,
+                )
+              } else {
+                let tbl_q = @sql_compiler.quote_pg_ident(entity)
+                let rcol_q = @sql_compiler.quote_pg_ident(ref_col)
+                let ref_ty = self.col_types
+                  .get(@ontology.ColRef::new(entity, ref_col))
+                  .unwrap_or(@ontology.ColumnValueType::Text)
+                let arr_ty = @sql_compiler.pg_array_type(ref_ty)
+                let lock_sql = "SELECT l.\"id\" FROM (SELECT t.\"id\" FROM \{tbl_q} AS t WHERE t.\{rcol_q} = ANY($1::\{arr_ty}) ORDER BY t.\"id\" COLLATE \"C\" ASC FOR UPDATE) AS l"
+                let _ = tx.query(lock_sql, [
+                  @driver.SqlValue::Text(
+                    encode_pg_sql_value_array(vals, ref_ty),
+                  ),
+                ]) catch {
+                  err => raise map_tx_error(err, tx, during_commit=false)
+                }
+                self.record_executed_op_tag(
+                  @sql_compiler.PlanOpTag::OrderedLateralLockTag,
+                )
+              }
+            ModeCLateralLockSpec::ByUpFk(
+              parent_ref_col~,
+              cause_ent~,
+              fk_col~,
+              cause_pks~,
+            ) => {
+              let tbl_q = @sql_compiler.quote_pg_ident(entity)
+              let pref_q = @sql_compiler.quote_pg_ident(parent_ref_col)
+              let ctbl_q = @sql_compiler.quote_pg_ident(cause_ent)
+              let cfk_q = @sql_compiler.quote_pg_ident(fk_col)
+              let lock_sql = "SELECT l.\"id\" FROM (SELECT t.\"id\" FROM \{tbl_q} AS t WHERE t.\{pref_q} = ANY(ARRAY(SELECT _c.\{cfk_q} FROM \{ctbl_q} AS _c WHERE _c.\"id\" = ANY($1::text[]) AND _c.\{cfk_q} IS NOT NULL)) ORDER BY t.\"id\" COLLATE \"C\" ASC FOR UPDATE) AS l"
+              let _ = tx.query(lock_sql, [
+                @driver.SqlValue::Text(encode_pg_text_array(cause_pks)),
+              ]) catch {
+                err => raise map_tx_error(err, tx, during_commit=false)
+              }
+              self.record_executed_op_tag(
+                @sql_compiler.PlanOpTag::OrderedLateralLockTag,
+              )
+            }
+          }
+        } else if lateral_locks.length() > 1 {
+          let tbl_q = @sql_compiler.quote_pg_ident(entity)
+          let lock_conds : Array[String] = []
+          let lock_params : Array[@driver.SqlValue] = []
+          for llock in lateral_locks {
+            match llock {
+              ModeCLateralLockSpec::ByColValues(ref_col~, vals~, ..) => {
+                let ref_ty = if ref_col == "id" {
+                  @ontology.ColumnValueType::Text
+                } else {
+                  self.col_types
+                  .get(@ontology.ColRef::new(entity, ref_col))
+                  .unwrap_or(@ontology.ColumnValueType::Text)
+                }
+                let arr_ty = @sql_compiler.pg_array_type(ref_ty)
+                lock_params.push(
+                  @driver.SqlValue::Text(
+                    encode_pg_sql_value_array(vals, ref_ty),
+                  ),
+                )
+                let slot = lock_params.length()
+                let rcol_q = @sql_compiler.quote_pg_ident(ref_col)
+                lock_conds.push("t.\{rcol_q} = ANY($\{slot}::\{arr_ty})")
+              }
+              ModeCLateralLockSpec::ByUpFk(
+                parent_ref_col~,
+                cause_ent~,
+                fk_col~,
+                cause_pks~,
+              ) => {
+                let pref_q = @sql_compiler.quote_pg_ident(parent_ref_col)
+                let ctbl_q = @sql_compiler.quote_pg_ident(cause_ent)
+                let cfk_q = @sql_compiler.quote_pg_ident(fk_col)
+                lock_params.push(
+                  @driver.SqlValue::Text(encode_pg_text_array(cause_pks)),
+                )
+                let slot = lock_params.length()
+                lock_conds.push(
+                  "t.\{pref_q} = ANY(ARRAY(SELECT _c.\{cfk_q} FROM \{ctbl_q} AS _c WHERE _c.\"id\" = ANY($\{slot}::text[]) AND _c.\{cfk_q} IS NOT NULL))",
+                )
+              }
+            }
+          }
+          let cond_buf = StringBuilder()
+          for ci = 0; ci < lock_conds.length(); ci = ci + 1 {
+            if ci > 0 {
+              cond_buf.write_string(" OR ")
+            }
+            cond_buf.write_string("(\{lock_conds[ci]})")
+          }
+          let merged_lock_sql = "SELECT l.\"id\" FROM (SELECT t.\"id\" FROM \{tbl_q} AS t WHERE \{cond_buf.to_string()} ORDER BY t.\"id\" COLLATE \"C\" ASC FOR UPDATE) AS l"
+          let _ = tx.query(merged_lock_sql, lock_params) catch {
+            err => raise map_tx_error(err, tx, during_commit=false)
+          }
+          self.record_executed_op_tag(
+            @sql_compiler.PlanOpTag::OrderedLateralLockTag,
+          )
+        }
+        // 3. Execute single-statement `SetDeleteWithChange`
+        let params : Array[@driver.SqlValue] = [
+          @driver.SqlValue::Int(tx.tx_id()),
+          @driver.SqlValue::Int(layer.to_int64()),
+        ]
+        for p in extra_params {
+          params.push(p)
+        }
+        let rows = tx.query(sql, params) catch {
+          err => raise map_tx_error(err, tx, during_commit=false)
+        }
+        self.record_executed_op_tag(
+          @sql_compiler.PlanOpTag::SetDeleteWithChangeTag,
+        )
+        let ret_ids : Array[String] = []
+        let deleted_old_vals_by_col : Map[String, Array[@driver.SqlValue]] = Map([],
+        )
+        let affected_host_ids : Map[String, Array[String]] = Map([])
+        let affected_host_seen : Map[(String, String), Bool] = Map([])
+        fn mark_del_affected_host(hent : String, hrid : String) -> Unit {
+          if !affected_host_seen.contains((hent, hrid)) {
+            affected_host_seen[(hent, hrid)] = true
+            match affected_host_ids.get(hent) {
+              Some(arr) => arr.push(hrid)
+              None => affected_host_ids[hent] = [hrid]
+            }
+          }
+        }
+        let ext_raw_keys_by_tag : Map[String, Array[String]] = Map([])
+        for tag in ext_key_tags {
+          ext_raw_keys_by_tag[tag] = []
+        }
+        for r in rows {
+          let rid = match r.get_at(0) {
+            Some(@driver.SqlValue::Text(s)) => s
+            _ => continue
+          }
+          let ver = sql_value_as_int64(
+            r.get_at(1).unwrap_or(@driver.SqlValue::Int(0L)),
+          ).unwrap_or(0L)
+          match ivm_host_col_idx {
+            Some(hcol) =>
+              match r.get_at(hcol) {
+                Some(@driver.SqlValue::Text(tag_or_ent)) => {
+                  if ext_raw_keys_by_tag.contains(tag_or_ent) {
+                    ext_raw_keys_by_tag[tag_or_ent].push(rid)
+                    continue
+                  }
+                  if tag_or_ent.has_prefix("_kp_dead:") {
+                    let kp_host = tag_or_ent.clamped_view(start=9).to_owned()
+                    record_kp_dead_candidate(kp_host, rid)
+                    continue
+                  }
+                  if tag_or_ent.has_prefix("_kp:") {
+                    let kp_host = tag_or_ent.clamped_view(start=4).to_owned()
+                    record_touched_row_and_version(
+                      touched_ids_by_ent, updated_max_version_by_ent, kp_host, rid,
+                      ver,
+                    )
+                    match old_watch_col_idx {
+                      Some(oci) =>
+                        match r.get_at(oci) {
+                          Some(raw_j) =>
+                            record_tx_initial_vals_from_json(
+                              self, tx_initial_col_vals, kp_host, rid, raw_j,
+                            )
+                          None => ()
+                        }
+                      None => ()
+                    }
+                    mark_del_affected_host(kp_host, rid)
+                    continue
+                  }
+                  record_touched_row_and_version(
+                    touched_ids_by_ent, updated_max_version_by_ent, tag_or_ent, rid,
+                    ver,
+                  )
+                  match old_watch_col_idx {
+                    Some(oci) =>
+                      match r.get_at(oci) {
+                        Some(raw_j) =>
+                          record_tx_initial_vals_from_json(
+                            self, tx_initial_col_vals, tag_or_ent, rid, raw_j,
+                          )
+                        None => ()
+                      }
+                    None => ()
+                  }
+                  mark_del_affected_host(tag_or_ent, rid)
+                  continue
+                }
+                _ => ()
+              }
+            None => ()
+          }
+          ret_ids.push(rid)
+          match touched_ids_by_ent.get(entity) {
+            Some(tm) => tm.remove(rid)
+            None => ()
+          }
+          match deleted_ids_by_ent.get(entity) {
+            Some(dm) => dm[rid] = true
+            None => {
+              let dm : Map[String, Bool] = Map([])
+              dm[rid] = true
+              deleted_ids_by_ent[entity] = dm
+            }
+          }
+          match old_watch_col_idx {
+            Some(oci) =>
+              match r.get_at(oci) {
+                Some(@driver.SqlValue::Text(jtxt)) if jtxt.length() > 0 =>
+                  match
+                    (Some(@text.parse_json_strict(jtxt)) catch { _ => None }) {
+                    Some(@json.Json::Object(obj)) =>
+                      for k, jv in obj {
+                        let cty = self.col_types.get(
+                          @ontology.ColRef::new(entity, k),
+                        )
+                        let sv = match jv {
+                          @json.Json::Null => @driver.SqlValue::Null
+                          @json.Json::String(s) =>
+                            parse_old_text_sql_value(
+                              @driver.SqlValue::Text(s),
+                              cty,
+                            )
+                          _ => @driver.SqlValue::Null
+                        }
+                        if !sv.is_null() {
+                          match deleted_old_vals_by_col.get(k) {
+                            Some(arr) => arr.push(sv)
+                            None => deleted_old_vals_by_col[k] = [sv]
+                          }
+                        }
+                      }
+                    _ => ()
+                  }
+                _ => ()
+              }
+            None => ()
+          }
+        }
+        if ret_ids.length() == 0 {
+          match on_zero_match_refuse {
+            Some(rk_pair) => zero_match_refusals.push(rk_pair)
+            None => ()
+          }
+        }
+        // 4. Execute multi-host `IvmExtremumRefresh` for every affected `Extremum`
+        for ei = 0; ei < extremum_refreshes.length(); ei = ei + 1 {
+          let (d_cr, edef) = extremum_refreshes[ei]
+          let tag = ext_key_tags[ei]
+          let raw_keys = ext_raw_keys_by_tag.get(tag).unwrap_or([])
+          match edef {
+            @ontology.DerivedDef::Extremum(
+              source_entity~,
+              group_by_fks~,
+              kind~,
+              order_col~,
+              value_col~,
+              filter~,
+            ) => {
+              let tuples : Array[Array[@driver.SqlValue]] = []
+              for rk in raw_keys {
+                let parts = decode_escaped_tuple(rk)
+                tuples.push(
+                  parse_decoded_tuple_to_sql_values(
+                    parts,
+                    d_cr.entity,
+                    group_by_fks,
+                    self.col_types,
+                  ),
+                )
+              }
+              let src_subst = @sql_compiler.build_same_row_scalar_subst_map(
+                self.plan,
+                source_entity,
+                table_alias="s",
+              )
+              let op = @sql_compiler.compile_extremum_refresh_op(
+                d_cr.entity,
+                d_cr.col,
+                source_entity,
+                group_by_fks,
+                kind,
+                order_col,
+                value_col,
+                filter,
+                self.col_types,
+                src_subst,
+              )
+              let esql = match op {
+                @sql_compiler.SqlPlanOp::IvmExtremumRefresh(sql~, ..) => sql
+                _ => ""
+              }
+              let eparams = encode_key_tuple_params(
+                tuples,
+                d_cr.entity,
+                group_by_fks,
+                self.col_types,
+              )
+              let erows = tx.query(esql, eparams) catch {
+                err => raise map_tx_error(err, tx, during_commit=false)
+              }
+              self.record_executed_op_tag(op.op_tag())
+              let d_cty = self.col_types.get(d_cr)
+              for er in erows {
+                match er.get_at(0) {
+                  Some(@driver.SqlValue::Text(hrid)) => {
+                    let hver = sql_value_as_int64(
+                      er.get_at(1).unwrap_or(@driver.SqlValue::Int(0L)),
+                    ).unwrap_or(0L)
+                    record_touched_row_and_version(
+                      touched_ids_by_ent,
+                      updated_max_version_by_ent,
+                      d_cr.entity,
+                      hrid,
+                      hver,
+                    )
+                    let old_v = parse_old_text_sql_value(
+                      er.get_at(2).unwrap_or(@driver.SqlValue::Null),
+                      d_cty,
+                    )
+                    record_tx_initial_col_val(
+                      tx_initial_col_vals,
+                      d_cr.entity,
+                      hrid,
+                      d_cr.col,
+                      old_v,
+                    )
+                    mark_del_affected_host(d_cr.entity, hrid)
+                  }
+                  _ => ()
+                }
+              }
+            }
+            _ => ()
+          }
+        }
+        // 5. Execute `Lookup` reverse nullify for every host referencing deleted rows
+        if ret_ids.length() > 0 {
+          for ln in lookup_reverse_nullifies {
+            let (host_ent, child_fk_col, parent_ref_col, del_cols) = ln
+            let pref_ty = if parent_ref_col == "id" {
+              @ontology.ColumnValueType::Text
+            } else {
+              self.col_types
+              .get(@ontology.ColRef::new(entity, parent_ref_col))
+              .unwrap_or(@ontology.ColumnValueType::Text)
+            }
+            let del_ref_vals : Array[@driver.SqlValue] = if parent_ref_col ==
+              "id" {
+              let out : Array[@driver.SqlValue] = []
+              for rid in ret_ids {
+                out.push(@driver.SqlValue::Text(rid))
+              }
+              out
+            } else {
+              deleted_old_vals_by_col.get(parent_ref_col).unwrap_or([])
+            }
+            if del_ref_vals.length() > 0 {
+              let null_sql = @sql_compiler.compile_lookup_multi_reverse_nullify_sql(
+                host_ent,
+                child_fk_col,
+                entity,
+                parent_ref_col,
+                ReadOnlyArray::from_array(del_cols),
+                self.col_types,
+              )
+              let nrows = tx.query(null_sql, [
+                @driver.SqlValue::Text(
+                  encode_pg_sql_value_array(del_ref_vals, pref_ty),
+                ),
+              ]) catch {
+                err => raise map_tx_error(err, tx, during_commit=false)
+              }
+              self.record_executed_op_tag(
+                @sql_compiler.PlanOpTag::IvmLookupReverseRefreshTag,
+              )
+              for nr in nrows {
+                match nr.get_at(0) {
+                  Some(@driver.SqlValue::Text(hrid)) => {
+                    let hver = sql_value_as_int64(
+                      nr.get_at(1).unwrap_or(@driver.SqlValue::Int(0L)),
+                    ).unwrap_or(0L)
+                    record_touched_row_and_version(
+                      touched_ids_by_ent, updated_max_version_by_ent, host_ent, hrid,
+                      hver,
+                    )
+                    mark_del_affected_host(host_ent, hrid)
+                    for dci = 0; dci < del_cols.length(); dci = dci + 1 {
+                      let dc = del_cols[dci]
+                      let d_cty = self.col_types.get(
+                        @ontology.ColRef::new(host_ent, dc),
+                      )
+                      let old_v = parse_old_text_sql_value(
+                        nr.get_at(2 + dci).unwrap_or(@driver.SqlValue::Null),
+                        d_cty,
+                      )
+                      record_tx_initial_col_val(
+                        tx_initial_col_vals, host_ent, hrid, dc, old_v,
+                      )
+                    }
+                  }
+                  _ => ()
+                }
+              }
+            }
+          }
+        }
+        // 6. Refresh post-aggregate / post-lookup `SameRowScalar` columns on affected hosts
+        self.run_flat_post_dml_refreshes_in_tx(
+          tx,
+          entity,
+          [],
+          [],
+          host_post_scalar_cols,
+          affected_host_ids,
+          [],
+          [],
+          [],
+          touched_ids_by_ent,
+          updated_max_version_by_ent,
+          tx_initial_col_vals,
+        )
+      }
     }
   }
 
@@ -3198,6 +3805,23 @@ priv enum FlatEntityExecPlan {
     lookup_host_anchors~ : Array[(String, String, String)],
     lookup_direct_refreshes~ : Array[(@ontology.ColRef, @ontology.DerivedDef)],
     lookup_reverse_refreshes~ : Array[(@ontology.ColRef, @ontology.DerivedDef)],
+    extremum_refreshes~ : Array[(@ontology.ColRef, @ontology.DerivedDef)],
+    ext_key_tags~ : Array[String],
+    kp_has_delete_risk~ : Array[String],
+    on_zero_match_refuse~ : (RefusalKey, String)?,
+  )
+  Delete(
+    entity~ : String,
+    anchor_sql_opt~ : (String, Array[@driver.SqlValue])?,
+    lateral_locks~ : Array[ModeCLateralLockSpec],
+    sql~ : String,
+    extra_params~ : Array[@driver.SqlValue],
+    ivm_host_col_idx~ : Int32?,
+    old_watch_col_idx~ : Int32?,
+    ivm_host_entities~ : Array[String],
+    kp_host_entities~ : Array[String],
+    host_post_scalar_cols~ : Array[(String, Array[String])],
+    lookup_reverse_nullifies~ : Array[(String, String, String, Array[String])],
     extremum_refreshes~ : Array[(@ontology.ColRef, @ontology.DerivedDef)],
     ext_key_tags~ : Array[String],
     kp_has_delete_risk~ : Array[String],
@@ -3820,13 +4444,551 @@ fn stmt_has_reachable_skip(stmt : @ontology.TransitionStmt) -> Bool {
   match stmt {
     @ontology.TransitionStmt::Skip => true
     @ontology.TransitionStmt::Patch(patches) => patches.length() == 0
-    @ontology.TransitionStmt::Refuse(..) => false
+    @ontology.TransitionStmt::Refuse(..)
+    | @ontology.TransitionStmt::Delete(_) => false
     @ontology.TransitionStmt::Branch(then_branch~, else_branch~, ..) =>
       stmt_has_reachable_skip(then_branch) ||
       stmt_has_reachable_skip(else_branch)
     @ontology.TransitionStmt::KeyOrBornBranch(on_born~, on_existing~) =>
       stmt_has_reachable_skip(on_born) || stmt_has_reachable_skip(on_existing)
   }
+}
+
+///|
+/// Returns `true` iff every non-`Skip` leaf of `stmt` is `TransitionStmt::Delete`
+/// (rejecting mixed `Patch`/`Delete` branches like `Branch(cond, Patch, Delete)` per `L-04`).
+fn stmt_is_pure_delete(stmt : @ontology.TransitionStmt) -> Bool {
+  match stmt {
+    @ontology.TransitionStmt::Delete(_) | @ontology.TransitionStmt::Skip => true
+    @ontology.TransitionStmt::Patch(_)
+    | @ontology.TransitionStmt::Refuse(..)
+    | @ontology.TransitionStmt::KeyOrBornBranch(..) => false
+    @ontology.TransitionStmt::Branch(then_branch~, else_branch~, ..) =>
+      stmt_is_pure_delete(then_branch) && stmt_is_pure_delete(else_branch)
+  }
+}
+
+///|
+fn compile_pure_delete_stmt_pred(
+  stmt : @ontology.TransitionStmt,
+  col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
+  subst_map : Map[String, String],
+  param_slots : Map[String, String],
+) -> String? {
+  match stmt {
+    @ontology.TransitionStmt::Delete(_) => Some("TRUE")
+    @ontology.TransitionStmt::Skip => Some("FALSE")
+    @ontology.TransitionStmt::Branch(cond~, then_branch~, else_branch~) => {
+      let tp = match
+        compile_pure_delete_stmt_pred(
+          then_branch, col_types, subst_map, param_slots,
+        ) {
+        Some(s) => s
+        None => return None
+      }
+      let ep = match
+        compile_pure_delete_stmt_pred(
+          else_branch, col_types, subst_map, param_slots,
+        ) {
+        Some(s) => s
+        None => return None
+      }
+      if tp == "TRUE" && ep == "TRUE" {
+        return Some("TRUE")
+      }
+      if tp == "FALSE" && ep == "FALSE" {
+        return Some("FALSE")
+      }
+      let c_sql = @sql_compiler.compile_expr_sql(
+        cond,
+        table_alias="t",
+        col_types~,
+        subst_map~,
+        param_slots~,
+      )
+      if tp == "TRUE" && ep == "FALSE" {
+        Some("((\{c_sql}) IS TRUE)")
+      } else if tp == "FALSE" && ep == "TRUE" {
+        Some("((\{c_sql}) IS NOT TRUE)")
+      } else if ep == "FALSE" {
+        Some("(((\{c_sql}) IS TRUE) AND (\{tp}))")
+      } else if tp == "FALSE" {
+        Some("(((\{c_sql}) IS NOT TRUE) AND (\{ep}))")
+      } else {
+        Some(
+          "((((\{c_sql}) IS TRUE) AND (\{tp})) OR (((\{c_sql}) IS NOT TRUE) AND (\{ep})))",
+        )
+      }
+    }
+    _ => None
+  }
+}
+
+///|
+fn prepare_flat_delete_plan(
+  engine : Engine,
+  spec : @ontology.EntitySpec,
+  ads : Array[ActiveLayerDecl],
+  input : DispatchInput,
+  param_types : Map[String, @ontology.ColumnValueType],
+) -> FlatEntityExecPlan? {
+  let entity = spec.name()
+  let mut on_zero_match_refuse : (RefusalKey, String)? = None
+  for ad in ads {
+    let d = ad.decl
+    match d.on_zero_match_refuse {
+      Some(code) => {
+        if ads.length() != 1 || stmt_has_reachable_skip(d.body) {
+          return None
+        }
+        on_zero_match_refuse = Some(
+          (
+            {
+              decl_ordinal: d.decl_ordinal,
+              decl_name: d.name,
+              branch_ordinal: 0,
+              payload_index: 0,
+              code,
+            },
+            code,
+          ),
+        )
+      }
+      None => ()
+    }
+    if d.pure_born ||
+      d.key_or_born ||
+      d.is_batch ||
+      d.valid_from_states is Some(_) ||
+      d.reached_state is Some(_) ||
+      !stmt_is_pure_delete(d.body) ||
+      stmt_uses_cause_col_or_arg(d.body) {
+      return None
+    }
+  }
+
+  let written_cols : Map[String, Bool] = Map([("id", true)])
+  for c in spec.columns() {
+    match c.role {
+      @ontology.ColumnRoleKind::Derived => ()
+      _ => written_cols[c.name] = true
+    }
+  }
+
+  let ivm_res = match
+    try_build_set_ivm_ctes_for_entity(
+      engine,
+      entity,
+      false,
+      written_cols,
+      is_delete=true,
+    ) {
+    Some(r) => r
+    None => return None
+  }
+
+  // Collect any non-`id` OLD columns needed by `lookup_reverse_nullifies`
+  let return_old_cols : Array[(String, Int32)] = []
+  let ret_old_seen : Map[String, Bool] = Map([])
+  for ln in ivm_res.lookup_reverse_nullifies {
+    let pref_col = ln.2
+    if pref_col != "id" && !ret_old_seen.contains(pref_col) {
+      match entity_non_derived_col_index(spec, pref_col) {
+        Some(ci) => {
+          ret_old_seen[pref_col] = true
+          return_old_cols.push((pref_col, ci))
+        }
+        None => return None
+      }
+    }
+  }
+
+  let subst_map = @sql_compiler.build_same_row_scalar_subst_map(
+    engine.plan,
+    entity,
+    table_alias="t",
+  )
+
+  fn build_delete_where_for_slot(
+    start_slot : Int32,
+  ) -> (String, Array[ModeCLateralLockSpec], Array[@driver.SqlValue])? {
+    let binder = ParamBinder::new(start_slot)
+    let preds : Array[String] = []
+    let lateral_locks : Array[ModeCLateralLockSpec] = []
+
+    for idx = 0; idx < ads.length(); idx = idx + 1 {
+      let ad = ads[idx]
+      let d = ad.decl
+      binder.bind_stmt_params(
+        d.body,
+        input,
+        param_types,
+        col_types=engine.col_types,
+      )
+      let extra_uses_cpk = match d.match_spec {
+        @ontology.MatchSpec::MatchByColEq(extra_filter=Some(ef), ..) =>
+          expr_uses_cause_pk(ef)
+        _ => false
+      }
+      let uses_cpk = stmt_uses_cause_pk(d.body) || extra_uses_cpk
+      let mut cause_pk_expr_for_decl : String? = None
+      if uses_cpk {
+        match d.match_spec {
+          @ontology.MatchSpec::MatchByColEq(
+            target_col~,
+            scalar=@ontology.ScalarRef::CausePkScalar,
+            ..
+          ) if ad.cause_pks.length() >= 1 =>
+            cause_pk_expr_for_decl = Some(
+              "(t.\{@sql_compiler.quote_pg_ident(target_col)}::text)",
+            )
+          _ =>
+            if ad.cause_pks.length() == 0 {
+              let slot = binder.bind_value(
+                "__cause_pk_\{idx}",
+                @driver.SqlValue::Text(""),
+                hint_ty=Some(@ontology.ColumnValueType::Text),
+              )
+              cause_pk_expr_for_decl = Some(slot)
+            } else if ad.cause_pks.length() == 1 {
+              let slot = binder.bind_value(
+                "__cause_pk_\{idx}",
+                @driver.SqlValue::Text(ad.cause_pks[0]),
+                hint_ty=Some(@ontology.ColumnValueType::Text),
+              )
+              cause_pk_expr_for_decl = Some(slot)
+            } else {
+              return None
+            }
+        }
+      }
+      match d.match_spec {
+        @ontology.MatchSpec::MatchByColEq(extra_filter=Some(ef), ..) => {
+          if expr_uses_cause_col_or_arg(ef) {
+            return None
+          }
+          binder.bind_expr_params(
+            ef,
+            input,
+            param_types,
+            col_types=engine.col_types,
+            inferred_ty=Some(@ontology.ColumnValueType::Bool),
+          )
+        }
+        _ => ()
+      }
+      let decl_slots : Map[String, String] = Map([])
+      for k, v in binder.slots {
+        decl_slots[k] = v
+      }
+      match cause_pk_expr_for_decl {
+        Some(cpk_sql) => decl_slots["__cause_pk"] = cpk_sql
+        None => ()
+      }
+
+      let base_pred = match d.match_spec {
+        @ontology.MatchSpec::MatchConst(const_pk~) => {
+          let slot = binder.bind_value(
+            "__const_pk_\{idx}",
+            @driver.SqlValue::Text(const_pk),
+            hint_ty=Some(@ontology.ColumnValueType::Text),
+          )
+          lateral_locks.push(
+            ModeCLateralLockSpec::ByColValues(
+              ref_col="id",
+              vals=[@driver.SqlValue::Text(const_pk)],
+              is_multi_key=false,
+            ),
+          )
+          "t.\"id\" = \{slot}"
+        }
+        @ontology.MatchSpec::MatchSelf => {
+          if ad.cause_pks.length() == 0 {
+            return None
+          }
+          let arr_slot = binder.bind_text_array(
+            "__self_pks_\{idx}",
+            ad.cause_pks,
+          )
+          let pvals : Array[@driver.SqlValue] = []
+          for pk in ad.cause_pks {
+            pvals.push(@driver.SqlValue::Text(pk))
+          }
+          lateral_locks.push(
+            ModeCLateralLockSpec::ByColValues(
+              ref_col="id",
+              vals=pvals,
+              is_multi_key=ad.cause_pks.length() > 1,
+            ),
+          )
+          "t.\"id\" = ANY(\{arr_slot})"
+        }
+        @ontology.MatchSpec::MatchByColEq(target_col~, scalar~, extra_filter~) => {
+          let col_q = @sql_compiler.quote_pg_ident(target_col)
+          let p0 = match scalar {
+            @ontology.ScalarRef::ConstScalar(c) => {
+              let slot = binder.bind_value(
+                "__const_sc_\{idx}",
+                @driver.SqlValue::Text(c),
+                hint_ty=Some(@ontology.ColumnValueType::Text),
+              )
+              lateral_locks.push(
+                ModeCLateralLockSpec::ByColValues(
+                  ref_col=target_col,
+                  vals=[@driver.SqlValue::Text(c)],
+                  is_multi_key=false,
+                ),
+              )
+              "t.\{col_q} = \{slot}"
+            }
+            @ontology.ScalarRef::ParamScalar(pname) => {
+              let pval = input.params
+                .get(pname)
+                .unwrap_or(@driver.SqlValue::Null)
+              let col_ty_opt = engine.col_types.get(
+                @ontology.ColRef::new(entity, target_col),
+              )
+              let hint_ty = match param_types.get(pname) {
+                Some(t) => Some(t)
+                None => col_ty_opt
+              }
+              let slot = binder.bind_value(pname, pval, hint_ty~)
+              if !pval.is_null() {
+                lateral_locks.push(
+                  ModeCLateralLockSpec::ByColValues(
+                    ref_col=target_col,
+                    vals=[pval],
+                    is_multi_key=false,
+                  ),
+                )
+              } else {
+                lateral_locks.push(
+                  ModeCLateralLockSpec::ByColValues(
+                    ref_col=target_col,
+                    vals=[],
+                    is_multi_key=false,
+                  ),
+                )
+              }
+              "t.\{col_q} = \{slot}"
+            }
+            @ontology.ScalarRef::CausePkScalar => {
+              if ad.cause_pks.length() == 0 {
+                return None
+              }
+              let arr_slot = binder.bind_text_array(
+                "__cause_pks_\{idx}",
+                ad.cause_pks,
+              )
+              let cpk_vals : Array[@driver.SqlValue] = []
+              for cpk in ad.cause_pks {
+                cpk_vals.push(@driver.SqlValue::Text(cpk))
+              }
+              lateral_locks.push(
+                ModeCLateralLockSpec::ByColValues(
+                  ref_col=target_col,
+                  vals=cpk_vals,
+                  is_multi_key=true,
+                ),
+              )
+              "t.\{col_q} = ANY(\{arr_slot})"
+            }
+          }
+          match extra_filter {
+            Some(ef) => {
+              let ef_sql = @sql_compiler.compile_expr_sql(
+                ef,
+                table_alias="t",
+                col_types=engine.col_types,
+                subst_map~,
+                param_slots=decl_slots,
+              )
+              "(\{p0} AND ((\{ef_sql}) IS TRUE))"
+            }
+            None => p0
+          }
+        }
+        @ontology.MatchSpec::MatchUpFk(fk_col~, parent_ref_col~) => {
+          if ad.cause_pks.length() == 0 || d.cause_ent.length() == 0 {
+            return None
+          }
+          let arr_slot = binder.bind_text_array(
+            "__cause_pks_\{idx}",
+            ad.cause_pks,
+          )
+          lateral_locks.push(
+            ModeCLateralLockSpec::ByUpFk(
+              parent_ref_col~,
+              cause_ent=d.cause_ent,
+              fk_col~,
+              cause_pks=ad.cause_pks,
+            ),
+          )
+          let pref_q = @sql_compiler.quote_pg_ident(parent_ref_col)
+          let cfk_q = @sql_compiler.quote_pg_ident(fk_col)
+          let ctbl = @sql_compiler.quote_pg_ident(d.cause_ent)
+          "t.\{pref_q} = ANY(ARRAY(SELECT _c.\{cfk_q} FROM \{ctbl} AS _c WHERE _c.\"id\" = ANY(\{arr_slot}) AND _c.\{cfk_q} IS NOT NULL))"
+        }
+        _ => return None
+      }
+
+      let pred_with_from = match d.from_states {
+        Some(fs) => {
+          let sc = @sql_compiler.quote_pg_ident(
+            entity_state_col_name(engine, entity),
+          )
+          let in_buf = StringBuilder()
+          for i = 0; i < fs.length(); i = i + 1 {
+            if i > 0 {
+              in_buf.write_string(", ")
+            }
+            in_buf.write_string(@sql_compiler.quote_pg_literal(fs[i]))
+          }
+          "(\{base_pred} AND t.\{sc} IN (\{in_buf.to_string()}))"
+        }
+        None => base_pred
+      }
+
+      let body_pred = match
+        compile_pure_delete_stmt_pred(
+          d.body,
+          engine.col_types,
+          subst_map,
+          decl_slots,
+        ) {
+        Some(bp) => bp
+        None => return None
+      }
+      if body_pred == "TRUE" {
+        preds.push(pred_with_from)
+      } else if body_pred != "FALSE" {
+        preds.push("(\{pred_with_from} AND (\{body_pred}))")
+      }
+    }
+
+    let where_sql = if preds.length() == 0 {
+      "FALSE"
+    } else if preds.length() == 1 {
+      preds[0]
+    } else {
+      let wb = StringBuilder()
+      for i = 0; i < preds.length(); i = i + 1 {
+        if i > 0 {
+          wb.write_string(" OR ")
+        }
+        wb.write_string("(\{preds[i]})")
+      }
+      wb.to_string()
+    }
+    Some((where_sql, lateral_locks, binder.params))
+  }
+
+  let (where_sql, lateral_locks, extra_params) = match
+    build_delete_where_for_slot(3) {
+    Some(r) => r
+    None => return None
+  }
+
+  let anchor_sql_opt : (String, Array[@driver.SqlValue])? = if ivm_res.src_natural_key_anchors.length() >
+    0 {
+    match build_delete_where_for_slot(1) {
+      Some((a_where, _, a_params)) =>
+        Some(
+          (
+            @sql_compiler.compile_group_anchor_from_src_delete_sql(
+              entity,
+              a_where,
+              ReadOnlyArray::from_array(ivm_res.src_natural_key_anchors),
+            ),
+            a_params,
+          ),
+        )
+      None => return None
+    }
+  } else {
+    None
+  }
+
+  let ext_key_ctes : Array[String] = []
+  let ext_key_tags : Array[String] = []
+  for ei = 0; ei < ivm_res.extremum_refreshes.length(); ei = ei + 1 {
+    let (_, edef) = ivm_res.extremum_refreshes[ei]
+    match edef {
+      @ontology.DerivedDef::Extremum(group_by_fks~, ..) =>
+        match
+          @sql_compiler.compile_extremum_key_extract_cte(
+            ei,
+            spec,
+            group_by_fks,
+            is_delete=true,
+          ) {
+          Some(cte) => {
+            ext_key_ctes.push(cte)
+            ext_key_tags.push("_ext_key:\{ei}")
+          }
+          None => return None
+        }
+      _ => return None
+    }
+  }
+
+  let ivm_host_col_idx : Int32? = if ivm_res.ivm_host_entities.length() == 0 &&
+    ext_key_tags.length() == 0 &&
+    ivm_res.kp_host_entities.length() == 0 {
+    None
+  } else {
+    Some(2)
+  }
+  let has_old_watch = return_old_cols.length() > 0 ||
+    ivm_res.ivm_has_old_watch_json
+  let old_watch_col_idx : Int32? = if has_old_watch {
+    match ivm_host_col_idx {
+      Some(c) => Some(c + 1)
+      None => Some(2)
+    }
+  } else {
+    None
+  }
+  let del_host_lock_ord : Map[String, Int32] = Map([])
+  for pair in engine.plan.table_write_graph().entity_lock_order {
+    del_host_lock_ord[pair.0] = pair.1
+  }
+  let op = @sql_compiler.compile_set_delete_with_change_op(
+    spec,
+    where_sql,
+    ivm_ctes=ReadOnlyArray::from_array(ivm_res.ivm_ctes),
+    ivm_host_entities=ReadOnlyArray::from_array(ivm_res.ivm_host_entities),
+    ext_key_ctes=ReadOnlyArray::from_array(ext_key_ctes),
+    ext_key_tags=ReadOnlyArray::from_array(ext_key_tags),
+    kp_ctes=ReadOnlyArray::from_array(ivm_res.kp_ctes),
+    kp_host_entities=ReadOnlyArray::from_array(ivm_res.kp_host_entities),
+    host_lock_order=del_host_lock_ord,
+    return_old_cols=ReadOnlyArray::from_array(return_old_cols),
+    ivm_has_old_watch_json=ivm_res.ivm_has_old_watch_json,
+  )
+  let sql = match op {
+    @sql_compiler.SqlPlanOp::SetDeleteWithChange(sql~, ..) => sql
+    _ => return None
+  }
+  Some(
+    FlatEntityExecPlan::Delete(
+      entity~,
+      anchor_sql_opt~,
+      lateral_locks~,
+      sql~,
+      extra_params~,
+      ivm_host_col_idx~,
+      old_watch_col_idx~,
+      ivm_host_entities=ivm_res.ivm_host_entities,
+      kp_host_entities=ivm_res.kp_host_entities,
+      host_post_scalar_cols=ivm_res.host_post_scalar_cols,
+      lookup_reverse_nullifies=ivm_res.lookup_reverse_nullifies,
+      extremum_refreshes=ivm_res.extremum_refreshes,
+      ext_key_tags~,
+      kp_has_delete_risk=ivm_res.kp_has_delete_risk,
+      on_zero_match_refuse~,
+    ),
+  )
 }
 
 ///|
@@ -4572,6 +5734,20 @@ fn compute_needed_fold_entities(
       needed[fc.entity] = true
       written_cols[fc] = true
     }
+    if d.deletes_row {
+      written_cols[@ontology.ColRef::new(d.target_ent, "id")] = true
+      match engine.entity_map.get(d.target_ent) {
+        Some(sp) =>
+          for cdecl in sp.columns() {
+            match cdecl.role {
+              @ontology.ColumnRoleKind::Derived => ()
+              _ =>
+                written_cols[@ontology.ColRef::new(d.target_ent, cdecl.name)] = true
+            }
+          }
+        None => ()
+      }
+    }
     // Include extra_filter / body EntityCol / order references
     stmt_collect_entities(d.body, needed)
     match d.match_spec {
@@ -5284,8 +6460,9 @@ fn compute_fold_entity_scopes(
     cause_pks : Array[String],
   ) -> Unit raise EngineError {
     match stmt {
-      @ontology.TransitionStmt::Skip | @ontology.TransitionStmt::Refuse(..) =>
-        ()
+      @ontology.TransitionStmt::Skip
+      | @ontology.TransitionStmt::Refuse(..)
+      | @ontology.TransitionStmt::Delete(_) => ()
       @ontology.TransitionStmt::Patch(patches) =>
         for p in patches {
           match p.kind() {
@@ -5492,12 +6669,30 @@ fn compute_fold_entity_scopes(
         driven_sources[dcr.entity] = true
       }
     }
-    if d.pure_born || d.key_or_born {
+    if d.pure_born || d.key_or_born || d.deletes_row {
       for
         dcr in engine.plan
         .derived_graph()
         .closure_of(@ontology.ColRef::new(d.target_ent, "id")) {
         driven_sources[dcr.entity] = true
+      }
+    }
+    if d.deletes_row {
+      match engine.entity_map.get(d.target_ent) {
+        Some(sp) =>
+          for cdecl in sp.columns() {
+            match cdecl.role {
+              @ontology.ColumnRoleKind::Derived => ()
+              _ =>
+                for
+                  dcr in engine.plan
+                  .derived_graph()
+                  .closure_of(@ontology.ColRef::new(d.target_ent, cdecl.name)) {
+                  driven_sources[dcr.entity] = true
+                }
+            }
+          }
+        None => ()
       }
     }
   }
@@ -5539,8 +6734,9 @@ fn compute_fold_entity_scopes(
     ad_idx : Int32,
   ) -> Bool raise EngineError {
     match stmt {
-      @ontology.TransitionStmt::Skip | @ontology.TransitionStmt::Refuse(..) =>
-        true
+      @ontology.TransitionStmt::Skip
+      | @ontology.TransitionStmt::Refuse(..)
+      | @ontology.TransitionStmt::Delete(_) => true
       @ontology.TransitionStmt::Patch(patches) => {
         for p in patches {
           if p.col() != fk_col {

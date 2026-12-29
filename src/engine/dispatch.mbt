@@ -160,6 +160,7 @@ async fn Engine::execute_ordered_lateral_lock_typed(
   keys : Array[@driver.SqlValue],
   ref_col~ : String = "id",
   for_share~ : Bool = false,
+  for_update~ : Bool = false,
 ) -> Array[String] raise EngineError {
   if !self.entity_map.contains(entity) {
     raise EngineError::UnknownEntity(entity~)
@@ -175,6 +176,7 @@ async fn Engine::execute_ordered_lateral_lock_typed(
     entity,
     ref_col~,
     for_share~,
+    for_update~,
     ref_col_type~,
   )
   let sql = match op {
@@ -1304,6 +1306,7 @@ async fn Engine::refresh_layer_ivm_in_tx(
   nxt : MemState,
   net_births : Map[String, Array[(String, Map[String, @driver.SqlValue])]],
   net_updates : Map[String, Array[(String, Map[String, @driver.SqlValue])]],
+  net_deletes : Map[String, Array[(String, Map[String, @driver.SqlValue])]],
   touched_ids_by_ent : Map[String, Map[String, Bool]],
   updated_max_version_by_ent : Map[String, Int64],
   already_anchored_pairs : Map[(String, String), Bool],
@@ -1311,6 +1314,7 @@ async fn Engine::refresh_layer_ivm_in_tx(
 ) -> Unit raise EngineError {
   // Collect touched columns and touched row IDs per entity
   let touched_ent_rows : Map[String, Map[String, Bool]] = Map([])
+  let deleted_ent_rows : Map[String, Map[String, Bool]] = Map([])
   let touched_cols : Map[@ontology.ColRef, Bool] = Map([])
 
   for ent, births in net_births {
@@ -1343,6 +1347,39 @@ async fn Engine::refresh_layer_ivm_in_tx(
       rm[u.0] = true
       for col, _ in u.1 {
         touched_cols[@ontology.ColRef::new(ent, col)] = true
+      }
+    }
+  }
+  for ent, dels in net_deletes {
+    let rm = match touched_ent_rows.get(ent) {
+      Some(m) => m
+      None => {
+        let m : Map[String, Bool] = Map([])
+        touched_ent_rows[ent] = m
+        m
+      }
+    }
+    let dm = match deleted_ent_rows.get(ent) {
+      Some(m) => m
+      None => {
+        let m : Map[String, Bool] = Map([])
+        deleted_ent_rows[ent] = m
+        m
+      }
+    }
+    for d in dels {
+      rm[d.0] = true
+      dm[d.0] = true
+      touched_cols[@ontology.ColRef::new(ent, "id")] = true
+      match self.entity_map.get(ent) {
+        Some(sp) =>
+          for cdecl in sp.columns() {
+            match cdecl.role {
+              @ontology.ColumnRoleKind::Derived => ()
+              _ => touched_cols[@ontology.ColRef::new(ent, cdecl.name)] = true
+            }
+          }
+        None => ()
       }
     }
   }
@@ -1561,18 +1598,31 @@ async fn Engine::refresh_layer_ivm_in_tx(
     match self.derived_defs.get(d_cr) {
       None => ()
       Some(@ontology.DerivedDef::SameRowScalar(..)) => {
+        let del_map = deleted_ent_rows.get(d_cr.entity)
         let row_set : Map[String, Bool] = Map([])
         match touched_ent_rows.get(d_cr.entity) {
           Some(rm) =>
             for rid, _ in rm {
-              row_set[rid] = true
+              let is_del = match del_map {
+                Some(dm) => dm.contains(rid)
+                None => false
+              }
+              if !is_del {
+                row_set[rid] = true
+              }
             }
           None => ()
         }
         match scalar_refreshed_rows.get(d_cr.entity) {
           Some(rm) =>
             for rid, _ in rm {
-              row_set[rid] = true
+              let is_del = match del_map {
+                Some(dm) => dm.contains(rid)
+                None => false
+              }
+              if !is_del {
+                row_set[rid] = true
+              }
             }
           None => ()
         }
@@ -2390,6 +2440,16 @@ async fn Engine::refresh_layer_ivm_in_tx(
           let target_kp_deleted = kp_deleted_rows_by_ent
             .get(target_entity)
             .unwrap_or([])
+          let target_phys_deleted = net_deletes.get(target_entity).unwrap_or([])
+          let all_target_deleted : Array[
+            (String, Map[String, @driver.SqlValue]),
+          ] = []
+          for drow in target_kp_deleted {
+            all_target_deleted.push(drow)
+          }
+          for drow in target_phys_deleted {
+            all_target_deleted.push(drow)
+          }
           let rev_tgt_seen : Map[String, Bool] = Map([])
           let rev_target_ids : Array[String] = []
           let rev_pairs : Array[(String, String)] = []
@@ -2453,7 +2513,7 @@ async fn Engine::refresh_layer_ivm_in_tx(
                 if col_triggered {
                   rev_pairs.push((cr2.col, tc2))
                 }
-                if target_kp_deleted.length() > 0 {
+                if all_target_deleted.length() > 0 {
                   del_cols.push(cr2.col)
                 }
               }
@@ -2541,15 +2601,15 @@ async fn Engine::refresh_layer_ivm_in_tx(
               }
             }
           }
-          // Nullify hosts whose referenced `KeyedProjection` target row was physically deleted (`DEF-C29-04`)
-          if target_kp_deleted.length() > 0 && del_cols.length() > 0 {
+          // Nullify hosts whose referenced `KeyedProjection` or physically deleted target row was deleted (`DEF-C29-04`, `F-06`)
+          if all_target_deleted.length() > 0 && del_cols.length() > 0 {
             let pref_col = pointer_fk.parent_ref_col
             let pref_ty = self.col_types
               .get(@ontology.ColRef::new(target_entity, pref_col))
               .unwrap_or(@ontology.ColumnValueType::Text)
             let del_ref_seen : Map[String, Bool] = Map([])
             let del_ref_vals : Array[@driver.SqlValue] = []
-            for drow in target_kp_deleted {
+            for drow in all_target_deleted {
               let rv = if pref_col == "id" {
                 @driver.SqlValue::Text(drow.0)
               } else {
@@ -2672,11 +2732,39 @@ async fn Engine::flush_entity_fold_writeback_in_tx(
   layer : Int32,
   births : Array[(String, Map[String, @driver.SqlValue])],
   updates : Array[(String, Map[String, @driver.SqlValue])],
+  deletes~ : Array[(String, Map[String, @driver.SqlValue])] = [],
+  retryable_key_or_born_pk~ : Bool = false,
 ) -> Array[(String, String, Int64)] raise EngineError {
-  if births.length() == 0 && updates.length() == 0 {
+  if births.length() == 0 && updates.length() == 0 && deletes.length() == 0 {
     return []
   }
   let spec = self.entity_map[entity]
+  // Flush batch physical deletes first via `SetDeleteWithChange` (`F-06`)
+  if deletes.length() > 0 {
+    let del_ids : Array[String] = []
+    for d in deletes {
+      del_ids.push(d.0)
+    }
+    del_ids.sort_by(String::lexical_compare)
+    let del_op = @sql_compiler.compile_set_delete_with_change_op(
+      spec, "t.\"id\" = ANY($3::text[])",
+    )
+    let del_sql = match del_op {
+      @sql_compiler.SqlPlanOp::SetDeleteWithChange(sql~, ..) => sql
+      _ => ""
+    }
+    let _ = tx.query(del_sql, [
+      @driver.SqlValue::Int(tx.tx_id()),
+      @driver.SqlValue::Int(layer.to_int64()),
+      @driver.SqlValue::Text(encode_pg_text_array(del_ids)),
+    ]) catch {
+      err => raise map_tx_error(err, tx, during_commit=false)
+    }
+    self.record_executed_op_tag(del_op.op_tag())
+  }
+  if births.length() == 0 && updates.length() == 0 {
+    return []
+  }
   let cols = @sql_compiler.non_derived_columns(spec)
   let k = cols.length()
   let op = @sql_compiler.compile_fold_writeback_op(spec)
@@ -2737,7 +2825,19 @@ async fn Engine::flush_entity_fold_writeback_in_tx(
   }
 
   let rows = tx.query(sql, params) catch {
-    err => raise map_tx_error(err, tx, during_commit=false)
+    err => {
+      let mapped = map_tx_error(err, tx, during_commit=false)
+      // `F-07`: Concurrent `MatchKeyOrBorn` primary key `23505` race retries and converges to `on_existing`,
+      // while pure `MatchBorn` PK conflicts continue returning `DUPLICATE_PRIMARY_KEY:<Entity>` immediately.
+      match mapped {
+        EngineError::Refused(code~) if retryable_key_or_born_pk &&
+          code == "DUPLICATE_PRIMARY_KEY:\{entity}" =>
+          raise EngineError::DriverFailure(
+            message="RETRYABLE[23505_KEY_OR_BORN]:concurrent MatchKeyOrBorn primary key insert race on \{entity}",
+          )
+        _ => raise mapped
+      }
+    }
   }
   self.record_executed_op_tag(op.op_tag())
   let out : Array[(String, String, Int64)] = []
@@ -2770,6 +2870,7 @@ async fn Engine::execute_mixed_fold_set_publish_with_versions_in_tx(
   additive_set_branches~ : ReadOnlyArray[@sql_compiler.SetBranchSpec] = ReadOnlyArray::from_array([],
   ),
   extra_set_params~ : Array[@driver.SqlValue] = [],
+  retryable_key_or_born_pk~ : Bool = false,
 ) -> Array[(String, String, Int64)] raise EngineError {
   let spec = match self.entity_map.get(entity) {
     Some(s) => s
@@ -2863,7 +2964,17 @@ async fn Engine::execute_mixed_fold_set_publish_with_versions_in_tx(
     pub_params.push(p)
   }
   let rows = tx.query(pub_sql, pub_params) catch {
-    err => raise map_tx_error(err, tx, during_commit=false)
+    err => {
+      let mapped = map_tx_error(err, tx, during_commit=false)
+      match mapped {
+        EngineError::Refused(code~) if retryable_key_or_born_pk &&
+          code == "DUPLICATE_PRIMARY_KEY:\{entity}" =>
+          raise EngineError::DriverFailure(
+            message="RETRYABLE[23505_KEY_OR_BORN]:concurrent MatchKeyOrBorn primary key insert race on \{entity}",
+          )
+        _ => raise mapped
+      }
+    }
   }
   self.record_executed_op_tag(pub_op.op_tag())
   let out : Array[(String, String, Int64)] = []
@@ -2924,6 +3035,7 @@ async fn Engine::load_s0_snapshot_in_tx(
   tx : &@driver.TransactionConn,
   entities_needed : Array[String],
   scopes~ : Map[String, (String, Array[@driver.SqlValue])] = Map([]),
+  for_update_ents~ : Map[String, Bool] = Map([]),
 ) -> MemState raise EngineError {
   let lock_ord : Map[String, Int32] = Map([])
   for pair in self.plan.table_write_graph().entity_lock_order {
@@ -2952,7 +3064,11 @@ async fn Engine::load_s0_snapshot_in_tx(
       }
       None => ("", [])
     }
-    let op = @sql_compiler.compile_fold_read_locked_op(spec, where_clause~)
+    let op = @sql_compiler.compile_fold_read_locked_op(
+      spec,
+      where_clause~,
+      for_update=for_update_ents.contains(ent),
+    )
     let sql = match op {
       @sql_compiler.SqlPlanOp::FoldReadLocked(sql~, ..) => sql
       _ => ""
@@ -3126,7 +3242,8 @@ fn stmt_has_refuse_or_key_or_born(stmt : @ontology.TransitionStmt) -> Bool {
   match stmt {
     @ontology.TransitionStmt::Skip | @ontology.TransitionStmt::Patch(_) => false
     @ontology.TransitionStmt::Refuse(..)
-    | @ontology.TransitionStmt::KeyOrBornBranch(..) => true
+    | @ontology.TransitionStmt::KeyOrBornBranch(..)
+    | @ontology.TransitionStmt::Delete(_) => true
     @ontology.TransitionStmt::Branch(then_branch~, else_branch~, ..) =>
       stmt_has_refuse_or_key_or_born(then_branch) ||
       stmt_has_refuse_or_key_or_born(else_branch)
@@ -3149,7 +3266,8 @@ fn compile_simple_stmt_to_split_branches(
   match stmt {
     @ontology.TransitionStmt::Skip => Some(([], []))
     @ontology.TransitionStmt::Refuse(..)
-    | @ontology.TransitionStmt::KeyOrBornBranch(..) => None
+    | @ontology.TransitionStmt::KeyOrBornBranch(..)
+    | @ontology.TransitionStmt::Delete(_) => None
     @ontology.TransitionStmt::Patch(patches) => {
       let col_order : Array[String] = []
       let col_seen : Map[String, Bool] = Map([])
@@ -3357,6 +3475,9 @@ async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
   // before entering Mode B (fall back to Mode D if any cross-entity read has higher rank
   // than `mixed_ent` so `MixedFoldSetSinglePublish` never inverts `G_tbl` lock order).
   for fd in fold_decls {
+    if fd.deletes_row {
+      return false
+    }
     match fd.match_spec {
       @ontology.MatchSpec::MatchBorn(id_expr~)
       | @ontology.MatchSpec::MatchKeyOrBorn(id_expr~) =>
@@ -3590,6 +3711,9 @@ async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
     }
   }
 
+  let retryable_kob_pk = fold_res.key_or_born_birth_ents.contains(mixed_ent) &&
+    !fold_res.pure_born_birth_ents.contains(mixed_ent)
+
   // Statements 2 & 3: FoldStageUpsert + MixedFoldSetSinglePublish (with `$4+` bound set params
   // and full `_new_ver` propagation so `UpdatedVersion` issues 0 extra SELECTs, `DEF-C20-03`)
   let pub_rows = self.execute_mixed_fold_set_publish_with_versions_in_tx(
@@ -3601,6 +3725,7 @@ async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
     ReadOnlyArray::from_array(set_branches),
     additive_set_branches=ReadOnlyArray::from_array(additive_set_branches),
     extra_set_params=set_binder.params,
+    retryable_key_or_born_pk=retryable_kob_pk,
   )
   for pr in pub_rows {
     record_touched_row_and_version(
@@ -3957,6 +4082,9 @@ async fn Engine::execute_dispatch_body_in_tx(
   let all_reached_causes : Array[ReachedCauseRecord] = []
   let created_ids_by_ent : Map[String, Array[String]] = Map([])
   let touched_ids_by_ent : Map[String, Map[String, Bool]] = Map([])
+  let deleted_ids_by_ent : Map[String, Map[String, Bool]] = Map([])
+  let key_or_born_insert_ents : Map[String, Bool] = Map([])
+  let pure_born_insert_ents : Map[String, Bool] = Map([])
   let updated_max_version_by_ent : Map[String, Int64] = Map([])
   let tx_initial_state : Map[(String, String), String?] = Map([])
   let tx_entered_states : Map[(String, String, String), Bool] = Map([])
@@ -4181,15 +4309,19 @@ async fn Engine::execute_dispatch_body_in_tx(
           )
           for ep in c_plans {
             match ep {
-              FlatEntityExecPlan::Birth(entity~, ..)
-              | FlatEntityExecPlan::Update(entity~, ..) =>
+              FlatEntityExecPlan::Birth(entity~, ..) => {
+                tx_locked_entities[entity] = true
+                pure_born_insert_ents[entity] = true
+              }
+              FlatEntityExecPlan::Update(entity~, ..)
+              | FlatEntityExecPlan::Delete(entity~, ..) =>
                 tx_locked_entities[entity] = true
             }
           }
           let (c_used_r, c_trigs, c_entered, c_refusals) = self.execute_flat_entity_plans_in_tx(
             tx, layer, c_plans, reached, created_ids_by_ent, touched_ids_by_ent,
-            updated_max_version_by_ent, all_reached_causes, tx_initial_state, tx_entered_states,
-            tx_visited_states_by_row, tx_initial_col_vals,
+            deleted_ids_by_ent, updated_max_version_by_ent, all_reached_causes, tx_initial_state,
+            tx_entered_states, tx_visited_states_by_row, tx_initial_col_vals,
           )
           for rf in c_refusals {
             layer_fold_refusals.push(rf)
@@ -4489,10 +4621,17 @@ async fn Engine::execute_dispatch_body_in_tx(
           verify_runtime_layer_lock_footprint(
             layer, lp_opt, mode_d_decls, needed_ents, fold_scopes,
           )
+          let for_update_ents : Map[String, Bool] = Map([])
+          for ad in mode_d_decls {
+            if ad.decl.deletes_row {
+              for_update_ents[ad.decl.target_ent] = true
+            }
+          }
           let s0 = self.load_s0_snapshot_in_tx(
             tx,
             needed_ents,
             scopes=fold_scopes,
+            for_update_ents~,
           )
 
           let mode_d_ent_set : Map[String, Bool] = Map([])
@@ -4656,6 +4795,19 @@ async fn Engine::execute_dispatch_body_in_tx(
             for ent in sorted_touched {
               let births = fold_res.net_births.get(ent).unwrap_or([])
               let upds = fold_res.net_updates.get(ent).unwrap_or([])
+              let dels = fold_res.net_deletes.get(ent).unwrap_or([])
+              if fold_res.key_or_born_birth_ents.contains(ent) {
+                key_or_born_insert_ents[ent] = true
+              }
+              if fold_res.pure_born_birth_ents.contains(ent) {
+                pure_born_insert_ents[ent] = true
+              }
+              let retryable_kob_pk = fold_res.key_or_born_birth_ents.contains(
+                  ent,
+                ) &&
+                !fold_res.pure_born_birth_ents.contains(ent) &&
+                key_or_born_insert_ents.contains(ent) &&
+                !pure_born_insert_ents.contains(ent)
               let st_col_opt = self.entity_state_col.get(ent)
               let watch_cols = timer_watch_cols_for_entity(self, ent)
               for u in upds {
@@ -4725,8 +4877,28 @@ async fn Engine::execute_dispatch_body_in_tx(
                   None => created_ids_by_ent[ent] = [b.0]
                 }
               }
+              for d in dels {
+                match touched_ids_by_ent.get(ent) {
+                  Some(tm) => tm.remove(d.0)
+                  None => ()
+                }
+                match deleted_ids_by_ent.get(ent) {
+                  Some(dm) => dm[d.0] = true
+                  None => {
+                    let dm : Map[String, Bool] = Map([])
+                    dm[d.0] = true
+                    deleted_ids_by_ent[ent] = dm
+                  }
+                }
+              }
               let wb_rows = self.flush_entity_fold_writeback_in_tx(
-                tx, ent, layer, births, upds,
+                tx,
+                ent,
+                layer,
+                births,
+                upds,
+                deletes=dels,
+                retryable_key_or_born_pk=retryable_kob_pk,
               )
               for wbr in wb_rows {
                 record_touched_row_and_version(
@@ -4755,6 +4927,7 @@ async fn Engine::execute_dispatch_body_in_tx(
               fold_res.nxt,
               fold_res.net_births,
               fold_res.net_updates,
+              fold_res.net_deletes,
               touched_ids_by_ent,
               updated_max_version_by_ent,
               already_anchored_pairs,
@@ -4853,6 +5026,14 @@ async fn Engine::execute_dispatch_body_in_tx(
       if entity_participates_in_deferred_constraints(self, ent) {
         need_deferred_check = true
         break
+      }
+    }
+    if !need_deferred_check {
+      for ent, _ in deleted_ids_by_ent {
+        if entity_participates_in_deferred_constraints(self, ent) {
+          need_deferred_check = true
+          break
+        }
       }
     }
     if need_deferred_check {

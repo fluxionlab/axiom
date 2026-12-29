@@ -256,6 +256,20 @@ fn compute_layer_lock_footprint(
         None => ()
       }
     }
+    if d.deletes_row {
+      written_cols[@ontology.ColRef::new(d.target_ent, "id")] = true
+      match ctx.entities.get(d.target_ent) {
+        Some(sp) =>
+          for cdecl in sp.columns() {
+            match cdecl.role {
+              @ontology.ColumnRoleKind::Derived => ()
+              _ =>
+                written_cols[@ontology.ColRef::new(d.target_ent, cdecl.name)] = true
+            }
+          }
+        None => ()
+      }
+    }
     for rc in d.effective_r_cols {
       if ctx.derived_defs.contains(rc) {
         read_derived_cols[rc] = true
@@ -1265,12 +1279,39 @@ fn derive_isolation_levels(
               act.w_cols.length() > 0 ||
               act.fact_init_cols.length() > 0 ||
               act.pure_born() ||
-              act.key_or_born()
+              act.key_or_born() ||
+              act.deletes_row
             ) {
             if check_col_and_push(
                 @ontology.ColRef::new(act.target_ent, "_version"),
               ) {
               overlaps = true
+            }
+          }
+          if !overlaps && act.deletes_row {
+            if check_col_and_push(@ontology.ColRef::new(act.target_ent, "id")) {
+              overlaps = true
+            }
+            if !overlaps {
+              match ctx.entities.get(act.target_ent) {
+                Some(ent_spec) =>
+                  for cdecl in ent_spec.columns() {
+                    match cdecl.role {
+                      @ontology.ColumnRoleKind::Derived => ()
+                      _ => {
+                        let dcr = @ontology.ColRef::new(
+                          act.target_ent,
+                          cdecl.name,
+                        )
+                        if check_col_and_push(dcr) {
+                          overlaps = true
+                          break
+                        }
+                      }
+                    }
+                  }
+                None => ()
+              }
             }
           }
           if !overlaps && (act.pure_born() || act.key_or_born()) {
@@ -1322,8 +1363,9 @@ fn stmt_has_cross_row_read(
   own_ent : String,
 ) -> Bool {
   match stmt {
-    @ontology.TransitionStmt::Skip | @ontology.TransitionStmt::Refuse(..) =>
-      false
+    @ontology.TransitionStmt::Skip
+    | @ontology.TransitionStmt::Refuse(..)
+    | @ontology.TransitionStmt::Delete(_) => false
     @ontology.TransitionStmt::Patch(patches) => {
       for p in patches {
         match p.kind() {

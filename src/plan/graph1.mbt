@@ -46,6 +46,7 @@ priv struct NormDecl {
   effective_r_cols : ReadOnlyArray[@ontology.ColRef]
   entity_col_read_ents : ReadOnlyArray[String]
   pure_add : Bool
+  deletes_row : Bool
   order : @ontology.OrderSpec?
   binding_ordinal : Int32
   is_batch : Bool

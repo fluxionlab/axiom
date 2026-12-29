@@ -401,7 +401,9 @@ fn validate_timer_stmt_refs(
   allow_arg_field : Bool,
 ) -> Unit raise PlanError {
   match stmt {
-    @ontology.TransitionStmt::Skip | @ontology.TransitionStmt::Refuse(..) => ()
+    @ontology.TransitionStmt::Skip
+    | @ontology.TransitionStmt::Refuse(..)
+    | @ontology.TransitionStmt::Delete(_) => ()
     @ontology.TransitionStmt::Patch(patches) =>
       for p in patches {
         match p.kind() {
@@ -1079,7 +1081,9 @@ fn validate_ep_stmt_refs(
   allow_arg_field : Bool,
 ) -> Unit raise PlanError {
   match stmt {
-    @ontology.TransitionStmt::Skip | @ontology.TransitionStmt::Refuse(..) => ()
+    @ontology.TransitionStmt::Skip
+    | @ontology.TransitionStmt::Refuse(..)
+    | @ontology.TransitionStmt::Delete(_) => ()
     @ontology.TransitionStmt::Patch(patches) =>
       for p in patches {
         match p.kind() {

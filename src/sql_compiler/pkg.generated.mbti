@@ -93,13 +93,13 @@ pub fn compile_external_receipt_sequence_ddl() -> String
 
 pub fn compile_external_receipt_table_ddl() -> String
 
-pub fn compile_extremum_key_extract_cte(Int32, @ontology.EntitySpec, ReadOnlyArray[@ontology.FkPair]) -> String?
+pub fn compile_extremum_key_extract_cte(Int32, @ontology.EntitySpec, ReadOnlyArray[@ontology.FkPair], is_delete? : Bool) -> String?
 
 pub fn compile_extremum_recompute_sql(String, String, String, ReadOnlyArray[@ontology.FkPair], @ontology.ExtremumKind, String, String, @ontology.Expr?, Map[@ontology.ColRef, @ontology.ColumnValueType], Map[String, String]) -> String
 
 pub fn compile_extremum_refresh_op(String, String, String, ReadOnlyArray[@ontology.FkPair], @ontology.ExtremumKind, String, String, @ontology.Expr?, Map[@ontology.ColRef, @ontology.ColumnValueType], Map[String, String]) -> SqlPlanOp
 
-pub fn compile_fold_read_locked_op(@ontology.EntitySpec, where_clause? : String) -> SqlPlanOp
+pub fn compile_fold_read_locked_op(@ontology.EntitySpec, where_clause? : String, for_update? : Bool) -> SqlPlanOp
 
 pub fn compile_fold_stage_ddl(@ontology.EntitySpec) -> String
 
@@ -110,6 +110,8 @@ pub fn compile_fold_writeback_op(@ontology.EntitySpec) -> SqlPlanOp
 pub fn compile_group_agg_delta_op(String, String, String, ReadOnlyArray[@ontology.FkPair], @ontology.AggOp, Map[@ontology.ColRef, @ontology.ColumnValueType]) -> SqlPlanOp
 
 pub fn compile_group_agg_recompute_sql(String, String, String, ReadOnlyArray[@ontology.FkPair], @ontology.AggOp, @ontology.Expr?, Map[@ontology.ColRef, @ontology.ColumnValueType], Map[String, String]) -> String
+
+pub fn compile_group_anchor_from_src_delete_sql(String, String, ReadOnlyArray[NaturalKeyAnchorTarget], pre_ctes? : ReadOnlyArray[String], using_clause_sql? : String) -> String
 
 pub fn compile_group_anchor_from_src_update_sql(String, ReadOnlyArray[SetBranchSpec], ReadOnlyArray[NaturalKeyAnchorTarget], additive_branches? : ReadOnlyArray[SetBranchSpec], pre_ctes? : ReadOnlyArray[String], from_clause_sql? : String) -> String
 
@@ -147,11 +149,11 @@ pub fn compile_lookup_target_anchor_op(String, String, String, String) -> SqlPla
 
 pub fn compile_merged_host_ivm_delta_cte(Int32, Bool, @ontology.EntitySpec, String, ReadOnlyArray[HostGroupAggSpec], Map[@ontology.ColRef, @ontology.ColumnValueType]) -> String?
 
-pub fn compile_merged_host_multi_ivm_delta_cte(Int32, Bool, @ontology.EntitySpec, String, ReadOnlyArray[HostMultiKeyAggSpec], Map[@ontology.ColRef, @ontology.ColumnValueType], plan_opt? : @plan.CompiledPlan?, old_watch_cols? : ReadOnlyArray[String], emit_old_watch_json? : Bool) -> String?
+pub fn compile_merged_host_multi_ivm_delta_cte(Int32, Bool, @ontology.EntitySpec, String, ReadOnlyArray[HostMultiKeyAggSpec], Map[@ontology.ColRef, @ontology.ColumnValueType], plan_opt? : @plan.CompiledPlan?, old_watch_cols? : ReadOnlyArray[String], emit_old_watch_json? : Bool, is_delete? : Bool) -> String?
 
 pub fn compile_mixed_fold_set_single_publish_op(@ontology.EntitySpec, ReadOnlyArray[SetBranchSpec], additive_set_branches? : ReadOnlyArray[SetBranchSpec]) -> SqlPlanOp
 
-pub fn compile_ordered_lateral_lock_op(String, ref_col? : String, for_share? : Bool, ref_col_type? : @ontology.ColumnValueType) -> SqlPlanOp
+pub fn compile_ordered_lateral_lock_op(String, ref_col? : String, for_share? : Bool, for_update? : Bool, ref_col_type? : @ontology.ColumnValueType) -> SqlPlanOp
 
 pub fn compile_outbox_ack_batch_op() -> SqlPlanOp
 
@@ -183,9 +185,11 @@ pub fn compile_same_row_scalar_refresh_op(@plan.CompiledPlan, String) -> SqlPlan
 
 pub fn compile_set_birth_with_change_op(@ontology.EntitySpec, ivm_ctes? : ReadOnlyArray[String], ivm_host_entities? : ReadOnlyArray[String], kp_ctes? : ReadOnlyArray[String], kp_host_entities? : ReadOnlyArray[String], host_lock_order? : Map[String, Int32], return_state_col_idx? : Int32?, ivm_has_old_watch_json? : Bool) -> SqlPlanOp
 
+pub fn compile_set_delete_with_change_op(@ontology.EntitySpec, String, pre_ctes? : ReadOnlyArray[String], using_clause_sql? : String, ivm_ctes? : ReadOnlyArray[String], ivm_host_entities? : ReadOnlyArray[String], ext_key_ctes? : ReadOnlyArray[String], ext_key_tags? : ReadOnlyArray[String], kp_ctes? : ReadOnlyArray[String], kp_host_entities? : ReadOnlyArray[String], host_lock_order? : Map[String, Int32], return_old_cols? : ReadOnlyArray[(String, Int32)], ivm_has_old_watch_json? : Bool) -> SqlPlanOp
+
 pub fn compile_set_ivm_delta_cte(Int32, Bool, @ontology.EntitySpec, String, String, String, String, @ontology.AggOp, @ontology.Expr?, Map[@ontology.ColRef, @ontology.ColumnValueType], is_decimal? : Bool) -> String?
 
-pub fn compile_set_kp_delta_cte(Int32, Bool, @ontology.EntitySpec, @ontology.EntitySpec, Map[@ontology.ColRef, @ontology.ColumnValueType], @plan.CompiledPlan, old_watch_cols? : ReadOnlyArray[String], emit_old_watch_json? : Bool) -> String?
+pub fn compile_set_kp_delta_cte(Int32, Bool, @ontology.EntitySpec, @ontology.EntitySpec, Map[@ontology.ColRef, @ontology.ColumnValueType], @plan.CompiledPlan, old_watch_cols? : ReadOnlyArray[String], emit_old_watch_json? : Bool, is_delete? : Bool) -> String?
 
 pub fn compile_set_update_with_change_op(@ontology.EntitySpec, ReadOnlyArray[SetBranchSpec], additive_branches? : ReadOnlyArray[SetBranchSpec], pre_ctes? : ReadOnlyArray[String], from_clause_sql? : String, reached_specs? : ReadOnlyArray[SetReachedSpec], ivm_ctes? : ReadOnlyArray[String], ivm_host_entities? : ReadOnlyArray[String], ext_key_ctes? : ReadOnlyArray[String], ext_key_tags? : ReadOnlyArray[String], kp_ctes? : ReadOnlyArray[String], kp_host_entities? : ReadOnlyArray[String], host_lock_order? : Map[String, Int32], return_state_col_idx? : Int32?, return_cause_pk_sql? : String?, return_old_watch_cols? : ReadOnlyArray[(String, Int32)], ivm_has_old_watch_json? : Bool, extra_old_match_col? : String?) -> SqlPlanOp
 
@@ -313,6 +317,7 @@ pub(all) enum PlanOpTag {
   OrderedLateralLockTag
   SetBirthWithChangeTag
   SetUpdateWithChangeTag
+  SetDeleteWithChangeTag
   CrossTableWarSiblingCteTag
   FoldReadLockedTag
   FoldWriteBackWithChangeTag
@@ -403,6 +408,7 @@ pub(all) enum SqlPlanOp {
   OrderedLateralLock(entity~ : String, ref_col~ : String, for_share~ : Bool, sql~ : String)
   SetBirthWithChange(entity~ : String, sql~ : String)
   SetUpdateWithChange(entity~ : String, sql~ : String)
+  SetDeleteWithChange(entity~ : String, sql~ : String)
   CrossTableWarSiblingCte(entities~ : ReadOnlyArray[String], sql~ : String)
   FoldReadLocked(entity~ : String, sql~ : String)
   FoldWriteBackWithChange(entity~ : String, sql~ : String)

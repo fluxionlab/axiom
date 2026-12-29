@@ -130,13 +130,45 @@ pub fn[E, S, Vis] birth_state(
 }
 
 ///|
+/// Abstract target-owned row deletion token. Private fields ensure deletion tokens
+/// can ONLY be minted by the owning module holding `EntityAuthority[E]` (`F-06`).
+#derive(Eq, Debug)
+pub struct RowDelete {
+  priv owner_id : Int32
+  priv entity : String
+}
+
+///|
+pub fn RowDelete::owner_id(self : RowDelete) -> Int32 {
+  self.owner_id
+}
+
+///|
+pub fn RowDelete::entity(self : RowDelete) -> String {
+  self.entity
+}
+
+///|
+/// Mints a target-owned physical row deletion token for entity `E` (`F-06`).
+pub fn[E] delete_row(auth : EntityAuthority[E]) -> RowDelete {
+  { owner_id: auth.owner_id, entity: auth.entity_name, }
+}
+
+///|
+/// Mints a target-owned physical row deletion statement `TransitionStmt::Delete` (`F-06`).
+pub fn[E] delete_stmt(auth : EntityAuthority[E]) -> TransitionStmt {
+  TransitionStmt::Delete(delete_row(auth))
+}
+
+///|
 /// Closed transition body AST: single source of truth for static `W`, `R`, `fact_init_cols`,
-/// `to_states`, `pure_add`, and conditional refusal/birth branches.
+/// `to_states`, `pure_add`, `deletes_row`, and conditional refusal/birth branches.
 #derive(Eq, Debug)
 pub(all) enum TransitionStmt {
   Skip
   Refuse(code~ : String, branch_ordinal~ : Int32)
   Patch(ReadOnlyArray[FieldPatch])
+  Delete(RowDelete)
   Branch(
     cond~ : Expr,
     then_branch~ : TransitionStmt,
@@ -162,6 +194,7 @@ pub(all) struct BodyEffects {
   pure_add : Bool
   writes_state : Bool
   has_dynamic_state_write : Bool
+  deletes_row : Bool
   foreign_owner_writes : ReadOnlyArray[(String, Int32)]
   uses_external_input : Bool
 }
@@ -182,6 +215,7 @@ priv struct EffectAcc {
   mut all_pure_add : Bool
   mut writes_state : Bool
   mut has_dynamic_state_write : Bool
+  mut deletes_row : Bool
   foreign_owners : Array[(String, Int32)]
   mut uses_external_input : Bool
 }
@@ -301,6 +335,13 @@ fn EffectAcc::walk(
           }
         }
       }
+    Delete(del) => {
+      self.all_pure_add = false
+      self.deletes_row = true
+      if del.owner_id != expected_owner_id || del.entity != target_ent {
+        self.foreign_owners.push((del.entity, del.owner_id))
+      }
+    }
     Branch(cond~, then_branch~, else_branch~) => {
       self.add_read_expr(target_ent, cond)
       self.walk(
@@ -349,6 +390,7 @@ pub fn extract_body_effects(
     all_pure_add: true,
     writes_state: false,
     has_dynamic_state_write: false,
+    deletes_row: false,
     foreign_owners: [],
     uses_external_input: false,
   }
@@ -369,6 +411,7 @@ pub fn extract_body_effects(
     pure_add: acc.saw_patch && acc.all_pure_add,
     writes_state: acc.writes_state,
     has_dynamic_state_write: acc.has_dynamic_state_write,
+    deletes_row: acc.deletes_row,
     foreign_owner_writes: ReadOnlyArray::from_array(acc.foreign_owners),
     uses_external_input: acc.uses_external_input,
   }

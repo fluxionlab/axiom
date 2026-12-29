@@ -1860,11 +1860,11 @@ enum ScS31Host {
 
 ///|
 test "m03_s31 sql_compiler: 50-variant SqlPlanOp bijection, _Outbox_ & per-timer _timer_gen DDL, partial indexes, and async SQL ops" {
-  // 1. Verify 55-variant 1-to-1 bijection between SqlPlanOp and PlanOpTag
+  // 1. Verify 56-variant 1-to-1 bijection between SqlPlanOp and PlanOpTag
   let samples = @sql_compiler.all_sql_plan_op_variants_sample()
   let tags = @sql_compiler.all_plan_op_tags()
-  assert_eq(samples.length(), 55)
-  assert_eq(tags.length(), 55)
+  assert_eq(samples.length(), 56)
+  assert_eq(tags.length(), 56)
   let seen : Map[@sql_compiler.PlanOpTag, Bool] = Map([])
   for op in samples {
     let tg = op.op_tag()

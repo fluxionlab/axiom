@@ -25,6 +25,7 @@ fn mk_wb_runtime_decl(
     f_cols: Map([]),
     r_cols: Map([]),
     pure_add: false,
+    deletes_row: false,
     pure_born: false,
     key_or_born: false,
     order: None,

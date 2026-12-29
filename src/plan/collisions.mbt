@@ -355,6 +355,37 @@ fn check_abstract_layer(
         None => ()
       }
     }
+    if ex.decl.deletes_row {
+      let id_cr = @ontology.ColRef::new(ex.decl.target_ent, "id")
+      ws[id_cr] = true
+      match closure_map.get(id_cr) {
+        Some(closed) =>
+          for c in closed {
+            fs[c] = true
+          }
+        None => ()
+      }
+      match ctx.entities.get(ex.decl.target_ent) {
+        Some(ent_spec) =>
+          for cdecl in ent_spec.columns() {
+            match cdecl.role {
+              @ontology.ColumnRoleKind::Derived => ()
+              _ => {
+                let cr = @ontology.ColRef::new(ex.decl.target_ent, cdecl.name)
+                ws[cr] = true
+                match closure_map.get(cr) {
+                  Some(closed) =>
+                    for c in closed {
+                      fs[c] = true
+                    }
+                  None => ()
+                }
+              }
+            }
+          }
+        None => ()
+      }
+    }
     for r in ex.decl.effective_r_cols {
       rs[r] = true
       all_reads[r] = true

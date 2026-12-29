@@ -258,8 +258,9 @@ fn validate_partial_unique_where_expr(
 ///|
 fn stmt_uses_target_pk(stmt : @ontology.TransitionStmt) -> Bool {
   match stmt {
-    @ontology.TransitionStmt::Skip | @ontology.TransitionStmt::Refuse(..) =>
-      false
+    @ontology.TransitionStmt::Skip
+    | @ontology.TransitionStmt::Refuse(..)
+    | @ontology.TransitionStmt::Delete(_) => false
     @ontology.TransitionStmt::Patch(patches) => {
       for p in patches {
         match p.kind() {
@@ -540,6 +541,8 @@ fn validate_write_stmt(
   is_action : Bool,
   is_key_or_born : Bool,
   in_birth_ctx : Bool,
+  allow_delete : Bool,
+  expected_owner_id : Int32,
   cause_ent : String,
   target_ent : String,
   target_state_cols : Array[String],
@@ -549,6 +552,22 @@ fn validate_write_stmt(
 ) -> Unit raise PlanError {
   match stmt {
     @ontology.TransitionStmt::Skip | @ontology.TransitionStmt::Refuse(..) => ()
+    @ontology.TransitionStmt::Delete(del) => {
+      if del.owner_id() != expected_owner_id || del.entity() != target_ent {
+        raise PlanError::TargetOwnershipViolation(
+          decl=decl_name,
+          expected_entity=target_ent,
+          actual_entity=del.entity(),
+        )
+      }
+      if !allow_delete {
+        raise PlanError::DeleteForbidden(
+          decl=decl_name,
+          entity=target_ent,
+          reason="cannot delete inside MatchBorn, bare MatchKeyOrBorn, or KeyOrBornBranch.on_born branch",
+        )
+      }
+    }
     @ontology.TransitionStmt::Patch(patches) =>
       for p in patches {
         let mut is_st_col = false
@@ -633,22 +652,26 @@ fn validate_write_stmt(
         ctx, cond, is_action, cause_ent, target_ent, decl_name,
       )
       validate_write_stmt(
-        ctx, then_branch, is_action, is_key_or_born, in_birth_ctx, cause_ent, target_ent,
-        target_state_cols, decl_name, written_state_cols_seen, written_state_cols,
+        ctx, then_branch, is_action, is_key_or_born, in_birth_ctx, allow_delete,
+        expected_owner_id, cause_ent, target_ent, target_state_cols, decl_name, written_state_cols_seen,
+        written_state_cols,
       )
       validate_write_stmt(
-        ctx, else_branch, is_action, is_key_or_born, in_birth_ctx, cause_ent, target_ent,
-        target_state_cols, decl_name, written_state_cols_seen, written_state_cols,
+        ctx, else_branch, is_action, is_key_or_born, in_birth_ctx, allow_delete,
+        expected_owner_id, cause_ent, target_ent, target_state_cols, decl_name, written_state_cols_seen,
+        written_state_cols,
       )
     }
     @ontology.TransitionStmt::KeyOrBornBranch(on_born~, on_existing~) => {
       validate_write_stmt(
-        ctx, on_born, is_action, is_key_or_born, true, cause_ent, target_ent, target_state_cols,
-        decl_name, written_state_cols_seen, written_state_cols,
+        ctx, on_born, is_action, is_key_or_born, true, false, expected_owner_id,
+        cause_ent, target_ent, target_state_cols, decl_name, written_state_cols_seen,
+        written_state_cols,
       )
       validate_write_stmt(
-        ctx, on_existing, is_action, is_key_or_born, false, cause_ent, target_ent,
-        target_state_cols, decl_name, written_state_cols_seen, written_state_cols,
+        ctx, on_existing, is_action, is_key_or_born, false, true, expected_owner_id,
+        cause_ent, target_ent, target_state_cols, decl_name, written_state_cols_seen,
+        written_state_cols,
       )
     }
   }
@@ -929,8 +952,19 @@ fn normalize_and_validate_decl(
   let written_state_cols_seen : Map[String, Bool] = Map([])
   let written_state_cols : Array[String] = []
   validate_write_stmt(
-    ctx, body, is_action, is_key_or_born, is_pure_born, cause_ent, target_ent, target_state_cols,
-    name, written_state_cols_seen, written_state_cols,
+    ctx,
+    body,
+    is_action,
+    is_key_or_born,
+    is_pure_born,
+    !is_pure_born && !is_key_or_born,
+    target_spec.owner_id(),
+    cause_ent,
+    target_ent,
+    target_state_cols,
+    name,
+    written_state_cols_seen,
+    written_state_cols,
   )
   let effects = @ontology.extract_body_effects(
     target_spec.owner_id(),
@@ -947,6 +981,47 @@ fn normalize_and_validate_decl(
       expected_entity=target_ent,
       actual_entity=first.0,
     )
+  }
+
+  // `F-06`: Static safety prohibitions for physical row deletion:
+  // 1) Pure Fact / append-only entities (no mutable non-derived non-id column) cannot be deleted;
+  // 2) Parent entities referenced by any active incoming child foreign key cannot be deleted without cascade protection.
+  if effects.deletes_row {
+    let mut has_mutable_col = false
+    for c in target_spec.columns() {
+      if c.name == "id" {
+        continue
+      }
+      match c.role {
+        @ontology.ColumnRoleKind::Registered
+        | @ontology.ColumnRoleKind::State(..) => {
+          has_mutable_col = true
+          break
+        }
+        @ontology.ColumnRoleKind::Fact
+        | @ontology.ColumnRoleKind::ImmutableRef(..)
+        | @ontology.ColumnRoleKind::Derived => ()
+      }
+    }
+    if !has_mutable_col {
+      raise PlanError::DeleteForbidden(
+        decl=name,
+        entity=target_ent,
+        reason="cannot delete from pure Fact/append-only entity '\{target_ent}' (no mutable non-derived column)",
+      )
+    }
+    for child_ent_name in ctx.entity_names {
+      let child_spec = ctx.entities[child_ent_name]
+      for fk in child_spec.foreign_keys() {
+        if fk.target_entity == target_ent {
+          raise PlanError::DeleteForbidden(
+            decl=name,
+            entity=target_ent,
+            reason="cannot delete parent entity '\{target_ent}' referenced by active incoming foreign key '\{child_ent_name}.\{fk.child_fk_col}'",
+          )
+        }
+      }
+    }
   }
 
   if effects.fact_writes_on_existing.length() > 0 {
@@ -1363,8 +1438,9 @@ fn normalize_and_validate_decl(
   }
   fn collect_ec_stmt(stmt : @ontology.TransitionStmt) -> Unit {
     match stmt {
-      @ontology.TransitionStmt::Skip | @ontology.TransitionStmt::Refuse(..) =>
-        ()
+      @ontology.TransitionStmt::Skip
+      | @ontology.TransitionStmt::Refuse(..)
+      | @ontology.TransitionStmt::Delete(_) => ()
       @ontology.TransitionStmt::Patch(patches) =>
         for p in patches {
           match p.kind() {
@@ -1433,6 +1509,7 @@ fn normalize_and_validate_decl(
     effective_r_cols: ReadOnlyArray::from_array(r_list),
     entity_col_read_ents: ReadOnlyArray::from_array(ec_ents),
     pure_add: effects.pure_add && !is_pure_born && !is_key_or_born,
+    deletes_row: effects.deletes_row,
     order,
     binding_ordinal,
     is_batch,
@@ -1863,6 +1940,43 @@ pub fn compile_modules(
   // Fail-Closed validation, then validate vector indexes, policies, OutcomeSpecs, QuerySpecs,
   // Graph 1 derived sensitivity/visibility inheritance (`O1`), and `L_pc` privacy flows (`Q11`/`O2`).
   let erasure_plans = build_subject_erasure_plans(ctx)
+  // `F-06` (`L-04`): Statically forbid physical row deletion on any `subject_entity` or
+  // `subject_path` / descendant intermediate hop entity relied upon by `SubjectErasurePlan`
+  // (including single-hop conventions without explicit physical FK) so `erase_subject` can
+  // never lose reachability to child PII.
+  let protected_erasure_ents : Map[String, String] = Map([])
+  for ep in erasure_plans {
+    if !protected_erasure_ents.contains(ep.subject_entity) {
+      protected_erasure_ents[ep.subject_entity] = "subject_entity of SubjectErasurePlan('\{ep.subject_entity}')"
+    }
+    for tgt in ep.targets {
+      for hop in tgt.path_hops {
+        if !protected_erasure_ents.contains(hop.to_entity) {
+          protected_erasure_ents[hop.to_entity] = "subject_path hop target of '\{tgt.entity}' in SubjectErasurePlan('\{ep.subject_entity}')"
+        }
+      }
+    }
+    for dpath in ep.guarded_descendant_paths {
+      for hop in dpath {
+        if !protected_erasure_ents.contains(hop.to_entity) {
+          protected_erasure_ents[hop.to_entity] = "descendant path hop target in SubjectErasurePlan('\{ep.subject_entity}')"
+        }
+      }
+    }
+  }
+  for d in all_norm_decls {
+    if d.deletes_row {
+      match protected_erasure_ents.get(d.target_ent) {
+        Some(why) =>
+          raise PlanError::DeleteForbidden(
+            decl=d.name,
+            entity=d.target_ent,
+            reason="cannot delete entity '\{d.target_ent}' because it is depended on as \{why}",
+          )
+        None => ()
+      }
+    }
+  }
   let subject_entities : Array[String] = []
   for ep in erasure_plans {
     subject_entities.push(ep.subject_entity)

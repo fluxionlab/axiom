@@ -14,6 +14,7 @@ pub(all) enum SqlPlanOp {
   )
   SetBirthWithChange(entity~ : String, sql~ : String)
   SetUpdateWithChange(entity~ : String, sql~ : String)
+  SetDeleteWithChange(entity~ : String, sql~ : String)
   CrossTableWarSiblingCte(entities~ : ReadOnlyArray[String], sql~ : String)
   FoldReadLocked(entity~ : String, sql~ : String)
   FoldWriteBackWithChange(entity~ : String, sql~ : String)
@@ -141,6 +142,7 @@ pub(all) enum PlanOpTag {
   OrderedLateralLockTag
   SetBirthWithChangeTag
   SetUpdateWithChangeTag
+  SetDeleteWithChangeTag
   CrossTableWarSiblingCteTag
   FoldReadLockedTag
   FoldWriteBackWithChangeTag
@@ -202,6 +204,7 @@ pub fn SqlPlanOp::op_tag(self : SqlPlanOp) -> PlanOpTag {
     SqlPlanOp::OrderedLateralLock(..) => PlanOpTag::OrderedLateralLockTag
     SqlPlanOp::SetBirthWithChange(..) => PlanOpTag::SetBirthWithChangeTag
     SqlPlanOp::SetUpdateWithChange(..) => PlanOpTag::SetUpdateWithChangeTag
+    SqlPlanOp::SetDeleteWithChange(..) => PlanOpTag::SetDeleteWithChangeTag
     SqlPlanOp::CrossTableWarSiblingCte(..) =>
       PlanOpTag::CrossTableWarSiblingCteTag
     SqlPlanOp::FoldReadLocked(..) => PlanOpTag::FoldReadLockedTag
@@ -305,6 +308,10 @@ pub fn all_sql_plan_op_variants_sample() -> ReadOnlyArray[SqlPlanOp] {
     SqlPlanOp::SetUpdateWithChange(
       entity="sample",
       sql="WITH upd AS (UPDATE \"sample\" AS t SET \"_version\" = t.\"_version\" + 1 WHERE t.\"id\" = ANY($1::text[]) RETURNING OLD.\"id\" AS _row_id) SELECT _row_id FROM upd",
+    ),
+    SqlPlanOp::SetDeleteWithChange(
+      entity="sample",
+      sql="WITH del AS (DELETE FROM \"sample\" AS t WHERE t.\"id\" = ANY($1::text[]) RETURNING OLD.\"id\" AS _row_id, OLD.\"_version\" AS _new_ver) SELECT _row_id, _new_ver FROM del",
     ),
     SqlPlanOp::CrossTableWarSiblingCte(
       entities=ReadOnlyArray::from_array(["a", "b"]),
@@ -529,6 +536,7 @@ pub fn all_plan_op_tags() -> ReadOnlyArray[PlanOpTag] {
     PlanOpTag::OrderedLateralLockTag,
     PlanOpTag::SetBirthWithChangeTag,
     PlanOpTag::SetUpdateWithChangeTag,
+    PlanOpTag::SetDeleteWithChangeTag,
     PlanOpTag::CrossTableWarSiblingCteTag,
     PlanOpTag::FoldReadLockedTag,
     PlanOpTag::FoldWriteBackWithChangeTag,

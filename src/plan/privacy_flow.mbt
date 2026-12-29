@@ -596,8 +596,9 @@ fn expr_confidentiality_label(
 /// (i.e. neither `Skip` nor `Refuse` is reachable, so `_version` always increments symmetrically).
 fn stmt_always_patches_target(stmt : @ontology.TransitionStmt) -> Bool {
   match stmt {
-    @ontology.TransitionStmt::Skip | @ontology.TransitionStmt::Refuse(..) =>
-      false
+    @ontology.TransitionStmt::Skip
+    | @ontology.TransitionStmt::Refuse(..)
+    | @ontology.TransitionStmt::Delete(_) => false
     @ontology.TransitionStmt::Patch(patches) => patches.length() > 0
     @ontology.TransitionStmt::Branch(then_branch~, else_branch~, ..) =>
       stmt_always_patches_target(then_branch) &&
@@ -902,7 +903,9 @@ fn check_no_unfiltered_entity_col_in_stmt(
   declassified : Map[@ontology.ColRef, Bool],
 ) -> Unit raise PlanError {
   match stmt {
-    @ontology.TransitionStmt::Skip | @ontology.TransitionStmt::Refuse(..) => ()
+    @ontology.TransitionStmt::Skip
+    | @ontology.TransitionStmt::Refuse(..)
+    | @ontology.TransitionStmt::Delete(_) => ()
     @ontology.TransitionStmt::Patch(patches) =>
       for p in patches {
         match p.kind() {
@@ -1080,6 +1083,95 @@ fn check_stmt_privacy_flow(
           reason="decl '\{decl_name}' emits public refusal code '\{code}' under confidential control-flow label L_pc=\{pc.describe()}",
         )
       }
+    @ontology.TransitionStmt::Delete(_) => {
+      // `F-06`: Physical deletion destroys row existence and every non-derived column,
+      // and propagates negative deltas across Graph 1 derived closure `closure_map`.
+      // Ambient `L_pc` MUST flow to row existence, `"id"`, `"_version"`, every non-derived
+      // column on `target_ent`, and every downstream derived column.
+      FlowAcc::bump_ent(acc.entity_update_pc, target_ent, pc)
+      let exist_lbl = entity_existence_label(all_policies, target_ent)
+      if !pc.flows_to(exist_lbl) {
+        raise PlanError::ImplicitConfidentialControlFlowLeak(
+          interaction=inter_name,
+          reason="decl '\{decl_name}' conditionally deletes row in entity '\{target_ent}' (existence label \{exist_lbl.describe()}) under confidential control-flow label L_pc=\{pc.describe()}",
+        )
+      }
+      let id_lbl = target_col_confidentiality_label(
+        ctx, all_policies, target_ent, "id",
+      )
+      if !pc.flows_to(id_lbl) {
+        raise PlanError::ImplicitConfidentialControlFlowLeak(
+          interaction=inter_name,
+          reason="decl '\{decl_name}' deletes '\{target_ent}.id' (\{id_lbl.describe()}) under confidential control-flow label L_pc=\{pc.describe()}",
+        )
+      }
+      let ver_lbl = entity_version_label(ctx, all_policies, target_ent)
+      if !pc.flows_to(ver_lbl) {
+        raise PlanError::ImplicitConfidentialControlFlowLeak(
+          interaction=inter_name,
+          reason="decl '\{decl_name}' deletes row affecting observable _version on '\{target_ent}' (\{ver_lbl.describe()}) under confidential control-flow label L_pc=\{pc.describe()}",
+        )
+      }
+      let id_cr = @ontology.ColRef::new(target_ent, "id")
+      acc.bump_col(id_cr, pc)
+      for dcol in closure_map.get(id_cr).unwrap_or([]) {
+        acc.bump_col(dcol, pc)
+        let d_lbl = target_col_confidentiality_label(
+          ctx,
+          all_policies,
+          dcol.entity,
+          dcol.col,
+        )
+        if pc.vis_level > d_lbl.vis_level ||
+          (pc.owners.length() > 0 && d_lbl.owners.length() == 0) {
+          raise PlanError::ImplicitConfidentialControlFlowLeak(
+            interaction=inter_name,
+            reason="decl '\{decl_name}' deletes '\{target_ent}' (L_pc=\{pc.describe()}) flowing via Graph 1 into derived column '\{dcol.entity}.\{dcol.col}' (\{d_lbl.describe()})",
+          )
+        }
+      }
+      match ctx.entities.get(target_ent) {
+        Some(ent_spec) =>
+          for c in ent_spec.columns() {
+            match c.role {
+              @ontology.ColumnRoleKind::Derived => ()
+              _ => {
+                let tgt_lbl = target_col_confidentiality_label(
+                  ctx,
+                  all_policies,
+                  target_ent,
+                  c.name,
+                )
+                if !pc.flows_to(tgt_lbl) {
+                  raise PlanError::ImplicitConfidentialControlFlowLeak(
+                    interaction=inter_name,
+                    reason="decl '\{decl_name}' deletes '\{target_ent}.\{c.name}' (\{tgt_lbl.describe()}) under confidential control-flow label L_pc=\{pc.describe()}",
+                  )
+                }
+                let src_cr = @ontology.ColRef::new(target_ent, c.name)
+                acc.bump_col(src_cr, pc)
+                for dcol in closure_map.get(src_cr).unwrap_or([]) {
+                  acc.bump_col(dcol, pc)
+                  let d_lbl = target_col_confidentiality_label(
+                    ctx,
+                    all_policies,
+                    dcol.entity,
+                    dcol.col,
+                  )
+                  if pc.vis_level > d_lbl.vis_level ||
+                    (pc.owners.length() > 0 && d_lbl.owners.length() == 0) {
+                    raise PlanError::ImplicitConfidentialControlFlowLeak(
+                      interaction=inter_name,
+                      reason="decl '\{decl_name}' deletes '\{target_ent}.\{c.name}' (L_pc=\{pc.describe()}) flowing via Graph 1 into derived column '\{dcol.entity}.\{dcol.col}' (\{d_lbl.describe()})",
+                    )
+                  }
+                }
+              }
+            }
+          }
+        None => ()
+      }
+    }
     @ontology.TransitionStmt::Patch(patches) => {
       // `DEF-C8-02`: Even an empty `Patch([])` on a birth-capable track (`MatchBorn` or
       // `MatchKeyOrBorn` outside `KeyOrBornBranch`) inserts a new row and triggers `Born` /

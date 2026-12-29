@@ -77,6 +77,7 @@ pub(all) suberror PlanError {
   OutboxColumnNotVisible(outbox~ : String, entity~ : String, col~ : String)
   ExternalProcessColumnNotVisible(process~ : String, entity~ : String, col~ : String)
   InvalidPersonalSubjectPath(entity~ : String, col~ : String, subject_entity~ : String, reason~ : String)
+  DeleteForbidden(decl~ : String, entity~ : String, reason~ : String)
 }
 
 // Types and methods

@@ -121,4 +121,5 @@ pub(all) suberror PlanError {
     subject_entity~ : String,
     reason~ : String,
   )
+  DeleteForbidden(decl~ : String, entity~ : String, reason~ : String)
 }

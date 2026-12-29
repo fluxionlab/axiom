@@ -53,6 +53,25 @@ fn MemState::clone(self : MemState) -> MemState {
 }
 
 ///|
+fn MemState::remove_row(self : MemState, ent : String, rid : String) -> Unit {
+  match self.tables.get(ent) {
+    Some(rows) => {
+      rows.remove(rid)
+      let to_rm : Array[(String, String, String)] = []
+      for k, _ in self.null_poisoned_add_cols {
+        if k.0 == ent && k.1 == rid {
+          to_rm.push(k)
+        }
+      }
+      for k in to_rm {
+        self.null_poisoned_add_cols.remove(k)
+      }
+    }
+    None => ()
+  }
+}
+
+///|
 fn MemState::get_row(
   self : MemState,
   ent : String,
@@ -1853,6 +1872,7 @@ priv enum StmtEvalOutcome {
   Skipped
   Refused(code~ : String, branch_ordinal~ : Int32)
   Applied(Array[(String, String, PatchOpVal)])
+  Deleted(entity~ : String)
 }
 
 ///|
@@ -1866,6 +1886,8 @@ fn eval_stmt_checked(
     @ontology.TransitionStmt::Skip => StmtEvalOutcome::Skipped
     @ontology.TransitionStmt::Refuse(code~, branch_ordinal~) =>
       StmtEvalOutcome::Refused(code~, branch_ordinal~)
+    @ontology.TransitionStmt::Delete(del) =>
+      StmtEvalOutcome::Deleted(entity=del.entity())
     @ontology.TransitionStmt::Patch(patches) => {
       let out : Array[(String, String, PatchOpVal)] = []
       for p in patches {

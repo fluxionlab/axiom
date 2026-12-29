@@ -35,6 +35,10 @@ pub fn[E, V, R, Vis] cause_field_expr(Field[E, V, R, Vis]) -> Expr
 
 pub fn[E, Cols] define_entity(E, String, (FieldMinter[E]) -> Cols) -> (EntityAuthority[E], Entity[E], Cols)
 
+pub fn[E] delete_row(EntityAuthority[E]) -> RowDelete
+
+pub fn[E] delete_stmt(EntityAuthority[E]) -> TransitionStmt
+
 pub fn expr_has_cross_row_or_entity_read(Expr, String) -> Bool
 
 pub fn expr_json_object(Array[(String, Expr)]) -> Expr
@@ -139,6 +143,7 @@ pub(all) struct BodyEffects {
   pure_add : Bool
   writes_state : Bool
   has_dynamic_state_write : Bool
+  deletes_row : Bool
   foreign_owner_writes : ReadOnlyArray[(String, Int32)]
   uses_external_input : Bool
 }
@@ -675,6 +680,13 @@ pub(all) enum RoundingMode {
   Truncate
 }
 
+#derive(Eq, @debug.Debug)
+pub struct RowDelete {
+  // private fields
+}
+pub fn RowDelete::entity(Self) -> String
+pub fn RowDelete::owner_id(Self) -> Int32
+
 #derive(Eq, Hash, @debug.Debug)
 pub(all) enum ScalarRef {
   ParamScalar(String)
@@ -775,6 +787,7 @@ pub(all) enum TransitionStmt {
   Skip
   Refuse(code~ : String, branch_ordinal~ : Int32)
   Patch(ReadOnlyArray[FieldPatch])
+  Delete(RowDelete)
   Branch(cond~ : Expr, then_branch~ : TransitionStmt, else_branch~ : TransitionStmt)
   KeyOrBornBranch(on_born~ : TransitionStmt, on_existing~ : TransitionStmt)
 }

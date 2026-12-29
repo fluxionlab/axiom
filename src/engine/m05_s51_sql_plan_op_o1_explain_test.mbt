@@ -1,10 +1,10 @@
 ///|
-/// `M-05 / S5.1` Exhaustive `SqlPlanOp::op_tag` 55/55 Real-Execution, `O(1)` Scale-Constancy
+/// `M-05 / S5.1` Exhaustive `SqlPlanOp::op_tag` 56/56 Real-Execution, `O(1)` Scale-Constancy
 /// ($N, M \in \{1, 20, 1000\}$), and 5,000-Row PG 18.7 `EXPLAIN (COSTS OFF)` (`default` &
 /// `force_generic_plan`) `0 Seq Scan` Full Contract Suite (Core Goal 2, Class B).
 ///
 /// Hard assertions verified on real PostgreSQL 18.7 (`native` + `js`):
-/// 1. 100% (`55/55`, `unexecuted_tags == []`) of `@sql_compiler.all_plan_op_tags()` are
+/// 1. 100% (`56/56`, `unexecuted_tags == []`) of `@sql_compiler.all_plan_op_tags()` are
 ///    genuinely executed against PostgreSQL 18.7 via `Engine::executed_op_tags()`;
 /// 2. Every write, IVM, fold, mixed-publish, WAR-CTE, Rule-6, deferred-constraint, idempotency,
 ///    read/cursor/group-by/nearest, outbox, timer, receipt, external-process, and erasure
@@ -354,6 +354,10 @@ async test "m05_s51_sql_plan_op_55_of_55_o1_scale_and_5k_explain_zero_seq_scan" 
       from_states=Some(["active"]),
       body=@ontology.patch_stmt([@ontology.patch_state(auth_c, c_st, "done")]),
     )
+    let tc_del = auth_c.export_transition(
+      "tc_del",
+      body=@ontology.delete_stmt(auth_c),
+    )
     // Mode D scoped batch fold on `op55_fitem` -> `FoldReadLocked` (Index Scan `0 Seq Scan`!) +
     // `FoldWriteBackWithChange` + `IvmCountSumDelta` (`op55_fhost.cnt`) + `IvmKeyedProjectionMerge` (`op55_fkp.k_cnt`)!
     let b_fh = auth_fh.export_birth("b_fh", body=@ontology.patch_stmt([]))
@@ -694,6 +698,21 @@ async test "m05_s51_sql_plan_op_55_of_55_o1_scale_and_5k_explain_zero_seq_scan" 
             ],
           ),
           @ontology.InteractionDecl::new(
+            "delete_children",
+            params=[deact_param("parent_id", @ontology.ColumnValueType::Text)],
+            actions=[
+              @ontology.bind_action(
+                "adc",
+                tc_del,
+                match_spec=@ontology.MatchSpec::MatchByColEq(
+                  target_col="parent_id",
+                  scalar=@ontology.ScalarRef::ParamScalar("parent_id"),
+                  extra_filter=None,
+                ),
+              ),
+            ],
+          ),
+          @ontology.InteractionDecl::new(
             "mk_dia",
             params=[
               deact_param("root_id", @ontology.ColumnValueType::Text),
@@ -795,6 +814,7 @@ async test "m05_s51_sql_plan_op_55_of_55_o1_scale_and_5k_explain_zero_seq_scan" 
     // reverse Lookup, gate + deferred constraint, and Rule-6 diamond!
     let set_birth_snaps : Array[@driver.SqlCountSnapshot] = []
     let set_upd_snaps : Array[@driver.SqlCountSnapshot] = []
+    let set_del_snaps : Array[@driver.SqlCountSnapshot] = []
     let fold_birth_snaps : Array[@driver.SqlCountSnapshot] = []
     let rev_lookup_snaps : Array[@driver.SqlCountSnapshot] = []
     let gate_def_snaps : Array[@driver.SqlCountSnapshot] = []
@@ -874,6 +894,16 @@ async test "m05_s51_sql_plan_op_55_of_55_o1_scale_and_5k_explain_zero_seq_scan" 
       )
       gate_def_snaps.push(cnt_a.snapshot())
 
+      // Mode C set delete (`OrderedLateralLock(FOR UPDATE)` + `SetDeleteWithChange` + IVM decrement)
+      cnt_a.reset()
+      let _ = eng_a.dispatch(
+        "delete_children",
+        input=@engine.DispatchInput::new(
+          params=Map([("parent_id", @driver.SqlValue::Text(pid_set))]),
+        ),
+      )
+      set_del_snaps.push(cnt_a.snapshot())
+
       // Mode D fold birth (`FoldReadLocked` + `FoldWriteBackWithChange` + `IvmCountSumDelta` + `IvmKeyedProjectionMerge`)
       let pid_fold = "fh_fold_\{m_size}"
       let grp_fold = "g_fold_\{m_size}"
@@ -938,6 +968,13 @@ async test "m05_s51_sql_plan_op_55_of_55_o1_scale_and_5k_explain_zero_seq_scan" 
       set_upd_snaps[0],
       set_upd_snaps[1],
       set_upd_snaps[2],
+      expected_tx=1,
+    )
+    op55_assert_const_metrics(
+      "ModeC_SetDelete",
+      set_del_snaps[0],
+      set_del_snaps[1],
+      set_del_snaps[2],
       expected_tx=1,
     )
     op55_assert_const_metrics(
@@ -1935,9 +1972,10 @@ async test "m05_s51_sql_plan_op_55_of_55_o1_scale_and_5k_explain_zero_seq_scan" 
     op55_merge_tags(executed_all, eng_d)
 
     // =========================================================================
-    // HARD EXHAUSTIVENESS ASSERTION: 55/55 (100%) PlanOpTag REAL EXECUTION!
+    // HARD EXHAUSTIVENESS ASSERTION: 56/56 (100%) PlanOpTag REAL EXECUTION!
     // =========================================================================
     let all_tags = @sql_compiler.all_plan_op_tags()
+    assert_eq(all_tags.length(), 56)
     let unexecuted : Array[@sql_compiler.PlanOpTag] = []
     for tag in all_tags {
       if !executed_all.contains(tag) {
@@ -2090,6 +2128,12 @@ async test "m05_s51_sql_plan_op_55_of_55_o1_scale_and_5k_explain_zero_seq_scan" 
       "complete_children",
       input=@engine.DispatchInput::new(
         params=Map([("parent_id", @driver.SqlValue::Text("bg_p_00010"))]),
+      ),
+    )
+    let _ = eng_a.dispatch(
+      "delete_children",
+      input=@engine.DispatchInput::new(
+        params=Map([("parent_id", @driver.SqlValue::Text("bg_p_00012"))]),
       ),
     )
     let _ = eng_a.dispatch(

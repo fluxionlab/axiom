@@ -106,6 +106,12 @@ fn n4c_cannot_construct_entity_authority_literal() -> @ontology.EntityAuthority[
 }
 
 ///|
+/// N4d: External module cannot construct abstract `RowDelete` literal directly (`F-06`).
+fn n4d_cannot_construct_row_delete_literal() -> @ontology.RowDelete {
+  @ontology.RowDelete::{ owner_id: 1, entity: "Order" } //! 4033 4036
+}
+
+///|
 /// N5a: External module cannot invoke `@kernel.Cap`-gated ontology internal extractor.
 fn n5a_cannot_call_ontology_internal_without_cap() -> Int32 {
   @ontology.authority_owner_id_internal(0, local_auth) //! 4014

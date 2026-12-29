@@ -36,11 +36,18 @@ pub fn compile_ordered_lateral_lock_op(
   entity : String,
   ref_col~ : String = "id",
   for_share~ : Bool = false,
+  for_update~ : Bool = false,
   ref_col_type~ : @ontology.ColumnValueType = @ontology.ColumnValueType::Text,
 ) -> SqlPlanOp {
   let tbl = quote_pg_ident(entity)
   let rcol = quote_pg_ident(ref_col)
-  let lock_mode = if for_share { "FOR SHARE" } else { "FOR NO KEY UPDATE" }
+  let lock_mode = if for_share {
+    "FOR SHARE"
+  } else if for_update {
+    "FOR UPDATE"
+  } else {
+    "FOR NO KEY UPDATE"
+  }
   let arr_ty = pg_array_type(ref_col_type)
   let coll = match ref_col_type {
     @ontology.ColumnValueType::Text => " COLLATE \"C\""
@@ -55,6 +62,7 @@ pub fn compile_ordered_lateral_lock_op(
 pub fn compile_fold_read_locked_op(
   spec : @ontology.EntitySpec,
   where_clause~ : String = "",
+  for_update~ : Bool = false,
 ) -> SqlPlanOp {
   let tbl = quote_pg_ident(spec.name())
   let cols_buf = StringBuilder()
@@ -68,7 +76,8 @@ pub fn compile_fold_read_locked_op(
   } else {
     ""
   }
-  let sql = "SELECT \{cols_buf.to_string()} FROM \{tbl}\{where_sql} ORDER BY \"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE"
+  let lock_mode = if for_update { "FOR UPDATE" } else { "FOR NO KEY UPDATE" }
+  let sql = "SELECT \{cols_buf.to_string()} FROM \{tbl}\{where_sql} ORDER BY \"id\" COLLATE \"C\" ASC \{lock_mode}"
   SqlPlanOp::FoldReadLocked(entity=spec.name(), sql~)
 }
 
@@ -722,6 +731,201 @@ pub fn compile_set_update_with_change_op(
     buf.write_string(" ORDER BY _ivm_host_ent NULLS FIRST, _row_id ASC")
   }
   SqlPlanOp::SetUpdateWithChange(entity=spec.name(), sql=buf.to_string())
+}
+
+///|
+/// Helper: builds `RETURNING OLD.*` and non-Secret non-derived column `_Change_` projection
+/// values for physical row deletion (`old_val = OLD.<col>::text, new_val = NULL`, skipping `Secret`, `F-06`).
+fn build_full_delete_returning_and_change_values(
+  cols : ReadOnlyArray[@ontology.ColumnDecl],
+  alias_prefix : String,
+) -> (String, String) {
+  let ret_del = StringBuilder()
+  let vals_del = StringBuilder()
+  ret_del.write_string("OLD.\"id\" AS _row_id, OLD.\"_version\" AS _new_ver")
+  let mut chg_count = 0
+  for i = 0; i < cols.length(); i = i + 1 {
+    let c = cols[i]
+    let q = quote_pg_ident(c.name)
+    let lit = quote_pg_literal(c.name)
+    let old_col = "_old_\{i}"
+    ret_del.write_string(", OLD.\{q} AS \{old_col}")
+    let is_secret = match c.sensitivity {
+      @ontology.FieldSensitivity::Secret => true
+      @ontology.FieldSensitivity::Public
+      | @ontology.FieldSensitivity::Personal(..) => false
+    }
+    if !is_secret {
+      if chg_count > 0 {
+        vals_del.write_string(", ")
+      }
+      vals_del.write_string("(\{lit}, \{alias_prefix}.\{old_col}::text)")
+      chg_count = chg_count + 1
+    }
+  }
+  (ret_del.to_string(), vals_del.to_string())
+}
+
+///|
+/// Compiles a single-table set `DELETE ... RETURNING OLD.*` + `_Change_` op (`F-06`, `D-06.1`),
+/// optionally embedding cross-table negative IVM delta CTEs (`GroupAggregate`, `KeyedProjection`)
+/// and `Extremum` old-key extraction CTEs so the entire delete + IVM layer runs in `O(1)` SQL.
+/// Bound params: `$1` = `tx_id`, `$2` = `layer`, plus any `$3+` referenced by `where_sql` / `pre_ctes`.
+pub fn compile_set_delete_with_change_op(
+  spec : @ontology.EntitySpec,
+  where_sql : String,
+  pre_ctes~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
+  using_clause_sql~ : String = "",
+  ivm_ctes~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
+  ivm_host_entities~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
+  ext_key_ctes~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
+  ext_key_tags~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
+  kp_ctes~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
+  kp_host_entities~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
+  host_lock_order~ : Map[String, Int32] = Map([]),
+  return_old_cols~ : ReadOnlyArray[(String, Int32)] = ReadOnlyArray::from_array([],
+  ),
+  ivm_has_old_watch_json~ : Bool = false,
+) -> SqlPlanOp {
+  let cols = non_derived_columns(spec)
+  let tbl = quote_pg_ident(spec.name())
+  let ent_lit = quote_pg_literal(spec.name())
+  let (ret_del, vals_del) = build_full_delete_returning_and_change_values(
+    cols, "u",
+  )
+
+  let buf = StringBuilder()
+  buf.write_string("WITH ")
+  for i = 0; i < pre_ctes.length(); i = i + 1 {
+    buf.write_string(pre_ctes[i])
+    buf.write_string(", ")
+  }
+  buf.write_string("del AS (DELETE FROM \{tbl} AS t")
+  if using_clause_sql.length() > 0 {
+    buf.write_string(" ")
+    buf.write_string(using_clause_sql)
+  }
+  buf.write_string(" WHERE (\{where_sql}) RETURNING \{ret_del})")
+  if spec.record_changes() && vals_del.length() > 0 {
+    buf.write_string(
+      ", chg AS (INSERT INTO \"_Change_\" (\"tx_id\", \"layer\", \"entity\", \"row_id\", \"col_name\", \"old_val\", \"new_val\") SELECT $1::bigint, $2::integer, \{ent_lit}, u._row_id, c.col_name, c.old_val, NULL::text FROM del AS u CROSS JOIN LATERAL (VALUES \{vals_del}) AS c(col_name, old_val) WHERE c.old_val IS NOT NULL)",
+    )
+  } else {
+    buf.write_string(
+      ", _noop_chg AS (SELECT $1::bigint AS _tx, $2::integer AS _ly WHERE FALSE)",
+    )
+  }
+
+  let merged_inline : Array[(String, Bool, Int32)] = []
+  for i = 0; i < ivm_ctes.length(); i = i + 1 {
+    let hent = if i < ivm_host_entities.length() {
+      ivm_host_entities[i]
+    } else {
+      ""
+    }
+    merged_inline.push((hent, false, i))
+  }
+  for k = 0; k < kp_ctes.length(); k = k + 1 {
+    let kent = if k < kp_host_entities.length() {
+      kp_host_entities[k]
+    } else {
+      ""
+    }
+    merged_inline.push((kent, true, k))
+  }
+  merged_inline.sort_by(fn(a, b) {
+    let oa = host_lock_order.get(a.0).unwrap_or(999999)
+    let ob = host_lock_order.get(b.0).unwrap_or(999999)
+    let c = oa.compare(ob)
+    if c != 0 {
+      c
+    } else {
+      let c2 = a.0.lexical_compare(b.0)
+      if c2 != 0 {
+        c2
+      } else if a.1 == b.1 {
+        a.2.compare(b.2)
+      } else if a.1 {
+        1
+      } else {
+        -1
+      }
+    }
+  })
+  for ek_cte in ext_key_ctes {
+    buf.write_string(", ")
+    buf.write_string(ek_cte)
+  }
+  for item in merged_inline {
+    buf.write_string(", ")
+    if item.1 {
+      buf.write_string(kp_ctes[item.2])
+    } else {
+      buf.write_string(ivm_ctes[item.2])
+    }
+  }
+
+  let has_old_watch = return_old_cols.length() > 0 || ivm_has_old_watch_json
+  let del_old_json_expr = build_old_watch_json_sql_for_upd(return_old_cols)
+  buf.write_string(" SELECT u._row_id, u._new_ver")
+  if ivm_host_entities.length() == 0 &&
+    ext_key_tags.length() == 0 &&
+    kp_host_entities.length() == 0 {
+    if has_old_watch {
+      buf.write_string(", \{del_old_json_expr} AS _old_watch_json")
+    }
+    buf.write_string(" FROM del AS u ORDER BY u._row_id COLLATE \"C\" ASC")
+  } else {
+    buf.write_string(", NULL::text AS _ivm_host_ent")
+    if has_old_watch {
+      buf.write_string(", \{del_old_json_expr} AS _old_watch_json")
+    }
+    buf.write_string(" FROM del AS u")
+    for e_idx = 0; e_idx < ext_key_tags.length(); e_idx = e_idx + 1 {
+      let tag_lit = quote_pg_literal(ext_key_tags[e_idx])
+      buf.write_string(
+        " UNION ALL SELECT _ek._row_id, 0::bigint, \{tag_lit}::text AS _ivm_host_ent",
+      )
+      if has_old_watch {
+        buf.write_string(", NULL::text AS _old_watch_json")
+      }
+      buf.write_string(" FROM ext_k_\{e_idx} AS _ek")
+    }
+    for item in merged_inline {
+      if !item.1 {
+        let h_idx = item.2
+        let host_lit = quote_pg_literal(ivm_host_entities[h_idx])
+        buf.write_string(
+          " UNION ALL SELECT _h._row_id, _h._new_ver, \{host_lit}::text AS _ivm_host_ent",
+        )
+        if has_old_watch {
+          if ivm_has_old_watch_json {
+            buf.write_string(", _h._old_watch_json AS _old_watch_json")
+          } else {
+            buf.write_string(", NULL::text AS _old_watch_json")
+          }
+        }
+        buf.write_string(" FROM ivm_u_\{h_idx} AS _h")
+      } else {
+        let k_idx = item.2
+        let live_lit = quote_pg_literal("_kp:\{kp_host_entities[k_idx]}")
+        let dead_lit = quote_pg_literal("_kp_dead:\{kp_host_entities[k_idx]}")
+        buf.write_string(
+          " UNION ALL SELECT _kp._row_id, _kp._new_ver, (CASE WHEN _kp._kp_mult <= 0 THEN \{dead_lit}::text ELSE \{live_lit}::text END) AS _ivm_host_ent",
+        )
+        if has_old_watch {
+          if ivm_has_old_watch_json {
+            buf.write_string(", _kp._old_watch_json AS _old_watch_json")
+          } else {
+            buf.write_string(", NULL::text AS _old_watch_json")
+          }
+        }
+        buf.write_string(" FROM kp_u_\{k_idx} AS _kp")
+      }
+    }
+    buf.write_string(" ORDER BY _ivm_host_ent NULLS FIRST, _row_id ASC")
+  }
+  SqlPlanOp::SetDeleteWithChange(entity=spec.name(), sql=buf.to_string())
 }
 
 ///|

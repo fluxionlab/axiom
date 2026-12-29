@@ -18,6 +18,7 @@ priv struct RuntimeDecl {
   f_cols : Map[@ontology.ColRef, Bool]
   r_cols : Map[@ontology.ColRef, Bool]
   pure_add : Bool
+  deletes_row : Bool
   pure_born : Bool
   key_or_born : Bool
   order : @ontology.OrderSpec?
@@ -91,6 +92,29 @@ fn build_runtime_decl(
     all_w_cols[fic] = true
     for fc in engine.plan.derived_graph().closure_of(fic) {
       f_cols[fc] = true
+    }
+  }
+  if effects.deletes_row {
+    let id_cr = @ontology.ColRef::new(target_ent, "id")
+    all_w_cols[id_cr] = true
+    for fc in engine.plan.derived_graph().closure_of(id_cr) {
+      f_cols[fc] = true
+    }
+    match engine.entity_map.get(target_ent) {
+      Some(sp) =>
+        for cdecl in sp.columns() {
+          match cdecl.role {
+            @ontology.ColumnRoleKind::Derived => ()
+            _ => {
+              let cr = @ontology.ColRef::new(target_ent, cdecl.name)
+              all_w_cols[cr] = true
+              for fc in engine.plan.derived_graph().closure_of(cr) {
+                f_cols[fc] = true
+              }
+            }
+          }
+        }
+      None => ()
     }
   }
   for rc in effects.r_cols {
@@ -182,6 +206,7 @@ fn build_runtime_decl(
     f_cols,
     r_cols,
     pure_add: effects.pure_add && !pure_born && !key_or_born,
+    deletes_row: effects.deletes_row,
     pure_born,
     key_or_born,
     order,
@@ -576,6 +601,12 @@ fn instantiate_decl_against_s0(
 }
 
 ///|
+priv enum AppliedStepEffect {
+  Patches(Array[(String, String, String, PatchOpVal)])
+  DeletedRow(entity~ : String, pk~ : String)
+}
+
+///|
 /// Non-speculatively computes exact concrete derived cells `(d_ent, row_id, d_col)`
 /// pushed by ALREADY-EXECUTED invocations `u in executed_indices` purely from their
 /// real `applied_effects[u]` against `(s0, nxt)` (ZERO speculative `s0` pre-execution).
@@ -584,7 +615,7 @@ fn compute_executed_pushed_cells(
   s0 : MemState,
   nxt : MemState,
   executed_indices : Array[Int32],
-  applied_effects : Map[Int32, Array[(String, String, String, PatchOpVal)]],
+  applied_effects : Map[Int32, AppliedStepEffect],
   actual_written_cells : Map[Int32, Array[(String, String, String)]],
 ) -> Map[Int32, Map[(String, String, String), Bool]] {
   let topo = engine.plan.derived_graph().topo_order
@@ -645,7 +676,11 @@ fn compute_executed_pushed_cells(
         continue
       }
     }
-    if wcells.length() == 0 || eff_u.length() == 0 {
+    let eff_is_empty = match eff_u {
+      AppliedStepEffect::Patches(ops) => ops.length() == 0
+      AppliedStepEffect::DeletedRow(..) => false
+    }
+    if wcells.length() == 0 || eff_is_empty {
       pushed_map[u] = Map([])
       continue
     }
@@ -754,16 +789,20 @@ fn compute_executed_pushed_cells(
                         }
                       None => ()
                     }
-                    for op in eff_u {
-                      if op.0 == fk_ent && op.1 == src_rid && op.2 == fk_col {
-                        match op.3 {
-                          PatchOpVal::SetVal(v) =>
-                            if !v.is_null() {
-                              fk_vals.push(v)
+                    match eff_u {
+                      AppliedStepEffect::Patches(ops) =>
+                        for op in ops {
+                          if op.0 == fk_ent && op.1 == src_rid && op.2 == fk_col {
+                            match op.3 {
+                              PatchOpVal::SetVal(v) =>
+                                if !v.is_null() {
+                                  fk_vals.push(v)
+                                }
+                              _ => ()
                             }
-                          _ => ()
+                          }
                         }
-                      }
+                      AppliedStepEffect::DeletedRow(..) => ()
                     }
                     for fv in fk_vals {
                       for p_pk in resolve_parent_pks(fv, d_cr.entity, pref_col) {
@@ -1200,6 +1239,9 @@ priv struct LayerFoldResult {
   nxt : MemState
   net_births : Map[String, Array[(String, Map[String, @driver.SqlValue])]]
   net_updates : Map[String, Array[(String, Map[String, @driver.SqlValue])]]
+  net_deletes : Map[String, Array[(String, Map[String, @driver.SqlValue])]]
+  key_or_born_birth_ents : Map[String, Bool]
+  pure_born_birth_ents : Map[String, Bool]
   new_reached_keys : Array[ReachedKey]
   new_reached_causes : Array[ReachedCauseRecord]
   emitted_triggers : Array[EmittedTrigger]
@@ -1214,6 +1256,7 @@ priv enum RunStepKind {
   Skipped
   RefusedStep(code~ : String, branch_ordinal~ : Int32)
   Effect(Array[(String, String, PatchOpVal)])
+  DeleteRow(entity~ : String)
 }
 
 ///|
@@ -1234,6 +1277,9 @@ fn execute_layer_fold(
       nxt: s0.clone(),
       net_births: Map([]),
       net_updates: Map([]),
+      net_deletes: Map([]),
+      key_or_born_birth_ents: Map([]),
+      pure_born_birth_ents: Map([]),
       new_reached_keys: [],
       new_reached_causes: [],
       emitted_triggers: [],
@@ -1430,8 +1476,7 @@ fn execute_layer_fold(
 
   let base_anc_sets : Map[Int32, Map[Int32, Bool]] = Map([])
   let derived_anc_sets : Map[Int32, Map[Int32, Bool]] = Map([])
-  let applied_effects : Map[Int32, Array[(String, String, String, PatchOpVal)]] = Map([],
-  )
+  let applied_effects : Map[Int32, AppliedStepEffect] = Map([])
   let actual_written_cells : Map[Int32, Array[(String, String, String)]] = Map([])
   let executed_so_far : Array[Int32] = []
   let aborted_by_refusal : Map[Int32, Bool] = Map([])
@@ -1439,9 +1484,12 @@ fn execute_layer_fold(
     aborted_by_refusal[k] = true
   }
 
-  // Track exact columns modified per (entity, row_id) across the layer for precise PG writeback
+  // Track exact columns modified / rows born / rows deleted per (entity, row_id) across the layer
   let born_row_ids_by_ent : Map[String, Map[String, Bool]] = Map([])
+  let deleted_row_ids_by_ent : Map[String, Map[String, Bool]] = Map([])
   let modified_cols_by_row : Map[(String, String), Map[String, Bool]] = Map([])
+  let key_or_born_birth_ents : Map[String, Bool] = Map([])
+  let pure_born_birth_ents : Map[String, Bool] = Map([])
 
   for idx in order_indices {
     if aborted_dup_indices.contains(idx) {
@@ -1560,7 +1608,7 @@ fn execute_layer_fold(
       })
       for u_i in anc_list {
         match applied_effects.get(u_i) {
-          Some(u_eff) => {
+          Some(AppliedStepEffect::Patches(u_eff)) => {
             let stripped : Array[(String, String, PatchOpVal)] = []
             for op in u_eff {
               stripped.push((op.0, op.2, op.3))
@@ -1573,6 +1621,8 @@ fn execute_layer_fold(
               stripped,
             )
           }
+          Some(AppliedStepEffect::DeletedRow(entity~, pk~)) =>
+            st_tmp.remove_row(entity, pk)
           None => ()
         }
       }
@@ -1661,6 +1711,14 @@ fn execute_layer_fold(
         _ => ()
       }
 
+      // If an earlier ordered invocation in this layer deleted the target row, non-birth
+      // transitions skip cleanly instead of resurrecting the row (`F-06`).
+      if !decl.pure_born &&
+        !decl.key_or_born &&
+        b_state.get_row(decl.target_ent, inv.target_pk) is None {
+        return (RunStepKind::Skipped, Map([]), Map([]), b_state)
+      }
+
       // Re-check `from_states` against `b_state`
       if !decl.pure_born {
         match decl.from_states {
@@ -1721,6 +1779,13 @@ fn execute_layer_fold(
         StmtEvalOutcome::Applied(ops) =>
           (
             RunStepKind::Effect(ops),
+            view.obs_derived_reads,
+            view.obs_base_reads,
+            b_state,
+          )
+        StmtEvalOutcome::Deleted(entity~) =>
+          (
+            RunStepKind::DeleteRow(entity~),
             view.obs_derived_reads,
             view.obs_base_reads,
             b_state,
@@ -1945,6 +2010,51 @@ fn execute_layer_fold(
         aborted_by_refusal[idx] = true
         record_refusal(inv, code, branch_ordinal)
       }
+      RunStepKind::DeleteRow(entity~) => {
+        if entity != decl.target_ent {
+          raise EngineError::SafetyViolation(
+            kind="TARGET_OWNERSHIP",
+            detail="\{decl.name} deleted \{entity}, expected \{decl.target_ent}",
+          )
+        }
+        if nxt.get_row(entity, inv.target_pk) is Some(_) {
+          nxt.remove_row(entity, inv.target_pk)
+          match born_row_ids_by_ent.get(entity) {
+            Some(bm) => bm.remove(inv.target_pk)
+            None => ()
+          }
+          modified_cols_by_row.remove((entity, inv.target_pk))
+          if s0.get_row(entity, inv.target_pk) is Some(_) {
+            match deleted_row_ids_by_ent.get(entity) {
+              Some(dm) => dm[inv.target_pk] = true
+              None => {
+                let dm : Map[String, Bool] = Map([])
+                dm[inv.target_pk] = true
+                deleted_row_ids_by_ent[entity] = dm
+              }
+            }
+          }
+          let wcells_rec : Array[(String, String, String)] = [
+            (entity, inv.target_pk, "id"),
+          ]
+          match engine.entity_map.get(entity) {
+            Some(sp) =>
+              for cdecl in sp.columns() {
+                match cdecl.role {
+                  @ontology.ColumnRoleKind::Derived => ()
+                  _ => wcells_rec.push((entity, inv.target_pk, cdecl.name))
+                }
+              }
+            None => ()
+          }
+          applied_effects[idx] = AppliedStepEffect::DeletedRow(
+            entity~,
+            pk=inv.target_pk,
+          )
+          actual_written_cells[idx] = wcells_rec
+          executed_so_far.push(idx)
+        }
+      }
       RunStepKind::Effect(ops) => {
         let apply_result : Result[Bool, EngineError] = try {
           if in_fold {
@@ -1979,6 +2089,11 @@ fn execute_layer_fold(
             let was_absent_at_s0 = s0.get_row(decl.target_ent, inv.target_pk)
               is None
             if was_absent_at_s0 {
+              if decl.pure_born {
+                pure_born_birth_ents[decl.target_ent] = true
+              } else if decl.key_or_born {
+                key_or_born_birth_ents[decl.target_ent] = true
+              }
               match born_row_ids_by_ent.get(decl.target_ent) {
                 Some(m) => m[inv.target_pk] = true
                 None => {
@@ -2002,7 +2117,7 @@ fn execute_layer_fold(
               wcells_rec.push((op.0, inv.target_pk, op.1))
               row_mod_cols[op.1] = true
             }
-            applied_effects[idx] = eff_rec
+            applied_effects[idx] = AppliedStepEffect::Patches(eff_rec)
             actual_written_cells[idx] = wcells_rec
             executed_so_far.push(idx)
             if decl.pure_born {
@@ -2051,6 +2166,9 @@ fn execute_layer_fold(
         nxt,
         net_births: Map([]),
         net_updates: Map([]),
+        net_deletes: Map([]),
+        key_or_born_birth_ents: Map([]),
+        pure_born_birth_ents: Map([]),
         new_reached_keys: [],
         new_reached_causes: [],
         emitted_triggers: [],
@@ -2062,10 +2180,12 @@ fn execute_layer_fold(
     raise EngineError::Refused(code=layer_refusals[0].1)
   }
 
-  // Build net births, net updates, emitted triggers, and entered states
+  // Build net births, net updates, net deletes, emitted triggers, and entered states
   let net_births : Map[String, Array[(String, Map[String, @driver.SqlValue])]] = Map([],
   )
   let net_updates : Map[String, Array[(String, Map[String, @driver.SqlValue])]] = Map([],
+  )
+  let net_deletes : Map[String, Array[(String, Map[String, @driver.SqlValue])]] = Map([],
   )
   let touched_seen : Map[String, Bool] = Map([])
   let touched_entities : Array[String] = []
@@ -2138,6 +2258,24 @@ fn execute_layer_fold(
         None => ()
       }
     }
+    let s0_rids = s0.sorted_row_ids(ent)
+    for s_rid in s0_rids {
+      if nxt.get_row(ent, s_rid) is None {
+        match s0.get_row(ent, s_rid) {
+          Some(old_row) => {
+            match net_deletes.get(ent) {
+              Some(arr) => arr.push((s_rid, old_row))
+              None => net_deletes[ent] = [(s_rid, old_row)]
+            }
+            if !touched_seen.contains(ent) {
+              touched_seen[ent] = true
+              touched_entities.push(ent)
+            }
+          }
+          None => ()
+        }
+      }
+    }
   }
   touched_entities.sort_by(String::lexical_compare)
 
@@ -2145,6 +2283,9 @@ fn execute_layer_fold(
     nxt,
     net_births,
     net_updates,
+    net_deletes,
+    key_or_born_birth_ents,
+    pure_born_birth_ents,
     new_reached_keys,
     new_reached_causes,
     emitted_triggers,
