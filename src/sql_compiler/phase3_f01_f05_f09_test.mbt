@@ -204,7 +204,7 @@ test "phase3_f09_sql: Expr::JsonObject compiles empty and nested jsonb_build_obj
   assert_true(nested_sql.contains("jsonb_build_object("))
   assert_true(nested_sql.contains("'a''b'::text, ('hello')::text"))
   assert_true(nested_sql.contains("'n'::text, NULL::jsonb"))
-  assert_true(nested_sql.contains("'num'::text, (42::bigint)"))
+  assert_true(nested_sql.contains("'num'::text, ('42'::bigint)"))
   assert_true(nested_sql.contains("'empty'::text, ('{}'::jsonb)"))
 
   // Read query 3VL witness test with RoundDiv and JsonObject over JoinCol

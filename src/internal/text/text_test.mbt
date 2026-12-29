@@ -411,3 +411,60 @@ test "parse_json_strict guards unpaired UTF-16 surrogates and enforces depth lim
   }
   assert_true(depth_rejected)
 }
+
+///|
+test "parse_json_strict with preserve_number_repr=true keeps trailing zeros while preserving depth, duplicate-key, and surrogate guards" {
+  // Trailing zeros preserved through `json_with_sorted_keys` and `json_text` (`R3-B-05`, `L-04`)
+  let parsed = @text.parse_json_strict(
+    "{\"b\":10.50,\"a\":{\"x\":0.00,\"y\":100.250}}",
+    preserve_number_repr=true,
+  )
+  assert_eq(
+    @text.json_text(@text.json_with_sorted_keys(parsed)),
+    "{\"a\":{\"x\":0.00,\"y\":100.250},\"b\":10.50}",
+  )
+  // Default (`preserve_number_repr=false`) remains unchanged
+  let parsed_default = @text.parse_json_strict("{\"d\":10.50}")
+  assert_eq(@text.json_text(parsed_default), "{\"d\":10.5}")
+
+  // Duplicate keys still rejected with `preserve_number_repr=true`
+  let dup_rejected = try {
+    ignore(
+      @text.parse_json_strict(
+        "{\"d\":10.50,\"d\":10.50}",
+        preserve_number_repr=true,
+      ),
+    )
+    false
+  } catch {
+    @text.JsonTextError::NotJson(_) => true
+    @text.JsonTextError::TooDeep => false
+  }
+  assert_true(dup_rejected)
+
+  // Unpaired UTF-16 surrogate outside strings still rejected cleanly
+  let buf = StringBuilder()
+  buf.write_string("{\"d\":10.50}")
+  buf.write_char(Int32::unsafe_to_char(0xDC00))
+  let surr_rejected = try {
+    ignore(@text.parse_json_strict(buf.to_string(), preserve_number_repr=true))
+    false
+  } catch {
+    @text.JsonTextError::NotJson(_) => true
+    @text.JsonTextError::TooDeep => false
+  }
+  assert_true(surr_rejected)
+
+  // Nesting depth limit still enforced with `preserve_number_repr=true`
+  let too_deep = "[".repeat(5) + "10.50" + "]".repeat(5)
+  let deep_rejected = try {
+    ignore(
+      @text.parse_json_strict(too_deep, limit=4, preserve_number_repr=true),
+    )
+    false
+  } catch {
+    @text.JsonTextError::TooDeep => true
+    @text.JsonTextError::NotJson(_) => false
+  }
+  assert_true(deep_rejected)
+}

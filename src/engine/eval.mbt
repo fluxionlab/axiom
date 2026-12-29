@@ -181,7 +181,7 @@ fn sql_value_to_expr_json(
     @driver.SqlValue::Null => @json.Json::null()
     @driver.SqlValue::Text(s) =>
       if is_json_expr {
-        @text.parse_json_strict(s) catch {
+        @text.parse_json_strict(s, preserve_number_repr=true) catch {
           _ => @json.Json::string(s)
         }
       } else {

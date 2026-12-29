@@ -118,6 +118,32 @@ fn build_runtime_decl(
       f_cols[fc] = true
     }
   }
+  if pure_born || key_or_born {
+    let id_cr = @ontology.ColRef::new(target_ent, "id")
+    all_w_cols[id_cr] = true
+    for fc in engine.plan.derived_graph().closure_of(id_cr) {
+      f_cols[fc] = true
+    }
+    match engine.entity_map.get(target_ent) {
+      Some(sp) =>
+        for cdecl in sp.columns() {
+          if cdecl.nullable {
+            match cdecl.role {
+              @ontology.ColumnRoleKind::Derived => ()
+              _ => {
+                let cr = @ontology.ColRef::new(target_ent, cdecl.name)
+                if !all_w_cols.contains(cr) {
+                  for fc in engine.plan.derived_graph().closure_of(cr) {
+                    f_cols[fc] = true
+                  }
+                }
+              }
+            }
+          }
+        }
+      None => ()
+    }
+  }
   if effects.deletes_row {
     let id_cr = @ontology.ColRef::new(target_ent, "id")
     all_w_cols[id_cr] = true
@@ -1281,6 +1307,7 @@ priv struct LayerFoldResult {
   net_deletes : Map[String, Array[(String, Map[String, @driver.SqlValue])]]
   key_or_born_birth_ents : Map[String, Bool]
   pure_born_birth_ents : Map[String, Bool]
+  birth_is_kob_by_row : Map[(String, String), Bool]
   new_reached_keys : Array[ReachedKey]
   new_reached_causes : Array[ReachedCauseRecord]
   emitted_triggers : Array[EmittedTrigger]
@@ -1319,6 +1346,7 @@ fn execute_layer_fold(
       net_deletes: Map([]),
       key_or_born_birth_ents: Map([]),
       pure_born_birth_ents: Map([]),
+      birth_is_kob_by_row: Map([]),
       new_reached_keys: [],
       new_reached_causes: [],
       emitted_triggers: [],
@@ -1534,6 +1562,7 @@ fn execute_layer_fold(
   let modified_cols_by_row : Map[(String, String), Map[String, Bool]] = Map([])
   let key_or_born_birth_ents : Map[String, Bool] = Map([])
   let pure_born_birth_ents : Map[String, Bool] = Map([])
+  let birth_is_kob_by_row : Map[(String, String), Bool] = Map([])
 
   for idx in order_indices {
     if aborted_dup_indices.contains(idx) {
@@ -2067,6 +2096,7 @@ fn execute_layer_fold(
             Some(bm) => bm.remove(inv.target_pk)
             None => ()
           }
+          birth_is_kob_by_row.remove((entity, inv.target_pk))
           modified_cols_by_row.remove((entity, inv.target_pk))
           if s0.get_row(entity, inv.target_pk) is Some(_) {
             match deleted_row_ids_by_ent.get(entity) {
@@ -2130,13 +2160,28 @@ fn execute_layer_fold(
           Ok(entered) => {
             let eff_rec : Array[(String, String, String, PatchOpVal)] = []
             let wcells_rec : Array[(String, String, String)] = []
-            let was_absent_at_s0 = s0.get_row(decl.target_ent, inv.target_pk)
-              is None
-            if was_absent_at_s0 {
+            let was_deleted_in_layer = match
+              deleted_row_ids_by_ent.get(decl.target_ent) {
+              Some(dm) => dm.contains(inv.target_pk)
+              None => false
+            }
+            let already_born_in_layer = match
+              born_row_ids_by_ent.get(decl.target_ent) {
+              Some(bm) => bm.contains(inv.target_pk)
+              None => false
+            }
+            let is_new_birth = (
+                s0.get_row(decl.target_ent, inv.target_pk) is None ||
+                was_deleted_in_layer
+              ) &&
+              !already_born_in_layer
+            if is_new_birth {
               if decl.pure_born {
                 pure_born_birth_ents[decl.target_ent] = true
+                birth_is_kob_by_row[(decl.target_ent, inv.target_pk)] = false
               } else if decl.key_or_born {
                 key_or_born_birth_ents[decl.target_ent] = true
+                birth_is_kob_by_row[(decl.target_ent, inv.target_pk)] = true
               }
               match born_row_ids_by_ent.get(decl.target_ent) {
                 Some(m) => m[inv.target_pk] = true
@@ -2213,6 +2258,7 @@ fn execute_layer_fold(
         net_deletes: Map([]),
         key_or_born_birth_ents: Map([]),
         pure_born_birth_ents: Map([]),
+        birth_is_kob_by_row: Map([]),
         new_reached_keys: [],
         new_reached_causes: [],
         emitted_triggers: [],
@@ -2246,7 +2292,11 @@ fn execute_layer_fold(
         Some(r) => r
         None => continue
       }
-      if o_row is None {
+      let was_deleted_then_reborn = match deleted_row_ids_by_ent.get(ent) {
+        Some(dm) => dm.contains(rid)
+        None => false
+      }
+      if o_row is None || was_deleted_then_reborn {
         emitted_triggers.push({
           is_born: true,
           entity: ent,
@@ -2256,6 +2306,16 @@ fn execute_layer_fold(
         match net_births.get(ent) {
           Some(arr) => arr.push((rid, r_row))
           None => net_births[ent] = [(rid, r_row)]
+        }
+        if was_deleted_then_reborn {
+          match o_row {
+            Some(old_row) =>
+              match net_deletes.get(ent) {
+                Some(arr) => arr.push((rid, old_row))
+                None => net_deletes[ent] = [(rid, old_row)]
+              }
+            None => ()
+          }
         }
         if !touched_seen.contains(ent) {
           touched_seen[ent] = true
@@ -2291,7 +2351,7 @@ fn execute_layer_fold(
         let old_st = row_col_str(o_row, sc)
         match new_st {
           Some(ns) =>
-            if o_row is None || old_st != Some(ns) {
+            if o_row is None || was_deleted_then_reborn || old_st != Some(ns) {
               emitted_triggers.push({
                 is_born: false,
                 entity: ent,
@@ -2332,6 +2392,7 @@ fn execute_layer_fold(
     net_deletes,
     key_or_born_birth_ents,
     pure_born_birth_ents,
+    birth_is_kob_by_row,
     new_reached_keys,
     new_reached_causes,
     emitted_triggers,

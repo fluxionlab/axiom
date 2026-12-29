@@ -33,5 +33,5 @@ test "phase3_f02_sql: Expr::TargetVersion compiles to qualified _version column 
     ),
     table_alias="t",
   )
-  assert_eq(sql_add, "((t.\"_version\") + (1::bigint))")
+  assert_eq(sql_add, "((t.\"_version\") + ('1'::bigint))")
 }

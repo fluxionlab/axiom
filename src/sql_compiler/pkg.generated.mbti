@@ -219,7 +219,7 @@ pub fn compile_timer_rearm_batch_op(@ontology.TimerDecl) -> SqlPlanOp
 
 pub fn compile_timer_scan_due_op(@ontology.TimerDecl) -> SqlPlanOp
 
-pub fn compile_war_sibling_cte_op(ReadOnlyArray[WarCycleTableUpdate], member_additive_branches? : ReadOnlyArray[ReadOnlyArray[SetBranchSpec]]) -> SqlPlanOp
+pub fn compile_war_sibling_cte_op(ReadOnlyArray[WarCycleTableUpdate], member_additive_branches? : ReadOnlyArray[ReadOnlyArray[SetBranchSpec]], valid_from_checks? : ReadOnlyArray[(Int32, Int32, ReadOnlyArray[String])]) -> SqlPlanOp
 
 pub fn ep_fence_col_name(String) -> String
 

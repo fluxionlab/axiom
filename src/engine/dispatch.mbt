@@ -1369,7 +1369,9 @@ async fn Engine::refresh_layer_ivm_in_tx(
     }
     for d in dels {
       rm[d.0] = true
-      dm[d.0] = true
+      if nxt.get_row(ent, d.0) is None {
+        dm[d.0] = true
+      }
       touched_cols[@ontology.ColRef::new(ent, "id")] = true
       match self.entity_map.get(ent) {
         Some(sp) =>
@@ -2734,12 +2736,16 @@ async fn Engine::flush_entity_fold_writeback_in_tx(
   updates : Array[(String, Map[String, @driver.SqlValue])],
   deletes~ : Array[(String, Map[String, @driver.SqlValue])] = [],
   retryable_key_or_born_pk~ : Bool = false,
+  deleted_blob_refs_set~ : Map[String, Bool] = Map([]),
+  deleted_subject_hop_vals~ : Map[(String, String), Array[@driver.SqlValue]] = Map([],
+  ),
+  collect_deleted_subject_hops~ : Bool = false,
 ) -> Array[(String, String, Int64)] raise EngineError {
   if births.length() == 0 && updates.length() == 0 && deletes.length() == 0 {
     return []
   }
   let spec = self.entity_map[entity]
-  // Flush batch physical deletes first via `SetDeleteWithChange` (`F-06`)
+  // Flush batch physical deletes first via `SetDeleteWithChange` (`F-06`, `R3-A-01`)
   if deletes.length() > 0 {
     let del_ids : Array[String] = []
     for d in deletes {
@@ -2753,7 +2759,7 @@ async fn Engine::flush_entity_fold_writeback_in_tx(
       @sql_compiler.SqlPlanOp::SetDeleteWithChange(sql~, ..) => sql
       _ => ""
     }
-    let _ = tx.query(del_sql, [
+    let del_rows = tx.query(del_sql, [
       @driver.SqlValue::Int(tx.tx_id()),
       @driver.SqlValue::Int(layer.to_int64()),
       @driver.SqlValue::Text(encode_pg_text_array(del_ids)),
@@ -2761,6 +2767,34 @@ async fn Engine::flush_entity_fold_writeback_in_tx(
       err => raise map_tx_error(err, tx, during_commit=false)
     }
     self.record_executed_op_tag(del_op.op_tag())
+    let mut blob_col_count : Int32 = 0
+    for c in @sql_compiler.non_derived_columns(spec) {
+      if c.is_blob_ref {
+        blob_col_count = blob_col_count + 1
+      }
+    }
+    if blob_col_count > 0 {
+      for dr in del_rows {
+        for bi = 0; bi < blob_col_count; bi = bi + 1 {
+          record_deleted_blob_ref(dr.get_at(2 + bi), deleted_blob_refs_set)
+        }
+      }
+    }
+    if collect_deleted_subject_hops {
+      let hop_cols = erasure_first_hop_fk_cols_for_entity(self.plan, entity)
+      for fk_col in hop_cols {
+        for d in deletes {
+          match d.1.get(fk_col) {
+            Some(v) if !v.is_null() =>
+              match deleted_subject_hop_vals.get((entity, fk_col)) {
+                Some(dst) => dst.push(v)
+                None => deleted_subject_hop_vals[(entity, fk_col)] = [v]
+              }
+            _ => ()
+          }
+        }
+      }
+    }
   }
   if births.length() == 0 && updates.length() == 0 {
     return []
@@ -3117,7 +3151,6 @@ fn try_compile_war_sibling_cte_layer(
       d.is_batch ||
       d.transition_tag is Some(_) ||
       d.reached_state is Some(_) ||
-      d.valid_from_states is Some(_) ||
       d.on_zero_match_refuse is Some(_) {
       return None
     }
@@ -3156,12 +3189,24 @@ fn try_compile_war_sibling_cte_layer(
   })
   let members : Array[@sql_compiler.WarCycleTableUpdate] = []
   let member_add_branches : Array[ReadOnlyArray[@sql_compiler.SetBranchSpec]] = []
+  let valid_from_checks : Array[(Int32, Int32, ReadOnlyArray[String])] = []
   let binder = ParamBinder::new(3)
 
-  for ent in ent_list {
+  for ent_idx = 0; ent_idx < ent_list.length(); ent_idx = ent_idx + 1 {
+    let ent = ent_list[ent_idx]
     let spec = match engine.entity_map.get(ent) {
       Some(s) => s
       None => return None
+    }
+    let ent_decls = by_ent[ent]
+    let mut has_vf = false
+    for d in ent_decls {
+      if d.valid_from_states is Some(_) {
+        has_vf = true
+      }
+    }
+    if has_vf && ent_decls.length() > 1 {
+      return None
     }
     let subst_map = @sql_compiler.build_same_row_scalar_subst_map(
       engine.plan,
@@ -3170,7 +3215,24 @@ fn try_compile_war_sibling_cte_layer(
     )
     let branches : Array[@sql_compiler.SetBranchSpec] = []
     let add_branches : Array[@sql_compiler.SetBranchSpec] = []
-    for d in by_ent[ent] {
+    for d in ent_decls {
+      match d.valid_from_states {
+        Some(vfs) => {
+          let mut found_idx : Int32? = None
+          let nd_cols = @sql_compiler.non_derived_columns(spec)
+          for ci = 0; ci < nd_cols.length(); ci = ci + 1 {
+            if nd_cols[ci].name == d.valid_from_state_col {
+              found_idx = Some(ci)
+              break
+            }
+          }
+          match found_idx {
+            Some(ci) => valid_from_checks.push((ent_idx, ci, vfs))
+            None => return None
+          }
+        }
+        None => ()
+      }
       binder.bind_stmt_params(
         d.body,
         input,
@@ -3230,6 +3292,7 @@ fn try_compile_war_sibling_cte_layer(
       @sql_compiler.compile_war_sibling_cte_op(
         ReadOnlyArray::from_array(members),
         member_additive_branches=ReadOnlyArray::from_array(member_add_branches),
+        valid_from_checks=ReadOnlyArray::from_array(valid_from_checks),
       ),
       binder.params,
     ),
@@ -3473,9 +3536,16 @@ async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
   // `B-02`: Check `id_expr` DB/row dependency & cross-entity `G_tbl` lock-order safety
   // before entering Mode B (fall back to Mode D if any cross-entity read has higher rank
   // than `mixed_ent` so `MixedFoldSetSinglePublish` never inverts `G_tbl` lock order).
+  let mut mode_b_has_pure_born = false
+  let mut mode_b_has_kob = false
   for fd in fold_decls {
     if fd.deletes_row {
       return false
+    }
+    if fd.pure_born {
+      mode_b_has_pure_born = true
+    } else if fd.key_or_born {
+      mode_b_has_kob = true
     }
     match fd.match_spec {
       @ontology.MatchSpec::MatchBorn(id_expr~)
@@ -3487,6 +3557,9 @@ async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
       | @ontology.MatchSpec::MatchByColEq(..) => ()
       _ => return false
     }
+  }
+  if mode_b_has_pure_born && mode_b_has_kob {
+    return false
   }
   // `R2-B-03`: Pre-lock scope MUST union `fold_decls` AND `set_decls` so Statement 1
   // locks ALL rows touched by Mode B in ONE ascending `"id" COLLATE "C" ASC FOR NO KEY UPDATE`
@@ -4056,13 +4129,16 @@ async fn Engine::execute_dispatch_body_in_tx(
           Some(@driver.SqlValue::Text(s)) => s
           _ => "{}"
         }
-        let cached_outcome = decode_dispatch_outcome_json(stored_json)
+        let (cached_outcome, cached_deleted_blobs) = decode_dispatch_outcome_json(
+          stored_json,
+        )
         return {
           tx_id: tx.tx_id(),
           attempts: attempt,
           layers_executed: 0,
           outcome: cached_outcome,
           reached_causes: ReadOnlyArray::from_array([]),
+          deleted_blob_refs: cached_deleted_blobs,
         }
       }
     }
@@ -4074,8 +4150,9 @@ async fn Engine::execute_dispatch_body_in_tx(
   let created_ids_by_ent : Map[String, Array[String]] = Map([])
   let touched_ids_by_ent : Map[String, Map[String, Bool]] = Map([])
   let deleted_ids_by_ent : Map[String, Map[String, Bool]] = Map([])
-  let key_or_born_insert_ents : Map[String, Bool] = Map([])
-  let pure_born_insert_ents : Map[String, Bool] = Map([])
+  let deleted_blob_refs_set : Map[String, Bool] = Map([])
+  let deleted_subject_hop_vals : Map[(String, String), Array[@driver.SqlValue]] = Map([],
+  )
   let updated_max_version_by_ent : Map[String, Int64] = Map([])
   let tx_initial_state : Map[(String, String), String?] = Map([])
   let tx_entered_states : Map[(String, String, String), Bool] = Map([])
@@ -4228,6 +4305,19 @@ async fn Engine::execute_dispatch_body_in_tx(
                   for wr in wrows {
                     match (wr.get_at(0), wr.get_at(1)) {
                       (
+                        Some(@driver.SqlValue::Text("_vf_viol")),
+                        Some(@driver.SqlValue::Text(rid)),
+                      ) =>
+                        raise EngineError::SafetyViolation(
+                          kind="VALID_FROM_STATES_VIOLATION",
+                          detail="Mode A cross-table WAR transition violated valid_from_states on row \{rid}",
+                        )
+                      _ => ()
+                    }
+                  }
+                  for wr in wrows {
+                    match (wr.get_at(0), wr.get_at(1)) {
+                      (
                         Some(@driver.SqlValue::Text(ent)),
                         Some(@driver.SqlValue::Text(rid)),
                       ) => {
@@ -4300,19 +4390,17 @@ async fn Engine::execute_dispatch_body_in_tx(
           )
           for ep in c_plans {
             match ep {
-              FlatEntityExecPlan::Birth(entity~, ..) => {
-                tx_locked_entities[entity] = true
-                pure_born_insert_ents[entity] = true
-              }
-              FlatEntityExecPlan::Update(entity~, ..)
+              FlatEntityExecPlan::Birth(entity~, ..)
+              | FlatEntityExecPlan::Update(entity~, ..)
               | FlatEntityExecPlan::Delete(entity~, ..) =>
                 tx_locked_entities[entity] = true
             }
           }
           let (c_used_r, c_trigs, c_entered, c_refusals) = self.execute_flat_entity_plans_in_tx(
             tx, layer, c_plans, reached, created_ids_by_ent, touched_ids_by_ent,
-            deleted_ids_by_ent, updated_max_version_by_ent, all_reached_causes, tx_initial_state,
-            tx_entered_states, tx_visited_states_by_row, tx_initial_col_vals,
+            deleted_ids_by_ent, deleted_blob_refs_set, deleted_subject_hop_vals,
+            updated_max_version_by_ent, all_reached_causes, tx_initial_state, tx_entered_states,
+            tx_visited_states_by_row, tx_initial_col_vals,
           )
           for rf in c_refusals {
             layer_fold_refusals.push(rf)
@@ -4788,18 +4876,15 @@ async fn Engine::execute_dispatch_body_in_tx(
               let births = fold_res.net_births.get(ent).unwrap_or([])
               let upds = fold_res.net_updates.get(ent).unwrap_or([])
               let dels = fold_res.net_deletes.get(ent).unwrap_or([])
-              if fold_res.key_or_born_birth_ents.contains(ent) {
-                key_or_born_insert_ents[ent] = true
+              let pure_births : Array[(String, Map[String, @driver.SqlValue])] = []
+              let kob_births : Array[(String, Map[String, @driver.SqlValue])] = []
+              for b in births {
+                if fold_res.birth_is_kob_by_row.get((ent, b.0)).unwrap_or(false) {
+                  kob_births.push(b)
+                } else {
+                  pure_births.push(b)
+                }
               }
-              if fold_res.pure_born_birth_ents.contains(ent) {
-                pure_born_insert_ents[ent] = true
-              }
-              let retryable_kob_pk = fold_res.key_or_born_birth_ents.contains(
-                  ent,
-                ) &&
-                !fold_res.pure_born_birth_ents.contains(ent) &&
-                key_or_born_insert_ents.contains(ent) &&
-                !pure_born_insert_ents.contains(ent)
               let st_col_opt = self.entity_state_col.get(ent)
               let watch_cols = timer_watch_cols_for_entity(self, ent)
               for u in upds {
@@ -4883,15 +4968,53 @@ async fn Engine::execute_dispatch_body_in_tx(
                   }
                 }
               }
-              let wb_rows = self.flush_entity_fold_writeback_in_tx(
-                tx,
-                ent,
-                layer,
-                births,
-                upds,
-                deletes=dels,
-                retryable_key_or_born_pk=retryable_kob_pk,
-              )
+              let collect_del_hops = input.idempotency_key is Some(_)
+              let wb_rows = if pure_births.length() > 0 &&
+                kob_births.length() > 0 {
+                // R3-B-04: Split same-layer mixed `MatchBorn` + `MatchKeyOrBorn` births on the
+                // same entity into 2 batches so `MatchBorn` PK collisions still refuse immediately
+                // (`DUPLICATE_PRIMARY_KEY`) while `MatchKeyOrBorn` PK races retry cleanly.
+                let r1 = self.flush_entity_fold_writeback_in_tx(
+                  tx,
+                  ent,
+                  layer,
+                  pure_births,
+                  upds,
+                  deletes=dels,
+                  retryable_key_or_born_pk=false,
+                  deleted_blob_refs_set~,
+                  deleted_subject_hop_vals~,
+                  collect_deleted_subject_hops=collect_del_hops,
+                )
+                let r2 = self.flush_entity_fold_writeback_in_tx(
+                  tx,
+                  ent,
+                  layer,
+                  kob_births,
+                  [],
+                  deletes=[],
+                  retryable_key_or_born_pk=true,
+                )
+                for row2 in r2 {
+                  r1.push(row2)
+                }
+                r1
+              } else {
+                let retryable_kob_pk = kob_births.length() > 0 &&
+                  pure_births.length() == 0
+                self.flush_entity_fold_writeback_in_tx(
+                  tx,
+                  ent,
+                  layer,
+                  births,
+                  upds,
+                  deletes=dels,
+                  retryable_key_or_born_pk=retryable_kob_pk,
+                  deleted_blob_refs_set~,
+                  deleted_subject_hop_vals~,
+                  collect_deleted_subject_hops=collect_del_hops,
+                )
+              }
               for wbr in wb_rows {
                 record_touched_row_and_version(
                   touched_ids_by_ent,
@@ -5004,6 +5127,7 @@ async fn Engine::execute_dispatch_body_in_tx(
     input.now_ms,
     created_ids_by_ent,
     touched_ids_by_ent,
+    deleted_ids_by_ent,
     tx_initial_state,
     tx_entered_states,
     tx_visited_states_by_row,
@@ -5235,13 +5359,22 @@ async fn Engine::execute_dispatch_body_in_tx(
     }
   }
 
-  // O3: Persist idempotency replay record atomically in the same transaction (`DEF-C41-03`:
-  // resolve ALL touched `<subject_entity>:<subject_id>` tags directly into `"subject_refs"` so
+  let deleted_blob_refs_arr : Array[String] = []
+  for uri, _ in deleted_blob_refs_set {
+    deleted_blob_refs_arr.push(uri)
+  }
+  deleted_blob_refs_arr.sort_by(String::lexical_compare)
+  let deleted_blob_refs = ReadOnlyArray::from_array(deleted_blob_refs_arr)
+
+  // O3: Persist idempotency replay record atomically in the same transaction (`DEF-C41-03`, `R3-A-01`/`L-03`:
+  // resolve ALL touched & deleted `<subject_entity>:<subject_id>` tags directly into `"subject_refs"` so
   // admin/system/child/multi-subject erasure is 100% decoupled from optional `"_Change_"`).
   match (input.idempotency_key, idemp_payload_sha256) {
     (Some(ikey), Some(sha)) => {
       let subject_refs = self.collect_touched_subject_refs_in_tx(
-        tx, touched_ids_by_ent,
+        tx,
+        touched_ids_by_ent,
+        deleted_subject_hop_vals~,
       )
       let mut attr_subject : @driver.SqlValue = @driver.SqlValue::Null
       for subj in self.plan.subject_entities() {
@@ -5263,7 +5396,10 @@ async fn Engine::execute_dispatch_body_in_tx(
           None => ()
         }
       }
-      let outcome_json = encode_dispatch_outcome_json(outcome)
+      let outcome_json = encode_dispatch_outcome_json(
+        outcome,
+        deleted_blob_refs~,
+      )
       let rec_op = @sql_compiler.compile_idempotency_record_op()
       let rec_sql = match rec_op {
         @sql_compiler.SqlPlanOp::IdempotencyRecord(sql~) => sql
@@ -5303,6 +5439,7 @@ async fn Engine::execute_dispatch_body_in_tx(
     layers_executed,
     outcome,
     reached_causes: ReadOnlyArray::from_array(all_reached_causes),
+    deleted_blob_refs,
   }
 }
 

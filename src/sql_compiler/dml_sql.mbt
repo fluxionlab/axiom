@@ -735,8 +735,9 @@ pub fn compile_set_update_with_change_op(
 }
 
 ///|
-/// Helper: builds `RETURNING OLD.*` and non-Secret non-derived column `_Change_` projection
-/// values for physical row deletion (`old_val = OLD.<col>::text, new_val = NULL`, skipping `Secret`, `F-06`).
+/// Helper: builds `RETURNING OLD.*` and non-Secret / non-Personal non-derived column `_Change_`
+/// projection values for physical row deletion (`old_val = OLD.<col>::text, new_val = NULL`,
+/// skipping `Personal`, `Secret`, and `SecretPersonal`, `F-06` + `R3-A-01`).
 fn build_full_delete_returning_and_change_values(
   cols : ReadOnlyArray[@ontology.ColumnDecl],
   alias_prefix : String,
@@ -751,13 +752,13 @@ fn build_full_delete_returning_and_change_values(
     let lit = quote_pg_literal(c.name)
     let old_col = "_old_\{i}"
     ret_del.write_string(", OLD.\{q} AS \{old_col}")
-    let is_secret = match c.sensitivity {
+    let skip_change = match c.sensitivity {
       @ontology.FieldSensitivity::Secret
+      | @ontology.FieldSensitivity::Personal(..)
       | @ontology.FieldSensitivity::SecretPersonal(..) => true
-      @ontology.FieldSensitivity::Public
-      | @ontology.FieldSensitivity::Personal(..) => false
+      @ontology.FieldSensitivity::Public => false
     }
-    if !is_secret {
+    if !skip_change {
       if chg_count > 0 {
         vals_del.write_string(", ")
       }
@@ -772,6 +773,12 @@ fn build_full_delete_returning_and_change_values(
 /// Compiles a single-table set `DELETE ... RETURNING OLD.*` + `_Change_` op (`F-06`, `D-06.1`),
 /// optionally embedding cross-table negative IVM delta CTEs (`GroupAggregate`, `KeyedProjection`)
 /// and `Extremum` old-key extraction CTEs so the entire delete + IVM layer runs in `O(1)` SQL.
+/// When `spec.record_changes()` is true and the entity declares any non-derived `Personal` or
+/// `SecretPersonal` column, embeds an in-statement `scrub_chg_ids` + `scrub_chg` CTE pair using
+/// `idx__Change__entity_row` (`ORDER BY _c."seq" ASC FOR UPDATE`, `0 Seq Scan`) to clear prior
+/// personal `_Change_` history for the deleted rows (`R3-A-01`, `L-03`).
+/// When the entity declares `is_blob_ref == true` columns, projects their `OLD.<col>::text` values
+/// as trailing columns on the `del` rows (`NULL::text` on `UNION ALL` branches, `0` new `SqlPlanOp`).
 /// Bound params: `$1` = `tx_id`, `$2` = `layer`, plus any `$3+` referenced by `where_sql` / `pre_ctes`.
 pub fn compile_set_delete_with_change_op(
   spec : @ontology.EntitySpec,
@@ -795,6 +802,21 @@ pub fn compile_set_delete_with_change_op(
   let (ret_del, vals_del) = build_full_delete_returning_and_change_values(
     cols, "u",
   )
+  let personal_col_lits : Array[String] = []
+  let blob_ref_col_indices : Array[Int32] = []
+  for i = 0; i < cols.length(); i = i + 1 {
+    let c = cols[i]
+    match c.sensitivity {
+      @ontology.FieldSensitivity::Personal(..) =>
+        personal_col_lits.push(quote_pg_literal(c.name))
+      @ontology.FieldSensitivity::Public
+      | @ontology.FieldSensitivity::Secret
+      | @ontology.FieldSensitivity::SecretPersonal(..) => ()
+    }
+    if c.is_blob_ref {
+      blob_ref_col_indices.push(i)
+    }
+  }
 
   let buf = StringBuilder()
   buf.write_string("WITH ")
@@ -815,6 +837,18 @@ pub fn compile_set_delete_with_change_op(
   } else {
     buf.write_string(
       ", _noop_chg AS (SELECT $1::bigint AS _tx, $2::integer AS _ly WHERE FALSE)",
+    )
+  }
+  if spec.record_changes() && personal_col_lits.length() > 0 {
+    let pcol_arr = StringBuilder()
+    for pi = 0; pi < personal_col_lits.length(); pi = pi + 1 {
+      if pi > 0 {
+        pcol_arr.write_string(", ")
+      }
+      pcol_arr.write_string(personal_col_lits[pi])
+    }
+    buf.write_string(
+      ", scrub_chg_ids AS MATERIALIZED (SELECT _c.\"seq\" FROM \"_Change_\" AS _c WHERE _c.\"entity\" = \{ent_lit} AND _c.\"row_id\" = ANY(ARRAY(SELECT _d._row_id FROM del AS _d)) AND _c.\"col_name\" = ANY(ARRAY[\{pcol_arr.to_string()}]::text[]) ORDER BY _c.\"seq\" ASC FOR UPDATE), scrub_chg AS (UPDATE \"_Change_\" AS _sc SET \"old_val\" = NULL, \"new_val\" = NULL, \"subject_id\" = NULL FROM scrub_chg_ids AS _sk WHERE _sc.\"seq\" = _sk.\"seq\")",
     )
   }
 
@@ -876,11 +910,17 @@ pub fn compile_set_delete_with_change_op(
     if has_old_watch {
       buf.write_string(", \{del_old_json_expr} AS _old_watch_json")
     }
+    for bi in blob_ref_col_indices {
+      buf.write_string(", u._old_\{bi}::text")
+    }
     buf.write_string(" FROM del AS u ORDER BY u._row_id COLLATE \"C\" ASC")
   } else {
     buf.write_string(", NULL::text AS _ivm_host_ent")
     if has_old_watch {
       buf.write_string(", \{del_old_json_expr} AS _old_watch_json")
+    }
+    for bi in blob_ref_col_indices {
+      buf.write_string(", u._old_\{bi}::text")
     }
     buf.write_string(" FROM del AS u")
     for e_idx = 0; e_idx < ext_key_tags.length(); e_idx = e_idx + 1 {
@@ -890,6 +930,9 @@ pub fn compile_set_delete_with_change_op(
       )
       if has_old_watch {
         buf.write_string(", NULL::text AS _old_watch_json")
+      }
+      for _bi in blob_ref_col_indices {
+        buf.write_string(", NULL::text")
       }
       buf.write_string(" FROM ext_k_\{e_idx} AS _ek")
     }
@@ -907,6 +950,9 @@ pub fn compile_set_delete_with_change_op(
             buf.write_string(", NULL::text AS _old_watch_json")
           }
         }
+        for _bi in blob_ref_col_indices {
+          buf.write_string(", NULL::text")
+        }
         buf.write_string(" FROM ivm_u_\{h_idx} AS _h")
       } else {
         let k_idx = item.2
@@ -921,6 +967,9 @@ pub fn compile_set_delete_with_change_op(
           } else {
             buf.write_string(", NULL::text AS _old_watch_json")
           }
+        }
+        for _bi in blob_ref_col_indices {
+          buf.write_string(", NULL::text")
         }
         buf.write_string(" FROM kp_u_\{k_idx} AS _kp")
       }
@@ -1094,6 +1143,8 @@ pub fn compile_war_sibling_cte_op(
   members : ReadOnlyArray[WarCycleTableUpdate],
   member_additive_branches~ : ReadOnlyArray[ReadOnlyArray[SetBranchSpec]] = ReadOnlyArray::from_array([],
   ),
+  valid_from_checks~ : ReadOnlyArray[(Int32, Int32, ReadOnlyArray[String])] = ReadOnlyArray::from_array([],
+  ),
 ) -> SqlPlanOp {
   let entities : Array[String] = []
   let buf = StringBuilder()
@@ -1200,6 +1251,22 @@ pub fn compile_war_sibling_cte_op(
     buf.write_string(
       ", _noop_chg AS (SELECT $1::bigint AS _tx, $2::integer AS _ly WHERE FALSE)",
     )
+  }
+
+  for vfc in valid_from_checks {
+    let (m_idx, col_idx, vfs) = vfc
+    if vfs.length() > 0 {
+      let in_buf = StringBuilder()
+      for vi = 0; vi < vfs.length(); vi = vi + 1 {
+        if vi > 0 {
+          in_buf.write_string(", ")
+        }
+        in_buf.write_string(quote_pg_literal(vfs[vi]))
+      }
+      ret_selects.push(
+        "SELECT '_vf_viol' AS _entity, u._row_id, 0::bigint AS _new_ver FROM upd_\{m_idx} AS u WHERE (u._old_\{col_idx} IS NULL OR u._old_\{col_idx} NOT IN (\{in_buf.to_string()}))",
+      )
+    }
   }
 
   buf.write_string(" ")

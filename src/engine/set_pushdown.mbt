@@ -2544,6 +2544,8 @@ async fn Engine::execute_flat_entity_plans_in_tx(
   created_ids_by_ent : Map[String, Array[String]],
   touched_ids_by_ent : Map[String, Map[String, Bool]],
   deleted_ids_by_ent : Map[String, Map[String, Bool]],
+  deleted_blob_refs_set : Map[String, Bool],
+  deleted_subject_hop_vals : Map[(String, String), Array[@driver.SqlValue]],
   updated_max_version_by_ent : Map[String, Int64],
   all_reached_causes : Array[ReachedCauseRecord],
   tx_initial_state : Map[(String, String), String?],
@@ -3339,6 +3341,9 @@ async fn Engine::execute_flat_entity_plans_in_tx(
         extra_params~,
         ivm_host_col_idx~,
         old_watch_col_idx~,
+        blob_col_start_idx~,
+        blob_col_count~,
+        erasure_hop_cols~,
         host_post_scalar_cols~,
         lookup_reverse_nullifies~,
         extremum_refreshes~,
@@ -3568,6 +3573,12 @@ async fn Engine::execute_flat_entity_plans_in_tx(
             None => ()
           }
           ret_ids.push(rid)
+          for bi = 0; bi < blob_col_count; bi = bi + 1 {
+            record_deleted_blob_ref(
+              r.get_at(blob_col_start_idx + bi),
+              deleted_blob_refs_set,
+            )
+          }
           match touched_ids_by_ent.get(entity) {
             Some(tm) => tm.remove(rid)
             None => ()
@@ -3612,6 +3623,25 @@ async fn Engine::execute_flat_entity_plans_in_tx(
                 _ => ()
               }
             None => ()
+          }
+        }
+        for fk_col in erasure_hop_cols {
+          match deleted_old_vals_by_col.get(fk_col) {
+            Some(vals) if vals.length() > 0 =>
+              match deleted_subject_hop_vals.get((entity, fk_col)) {
+                Some(dst) =>
+                  for v in vals {
+                    dst.push(v)
+                  }
+                None => {
+                  let dst : Array[@driver.SqlValue] = []
+                  for v in vals {
+                    dst.push(v)
+                  }
+                  deleted_subject_hop_vals[(entity, fk_col)] = dst
+                }
+              }
+            _ => ()
           }
         }
         if ret_ids.length() == 0 {
@@ -3922,6 +3952,9 @@ priv enum FlatEntityExecPlan {
     extra_params~ : Array[@driver.SqlValue],
     ivm_host_col_idx~ : Int32?,
     old_watch_col_idx~ : Int32?,
+    blob_col_start_idx~ : Int32,
+    blob_col_count~ : Int32,
+    erasure_hop_cols~ : Array[String],
     ivm_host_entities~ : Array[String],
     kp_host_entities~ : Array[String],
     host_post_scalar_cols~ : Array[(String, Array[String])],
@@ -4712,7 +4745,7 @@ fn prepare_flat_delete_plan(
     None => return None
   }
 
-  // Collect any non-`id` OLD columns needed by `lookup_reverse_nullifies`
+  // Collect any non-`id` OLD columns needed by `lookup_reverse_nullifies` or `O3` idempotency subject_refs
   let return_old_cols : Array[(String, Int32)] = []
   let ret_old_seen : Map[String, Bool] = Map([])
   for ln in ivm_res.lookup_reverse_nullifies {
@@ -4724,6 +4757,22 @@ fn prepare_flat_delete_plan(
           return_old_cols.push((pref_col, ci))
         }
         None => return None
+      }
+    }
+  }
+  let erasure_hop_cols : Array[String] = if input.idempotency_key is Some(_) {
+    erasure_first_hop_fk_cols_for_entity(engine.plan, entity)
+  } else {
+    []
+  }
+  for fk_col in erasure_hop_cols {
+    if !ret_old_seen.contains(fk_col) {
+      match entity_non_derived_col_index(spec, fk_col) {
+        Some(ci) => {
+          ret_old_seen[fk_col] = true
+          return_old_cols.push((fk_col, ci))
+        }
+        None => ()
       }
     }
   }
@@ -5072,6 +5121,20 @@ fn prepare_flat_delete_plan(
   } else {
     None
   }
+  let mut blob_col_count : Int32 = 0
+  for c in @sql_compiler.non_derived_columns(spec) {
+    if c.is_blob_ref {
+      blob_col_count = blob_col_count + 1
+    }
+  }
+  let blob_col_start_idx : Int32 = match old_watch_col_idx {
+    Some(c) => c + 1
+    None =>
+      match ivm_host_col_idx {
+        Some(c) => c + 1
+        None => 2
+      }
+  }
   let del_host_lock_ord : Map[String, Int32] = Map([])
   for pair in engine.plan.table_write_graph().entity_lock_order {
     del_host_lock_ord[pair.0] = pair.1
@@ -5102,6 +5165,9 @@ fn prepare_flat_delete_plan(
       extra_params~,
       ivm_host_col_idx~,
       old_watch_col_idx~,
+      blob_col_start_idx~,
+      blob_col_count~,
+      erasure_hop_cols~,
       ivm_host_entities=ivm_res.ivm_host_entities,
       kp_host_entities=ivm_res.kp_host_entities,
       host_post_scalar_cols=ivm_res.host_post_scalar_cols,

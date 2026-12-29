@@ -1772,6 +1772,7 @@ async test "m02_s21_all: natural-key _GroupAnchor_, deferred-FK backfill, NUMERI
           layers_executed: 0,
           outcome: @engine.DispatchOutcome::Unit,
           reached_causes: ReadOnlyArray::from_array([]),
+          deleted_blob_refs: ReadOnlyArray::from_array([]),
         }
       }
       err => fail("unexpected error on orphan FK: \{err}")

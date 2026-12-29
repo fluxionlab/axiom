@@ -321,7 +321,7 @@ pub fn compile_expr_sql(
   join_visible_or_conds~ : Map[(String, String), String] = Map([]),
 ) -> String {
   match expr {
-    @ontology.Expr::LitInt(n) => "\{n}::bigint"
+    @ontology.Expr::LitInt(n) => "'\{n}'::bigint"
     @ontology.Expr::LitDecimal(unscaled~, scale~) =>
       if scale <= 0 {
         "(\{quote_pg_literal(unscaled)}::numeric)"

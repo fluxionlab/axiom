@@ -809,6 +809,7 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
   now_ms : Int64,
   created_ids_by_ent : Map[String, Array[String]],
   touched_ids_by_ent : Map[String, Map[String, Bool]],
+  deleted_ids_by_ent : Map[String, Map[String, Bool]],
   tx_initial_state : Map[(String, String), String?],
   tx_entered_states : Map[(String, String, String), Bool],
   tx_visited_states_by_row : Map[(String, String), Array[String?]],
@@ -820,6 +821,38 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
     self.timers_by_ent.length() == 0 &&
     self.external_processes_by_ent.length() == 0 {
     return
+  }
+
+  // R3-B-01: Atomically terminate active `_ExternalProcessAttempt_` rows for any physically
+  // deleted EP host rows inside the SAME transaction (via `idx__ExternalProcessAttempt__host_entity_id`,
+  // `0 Seq Scan`, executed BEFORE arming any new attempts on same-tx recreated rows).
+  if self.external_processes_by_ent.length() > 0 &&
+    deleted_ids_by_ent.length() > 0 {
+    let del_ep_ents : Array[String] = []
+    for ent, dm in deleted_ids_by_ent {
+      if dm.length() > 0 && self.external_processes_by_ent.contains(ent) {
+        del_ep_ents.push(ent)
+      }
+    }
+    del_ep_ents.sort_by(String::lexical_compare)
+    for ent in del_ep_ents {
+      let dm = deleted_ids_by_ent[ent]
+      let del_ids : Array[String] = []
+      for rid, _ in dm {
+        del_ids.push(rid)
+      }
+      del_ids.sort_by(String::lexical_compare)
+      let _ = tx.execute(
+        "UPDATE \"_ExternalProcessAttempt_\" SET \"status\" = 'settled', \"settled_outcome\" = 'host_deleted', \"claim_lease_token\" = NULL, \"lease_owner\" = NULL, \"lease_until_ms\" = NULL, \"updated_at_ms\" = $3::bigint WHERE \"host_entity\" = $1::text AND \"host_id\" = ANY($2::text[]) AND \"status\" IN ('pending', 'processing', 'awaiting_reconciliation')",
+        [
+          @driver.SqlValue::Text(ent),
+          @driver.SqlValue::Text(encode_pg_text_array(del_ids)),
+          @driver.SqlValue::Int(now_ms),
+        ],
+      ) catch {
+        err => raise map_tx_error(err, tx, during_commit=false)
+      }
+    }
   }
 
   // Collect deterministic sorted list of touched entities that own outboxes, timers, or external processes

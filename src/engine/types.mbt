@@ -97,6 +97,7 @@ pub(all) struct DispatchResult {
   layers_executed : Int32
   outcome : DispatchOutcome
   reached_causes : ReadOnlyArray[ReachedCauseRecord]
+  deleted_blob_refs : ReadOnlyArray[String]
 }
 
 ///|

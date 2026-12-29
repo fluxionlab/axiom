@@ -54,7 +54,7 @@ pub fn parse_json(String) -> @json.Json raise JsonTextError
 
 pub fn parse_json_of_any_depth(String) -> @json.Json raise JsonTextError
 
-pub fn parse_json_strict(String, limit? : Int32) -> @json.Json raise JsonTextError
+pub fn parse_json_strict(String, limit? : Int32, preserve_number_repr? : Bool) -> @json.Json raise JsonTextError
 
 pub fn similar_names(String, ArrayView[String]) -> Array[String]
 

@@ -285,6 +285,7 @@ pub fn parse_json_of_any_depth(text : String) -> Json raise JsonTextError {
 pub fn parse_json_strict(
   text : String,
   limit~ : Int32 = MAX_JSON_DEPTH,
+  preserve_number_repr~ : Bool = false,
 ) -> Json raise JsonTextError {
   if text.length() > 2 * limit && json_text_is_too_deep(text, limit~) {
     raise TooDeep
@@ -301,7 +302,11 @@ pub fn parse_json_strict(
   ) catch {
     err => raise NotJson(err)
   }
-  let normalized = with_one_text_each(value)
+  let normalized = if preserve_number_repr {
+    value
+  } else {
+    with_one_text_each(value)
+  }
   if text.length() > 2 * limit && json_is_too_deep(normalized, limit~) {
     raise TooDeep
   }

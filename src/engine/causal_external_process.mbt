@@ -2090,6 +2090,7 @@ async fn Engine::execute_settle_external_process_in_tx(
   extra_params : Map[String, @driver.SqlValue],
   attempt_num : Int32,
   acquired_erasure_gates~ : Map[Int64, Bool]? = None,
+  orphan_terminated~ : Ref[Bool]? = None,
 ) -> SettleOutcome raise EngineError {
   let ep = match self.external_process_by_name.get(process_name) {
     Some(e) => e
@@ -2159,6 +2160,28 @@ async fn Engine::execute_settle_external_process_in_tx(
   }
   self.record_executed_op_tag(lock_op.op_tag())
   if l_rows.length() == 0 {
+    // R3-B-01 defense-in-depth: if the host row no longer exists, atomically terminate any
+    // remaining active orphan attempt for this `(process_name, host_entity, host_id, attempt_fence)`
+    // so workers never loop retrying an orphan until `dead_letter`.
+    let host_tbl = @sql_compiler.quote_pg_ident(ep.host_entity)
+    let term_rows = tx.query(
+      "UPDATE \"_ExternalProcessAttempt_\" SET \"status\" = 'settled', \"settled_outcome\" = 'host_deleted', \"claim_lease_token\" = NULL, \"lease_owner\" = NULL, \"lease_until_ms\" = NULL, \"updated_at_ms\" = $5::bigint WHERE \"process_name\" = $2::text AND \"host_entity\" = $3::text AND \"host_id\" = $1::text AND \"attempt_fence\" = $4::bigint AND \"status\" IN ('pending', 'processing', 'awaiting_reconciliation') AND NOT EXISTS (SELECT 1 FROM \{host_tbl} AS h WHERE h.\"id\" = $1::text) RETURNING \"id\"",
+      [
+        @driver.SqlValue::Text(host_id),
+        @driver.SqlValue::Text(ep.name),
+        @driver.SqlValue::Text(ep.host_entity),
+        @driver.SqlValue::Int(attempt_fence),
+        @driver.SqlValue::Int(now_ms),
+      ],
+    ) catch {
+      err => raise map_tx_error(err, tx, during_commit=false)
+    }
+    if term_rows.length() > 0 {
+      match orphan_terminated {
+        Some(flag) => flag.val = true
+        None => ()
+      }
+    }
     return SettleOutcome::StaleAttemptIgnored
   }
 
@@ -2546,6 +2569,7 @@ pub async fn Engine::settle_external_process(
         }
     }
 
+    let orphan_terminated : Ref[Bool] = { val: false, }
     let attempt_res : Result[
       SettleOutcome,
       (EngineError, Bool, String?, String),
@@ -2594,6 +2618,7 @@ pub async fn Engine::settle_external_process(
         extra_params,
         attempt,
         acquired_erasure_gates=Some(ep_eg_set),
+        orphan_terminated=Some(orphan_terminated),
       )
       Ok(out)
     } catch {
@@ -2639,13 +2664,13 @@ pub async fn Engine::settle_external_process(
       Ok(
         SettleOutcome::AlreadySettled
         | SettleOutcome::StaleAttemptIgnored as out,
-      ) => {
+      ) if !orphan_terminated.val => {
         self.driver.rollback(tx) catch {
           _ => ()
         }
         return out
       }
-      Ok(SettleOutcome::Applied(..) as out) => {
+      Ok(out) => {
         let commit_res : Result[Unit, @driver.DriverError] = try {
           self.driver.commit(tx)
           Ok(())

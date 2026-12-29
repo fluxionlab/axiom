@@ -60,8 +60,12 @@ fn compute_dispatch_payload_sha256(
 }
 
 ///|
-/// Serializes a `DispatchOutcome` into canonical JSON for `"_Idempotency_"` caching (`O3`).
-fn encode_dispatch_outcome_json(outcome : DispatchOutcome) -> String {
+/// Serializes a `DispatchOutcome` (and optional `deleted_blob_refs`, `R3-A-01`/`L-03`) into
+/// canonical JSON for `"_Idempotency_"` caching (`O3`).
+fn encode_dispatch_outcome_json(
+  outcome : DispatchOutcome,
+  deleted_blob_refs~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
+) -> String {
   let obj : Map[String, @json.Json] = Map([])
   match outcome {
     DispatchOutcome::Unit => obj["kind"] = @json.Json::string("unit")
@@ -96,14 +100,21 @@ fn encode_dispatch_outcome_json(outcome : DispatchOutcome) -> String {
       obj["rows"] = @json.Json::array(r_arr)
     }
   }
+  if deleted_blob_refs.length() > 0 {
+    let b_arr : Array[@json.Json] = []
+    for uri in deleted_blob_refs {
+      b_arr.push(@json.Json::string(uri))
+    }
+    obj["deleted_blob_refs"] = @json.Json::array(b_arr)
+  }
   @text.json_text(@text.json_with_sorted_keys(@json.Json::object(obj)))
 }
 
 ///|
-/// Deserializes a cached `"_Idempotency_"` `outcome_json` back to `DispatchOutcome`.
+/// Deserializes a cached `"_Idempotency_"` `outcome_json` back to `(DispatchOutcome, deleted_blob_refs)`.
 fn decode_dispatch_outcome_json(
   raw : String,
-) -> DispatchOutcome raise EngineError {
+) -> (DispatchOutcome, ReadOnlyArray[String]) raise EngineError {
   let j = @text.parse_json_strict(raw) catch {
     err =>
       raise EngineError::SafetyViolation(
@@ -112,8 +123,23 @@ fn decode_dispatch_outcome_json(
       )
   }
   match j {
-    @json.Json::Object(obj) =>
-      match obj.get("kind") {
+    @json.Json::Object(obj) => {
+      let blob_refs : Array[String] = []
+      match obj.get("deleted_blob_refs") {
+        Some(@json.Json::Array(arr)) =>
+          for item in arr {
+            match item {
+              @json.Json::String(s) =>
+                if s.length() > 0 && !s.has_prefix("[ERASED") {
+                  blob_refs.push(s)
+                }
+              _ => ()
+            }
+          }
+        _ => ()
+      }
+      let out_blobs = ReadOnlyArray::from_array(blob_refs)
+      let out = match obj.get("kind") {
         Some(@json.Json::String("unit")) => DispatchOutcome::Unit
         Some(@json.Json::String("created_ids")) => {
           let entity = match obj.get("entity") {
@@ -190,20 +216,79 @@ fn decode_dispatch_outcome_json(
         // Empty `{}` after subject erasure returns `Unit` safely
         _ => DispatchOutcome::Unit
       }
-    _ => DispatchOutcome::Unit
+      (out, out_blobs)
+    }
+    _ => (DispatchOutcome::Unit, ReadOnlyArray::from_array([]))
   }
 }
 
 ///|
-/// Resolves ALL canonical `"<subject_entity>:<subject_id>"` tags touched by a write dispatch
-/// inside the active transaction (`DEF-C41-03`, zero dependency on optional `"_Change_"` table):
+/// Collects all unique first-hop FK column names of `SubjectErasurePlan` descendant paths
+/// starting at `entity` so physical deletes retain `OLD.<fk_col>` for `O3` `_Idempotency_.subject_refs`.
+fn erasure_first_hop_fk_cols_for_entity(
+  plan : @plan.CompiledPlan,
+  entity : String,
+) -> Array[String] {
+  let out : Array[String] = []
+  let seen : Map[String, Bool] = Map([])
+  fn add_hop(h : @plan.SubjectPathHop) -> Unit {
+    if h.from_entity == entity && h.fk_col != "id" && !seen.contains(h.fk_col) {
+      seen[h.fk_col] = true
+      out.push(h.fk_col)
+    }
+  }
+  for ep in plan.erasure_plans() {
+    for hops in ep.guarded_descendant_paths {
+      if hops.length() > 0 {
+        add_hop(hops[0])
+      }
+    }
+    for tgt in ep.targets {
+      if tgt.path_hops.length() > 0 {
+        add_hop(tgt.path_hops[0])
+      }
+    }
+    for gref in ep.guarded_child_refs {
+      let (child_ent, fk_col, _) = gref
+      if child_ent == entity && fk_col != "id" && !seen.contains(fk_col) {
+        seen[fk_col] = true
+        out.push(fk_col)
+      }
+    }
+  }
+  out.sort_by(String::lexical_compare)
+  out
+}
+
+///|
+/// Records a non-empty, non-erased `is_blob_ref` URI into a deduplicated transaction set (`R3-A-01`).
+fn record_deleted_blob_ref(
+  val_opt : @driver.SqlValue?,
+  out_set : Map[String, Bool],
+) -> Unit {
+  match val_opt {
+    Some(@driver.SqlValue::Text(s)) =>
+      if s.length() > 0 && !s.has_prefix("[ERASED") {
+        out_set[s] = true
+      }
+    _ => ()
+  }
+}
+
+///|
+/// Resolves ALL canonical `"<subject_entity>:<subject_id>"` tags touched or deleted by a write
+/// dispatch inside the active transaction (`DEF-C41-03`, `R3-A-01` `L-03`, zero dependency on
+/// optional `"_Change_"` table):
 /// - Direct touched rows of every `subject_entity`;
 /// - All owning subjects of touched single-hop and multi-hop child rows across every
-///   `SubjectErasureTarget` and `guarded_child_refs` via constant-count indexed SQL (`ANY($1::text[])`).
+///   `SubjectErasureTarget` and `guarded_child_refs` via constant-count indexed SQL (`ANY($1::text[])`);
+/// - All owning subjects of physically deleted leaf rows from `deleted_subject_hop_vals` (`OLD.<fk_col>`).
 async fn Engine::collect_touched_subject_refs_in_tx(
   self : Engine,
   tx : &@driver.TransactionConn,
   touched_ids_by_ent : Map[String, Map[String, Bool]],
+  deleted_subject_hop_vals~ : Map[(String, String), Array[@driver.SqlValue]] = Map([],
+  ),
 ) -> Array[String] raise EngineError {
   let eplans = self.plan.erasure_plans()
   if eplans.length() == 0 {
@@ -265,6 +350,91 @@ async fn Engine::collect_touched_subject_refs_in_tx(
           }
         }
         None => ()
+      }
+    }
+
+    // 3. Physically deleted leaf rows (`R3-A-01`, `L-03`): resolve owning subjects from
+    //    captured `OLD.<hops[0].fk_col>` values via non-deleted parent/subject tables.
+    if deleted_subject_hop_vals.length() > 0 {
+      let del_ent_presence : Map[String, Map[String, Bool]] = Map([])
+      for k, arr in deleted_subject_hop_vals {
+        if arr.length() > 0 {
+          del_ent_presence[k.0] = Map([("_", true)])
+        }
+      }
+      let del_paths = collect_active_descendant_paths(ep, del_ent_presence)
+      let stbl = @sql_compiler.quote_pg_ident(subj)
+      for hops in del_paths {
+        let h0 = hops[0]
+        match deleted_subject_hop_vals.get((h0.from_entity, h0.fk_col)) {
+          Some(raw_vals) if raw_vals.length() > 0 => {
+            let n_hops = hops.length()
+            if n_hops == 1 && h0.parent_ref_col == "id" {
+              for v in raw_vals {
+                match sql_value_as_string(v) {
+                  Some(sid) => add_ref(subj, sid)
+                  None => ()
+                }
+              }
+            } else {
+              let fk_ty = self.col_types
+                .get(@ontology.ColRef::new(h0.from_entity, h0.fk_col))
+                .unwrap_or(@ontology.ColumnValueType::Text)
+              let arr_ty = @sql_compiler.pg_array_type(fk_ty)
+              let qpref0 = @sql_compiler.quote_pg_ident(h0.parent_ref_col)
+              let sql = if n_hops == 1 {
+                "SELECT DISTINCT _hs.\"id\"::text AS sid FROM \{stbl} AS _hs WHERE _hs.\{qpref0} = ANY($1::\{arr_ty})"
+              } else {
+                let last_h = hops[n_hops - 1]
+                let last_alias = "_h\{n_hops - 1}"
+                let last_fk = @sql_compiler.quote_pg_ident(last_h.fk_col)
+                let start_tbl = @sql_compiler.quote_pg_ident(h0.to_entity)
+                let qbuf = StringBuilder()
+                if last_h.parent_ref_col == "id" {
+                  qbuf.write_string(
+                    "SELECT DISTINCT \{last_alias}.\{last_fk}::text AS sid FROM \{start_tbl} AS _h1",
+                  )
+                } else {
+                  qbuf.write_string(
+                    "SELECT DISTINCT _hs.\"id\"::text AS sid FROM \{start_tbl} AS _h1",
+                  )
+                }
+                for hi = 1; hi < n_hops - 1; hi = hi + 1 {
+                  let h = hops[hi]
+                  let cur_a = "_h\{hi}"
+                  let next_a = "_h\{hi + 1}"
+                  let next_tbl = @sql_compiler.quote_pg_ident(h.to_entity)
+                  qbuf.write_string(
+                    " JOIN \{next_tbl} AS \{next_a} ON \{next_a}.\{@sql_compiler.quote_pg_ident(h.parent_ref_col)} = \{cur_a}.\{@sql_compiler.quote_pg_ident(h.fk_col)}",
+                  )
+                }
+                if last_h.parent_ref_col != "id" {
+                  qbuf.write_string(
+                    " JOIN \{stbl} AS _hs ON _hs.\{@sql_compiler.quote_pg_ident(last_h.parent_ref_col)} = \{last_alias}.\{last_fk}",
+                  )
+                }
+                qbuf.write_string(
+                  " WHERE _h1.\{qpref0} = ANY($1::\{arr_ty}) AND \{last_alias}.\{last_fk} IS NOT NULL",
+                )
+                qbuf.to_string()
+              }
+              let rows = tx.query(sql, [
+                @driver.SqlValue::Text(
+                  encode_pg_sql_value_array(raw_vals, fk_ty),
+                ),
+              ]) catch {
+                err => raise map_tx_error(err, tx, during_commit=false)
+              }
+              for r in rows {
+                match r.get_at(0) {
+                  Some(@driver.SqlValue::Text(sid)) => add_ref(subj, sid)
+                  _ => ()
+                }
+              }
+            }
+          }
+          _ => ()
+        }
       }
     }
   }

@@ -2178,20 +2178,28 @@ fn synthesize_indexes(
       vector_metric: None,
       reason: "internal_ep_subject_erasure",
     })
-    if has_personal {
-      add_idx({
-        name: "idx__ExternalProcessAttempt__host_entity_id",
-        entity: "_ExternalProcessAttempt_",
-        cols: ReadOnlyArray::from_array([
-          ("host_entity", @ontology.SortDir::AscNullsFirst),
-          ("host_id", @ontology.SortDir::AscNullsFirst),
-        ]),
-        unique: false,
-        partial_where: None,
-        vector_metric: None,
-        reason: "internal_ep_host_entity_row_erasure",
-      })
-    }
+    add_idx({
+      name: "idx__ExternalProcessAttempt__host_entity_id",
+      entity: "_ExternalProcessAttempt_",
+      cols: ReadOnlyArray::from_array([
+        ("host_entity", @ontology.SortDir::AscNullsFirst),
+        ("host_id", @ontology.SortDir::AscNullsFirst),
+      ]),
+      unique: false,
+      partial_where: if has_personal {
+        None
+      } else {
+        Some(
+          "\"status\" IN ('pending', 'processing', 'awaiting_reconciliation')",
+        )
+      },
+      vector_metric: None,
+      reason: if has_personal {
+        "internal_ep_host_entity_row_erasure"
+      } else {
+        "internal_ep_host_entity_active_termination"
+      },
+    })
   }
 
   out
