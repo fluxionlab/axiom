@@ -244,13 +244,22 @@ fn policy_expr_confidentiality_level(
       )
     @ontology.PolicyExpr::Not(inner) =>
       policy_expr_confidentiality_level(ctx, all_policies, inner, declassified)
-    @ontology.PolicyExpr::Has(entity~, predicate~) =>
+    @ontology.PolicyExpr::Has(entity~, predicate~) => {
+      let ent_lvl : Int32 = if entity_blocks_unfiltered_entity_col(
+          all_policies, entity,
+        ) &&
+        !declassified.contains(@ontology.ColRef::new(entity, "id")) {
+        1
+      } else {
+        0
+      }
       max_level(
-        entity_existence_level(all_policies, entity),
+        ent_lvl,
         policy_expr_confidentiality_level(
           ctx, all_policies, predicate, declassified,
         ),
       )
+    }
   }
 }
 
@@ -289,34 +298,36 @@ fn entity_existence_level(
 }
 
 ///|
-/// Returns `true` iff `entity` carries row-level / row-access protection that an unfiltered
-/// write-side `Expr::EntityCol` subquery would bypass (`C-04` + `N-01`):
-/// - `entity_existence_level(all_policies, entity) > 0` (every positive policy restricts rows);
-/// - ANY `PolicyMode::OnlyToExclude` policy (conjunctively excludes rows even with `AllowAll`);
-/// - `CountOnly` mode (no `Allow`/`OnlyBy` policy; callers may only observe aggregate counts).
-/// Entities with zero policies or with an `Allow(AllowAll)` policy and no `OnlyToExclude`
-/// (e.g. `deact_user` in `deactivation_vertical_slice_test`) return `false`.
+/// Returns `true` iff `entity` lacks unrestricted row-read authorization so an unfiltered
+/// write-side `Expr::EntityCol` or `caller_policy` `PolicyExpr::Has` would bypass row access
+/// control (`C-04` + `N-01`, `DEF-C8-01`):
+/// - Returns `false` ONLY when `entity` has zero policies, OR has at least one
+///   `PolicyMode::Allow(predicate == AllowAll)` AND zero `PolicyMode::OnlyToExclude` policies
+///   (e.g. `deact_user` with `Allow(AllowAll) + Allow(self)`).
+/// - Returns `true` for ANY `OnlyToExclude` (even alongside `Allow(AllowAll)`), and for
+///   `Allow(restricted) + CountOnly(AllowAll)`, `OnlyBy + CountOnly(AllowAll)`, `CountOnly`,
+///   `OnlyBy`, or restricted `Allow` without `Allow(AllowAll)`.
 fn entity_blocks_unfiltered_entity_col(
   all_policies : Array[@ontology.PolicySpec],
   entity : String,
 ) -> Bool {
-  if entity_existence_level(all_policies, entity) > 0 {
-    return true
-  }
-  let mut has_allow_or_onlyby = false
-  let mut has_count_only = false
+  let mut has_any_policy = false
+  let mut has_allow_all = false
   for pol in all_policies {
     if pol.entity != entity {
       continue
     }
+    has_any_policy = true
     match pol.mode {
-      @ontology.PolicyMode::Allow | @ontology.PolicyMode::OnlyBy(..) =>
-        has_allow_or_onlyby = true
-      @ontology.PolicyMode::CountOnly => has_count_only = true
+      @ontology.PolicyMode::Allow =>
+        if pol.predicate == @ontology.PolicyExpr::AllowAll {
+          has_allow_all = true
+        }
       @ontology.PolicyMode::OnlyToExclude => return true
+      @ontology.PolicyMode::OnlyBy(..) | @ontology.PolicyMode::CountOnly => ()
     }
   }
-  has_count_only && !has_allow_or_onlyby
+  has_any_policy && !has_allow_all
 }
 
 ///|
@@ -596,7 +607,11 @@ fn FlowAcc::bump_trigger(
 ///|
 /// Checks a `TransitionStmt` under ambient control-flow confidentiality label `pc`,
 /// enforcing `L_pc ⊔ L_rhs ⊑ L_target` on every field write, refusal code, birth existence,
-/// observable `_version` increment, and downstream trigger emission (`D-09.2` Q11, O2).
+/// observable `_version` increment, and downstream trigger emission (`D-09.2` Q11, O2, `DEF-C8-02`).
+/// `can_born` and `can_update` explicitly model the dual execution tracks:
+/// - `MatchBorn` / `KeyOrBornBranch.on_born`: `(can_born=true, can_update=false)`
+/// - `MatchKeyOrBorn` (outside `KeyOrBornBranch`): `(can_born=true, can_update=true)`
+/// - `KeyOrBornBranch.on_existing` / non-birth match specs: `(can_born=false, can_update=true)`
 fn check_stmt_privacy_flow(
   ctx : CompileCtx,
   all_policies : Array[@ontology.PolicySpec],
@@ -604,8 +619,8 @@ fn check_stmt_privacy_flow(
   inter_name : String,
   decl_name : String,
   target_ent : String,
-  is_pure_born : Bool,
-  is_key_or_born : Bool,
+  can_born : Bool,
+  can_update : Bool,
   row_selection_is_conditional : Bool,
   stmt : @ontology.TransitionStmt,
   pc : Int32,
@@ -624,10 +639,10 @@ fn check_stmt_privacy_flow(
         )
       }
     @ontology.TransitionStmt::Patch(patches) => {
-      if patches.length() == 0 {
-        return
-      }
-      if is_pure_born {
+      // `DEF-C8-02`: Even an empty `Patch([])` on a birth-capable track (`MatchBorn` or
+      // `MatchKeyOrBorn` outside `KeyOrBornBranch`) inserts a new row and triggers `Born` /
+      // `Outbox` / `ExternalProcess` / `Timer` / `CreatedIds` / `on_born` cascades.
+      if can_born {
         FlowAcc::bump_ent(acc.entity_born_pc, target_ent, pc)
         acc.bump_trigger(TriggerNode::Born(entity=target_ent), pc)
         let exist_lvl = entity_existence_level(all_policies, target_ent)
@@ -637,7 +652,11 @@ fn check_stmt_privacy_flow(
             reason="decl '\{decl_name}' conditionally creates row in entity '\{target_ent}' (existence level \{exist_lvl}) under confidential control-flow label L_pc=\{pc}",
           )
         }
-      } else {
+      }
+      if patches.length() == 0 {
+        return
+      }
+      if can_update {
         FlowAcc::bump_ent(acc.entity_update_pc, target_ent, pc)
         if pc > 0 && row_selection_is_conditional {
           let ver_lvl = entity_version_level(ctx, all_policies, target_ent)
@@ -734,7 +753,7 @@ fn check_stmt_privacy_flow(
       // If a confidential condition or ambient `L_pc` decides between patching and skipping/refusing,
       // observable `_version` increment leaks the confidential branch even when the
       // patch only mutates a confidential column (`codex-review-r4 #9`, `C-01`).
-      if next_pc > 0 && !is_pure_born {
+      if next_pc > 0 && can_update {
         let both_patch = stmt_always_patches_target(then_branch) &&
           stmt_always_patches_target(else_branch)
         if !both_patch {
@@ -748,20 +767,20 @@ fn check_stmt_privacy_flow(
         }
       }
       check_stmt_privacy_flow(
-        ctx, all_policies, closure_map, inter_name, decl_name, target_ent, is_pure_born,
-        is_key_or_born, row_selection_is_conditional, then_branch, next_pc, declassified,
+        ctx, all_policies, closure_map, inter_name, decl_name, target_ent, can_born,
+        can_update, row_selection_is_conditional, then_branch, next_pc, declassified,
         arg_field_lvl, acc,
       )
       check_stmt_privacy_flow(
-        ctx, all_policies, closure_map, inter_name, decl_name, target_ent, is_pure_born,
-        is_key_or_born, row_selection_is_conditional, else_branch, next_pc, declassified,
+        ctx, all_policies, closure_map, inter_name, decl_name, target_ent, can_born,
+        can_update, row_selection_is_conditional, else_branch, next_pc, declassified,
         arg_field_lvl, acc,
       )
     }
     @ontology.TransitionStmt::KeyOrBornBranch(on_born~, on_existing~) => {
       check_stmt_privacy_flow(
         ctx, all_policies, closure_map, inter_name, decl_name, target_ent, true,
-        true, row_selection_is_conditional, on_born, pc, declassified, arg_field_lvl,
+        false, row_selection_is_conditional, on_born, pc, declassified, arg_field_lvl,
         acc,
       )
       check_stmt_privacy_flow(
@@ -1042,21 +1061,13 @@ fn validate_all_interactions_privacy_flow(
         act.body(),
         declassified,
       )
-      let is_pure_born = match act.match_spec() {
-        @ontology.MatchSpec::MatchBorn(..) => true
-        @ontology.MatchSpec::MatchKeyOrBorn(..)
-        | @ontology.MatchSpec::MatchByColEq(..)
+      let (can_born, can_update) = match act.match_spec() {
+        @ontology.MatchSpec::MatchBorn(..) => (true, false)
+        @ontology.MatchSpec::MatchKeyOrBorn(..) => (true, true)
+        @ontology.MatchSpec::MatchByColEq(..)
         | @ontology.MatchSpec::MatchUpFk(..)
         | @ontology.MatchSpec::MatchSelf
-        | @ontology.MatchSpec::MatchConst(..) => false
-      }
-      let is_key_or_born = match act.match_spec() {
-        @ontology.MatchSpec::MatchKeyOrBorn(..) => true
-        @ontology.MatchSpec::MatchBorn(..)
-        | @ontology.MatchSpec::MatchByColEq(..)
-        | @ontology.MatchSpec::MatchUpFk(..)
-        | @ontology.MatchSpec::MatchSelf
-        | @ontology.MatchSpec::MatchConst(..) => false
+        | @ontology.MatchSpec::MatchConst(..) => (false, true)
       }
       let arg_field_lvl = match act.param_expr() {
         Some(pe) =>
@@ -1093,8 +1104,8 @@ fn validate_all_interactions_privacy_flow(
         inter.name,
         act.name(),
         act.target_ent(),
-        is_pure_born,
-        is_key_or_born,
+        can_born,
+        can_update,
         cond_sel || base_pc > 0 || order_pc > 0,
         act.body(),
         eff_pc,
@@ -1135,21 +1146,13 @@ fn validate_all_interactions_privacy_flow(
             r.body(),
             declassified,
           )
-          let is_pure_born = match r.match_spec() {
-            @ontology.MatchSpec::MatchBorn(..) => true
-            @ontology.MatchSpec::MatchKeyOrBorn(..)
-            | @ontology.MatchSpec::MatchByColEq(..)
+          let (can_born, can_update) = match r.match_spec() {
+            @ontology.MatchSpec::MatchBorn(..) => (true, false)
+            @ontology.MatchSpec::MatchKeyOrBorn(..) => (true, true)
+            @ontology.MatchSpec::MatchByColEq(..)
             | @ontology.MatchSpec::MatchUpFk(..)
             | @ontology.MatchSpec::MatchSelf
-            | @ontology.MatchSpec::MatchConst(..) => false
-          }
-          let is_key_or_born = match r.match_spec() {
-            @ontology.MatchSpec::MatchKeyOrBorn(..) => true
-            @ontology.MatchSpec::MatchBorn(..)
-            | @ontology.MatchSpec::MatchByColEq(..)
-            | @ontology.MatchSpec::MatchUpFk(..)
-            | @ontology.MatchSpec::MatchSelf
-            | @ontology.MatchSpec::MatchConst(..) => false
+            | @ontology.MatchSpec::MatchConst(..) => (false, true)
           }
           let arg_field_lvl = match r.param_expr() {
             Some(pe) =>
@@ -1186,8 +1189,8 @@ fn validate_all_interactions_privacy_flow(
             inter.name,
             r.name(),
             r.target_ent(),
-            is_pure_born,
-            is_key_or_born,
+            can_born,
+            can_update,
             cond_sel || cur_lvl > 0 || order_pc > 0,
             r.body(),
             eff_pc,

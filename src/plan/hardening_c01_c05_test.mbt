@@ -75,6 +75,41 @@ priv enum C05CountOnly {
 }
 
 ///|
+priv enum C8AdvDoc {
+  Witness
+}
+
+///|
+priv enum C8AdvTok {
+  Witness
+}
+
+///|
+priv enum C8AdvExcl {
+  Witness
+}
+
+///|
+priv enum C8AdvTgt {
+  Witness
+}
+
+///|
+priv enum C8KobHost {
+  Witness
+}
+
+///|
+priv enum C8KobCause {
+  Witness
+}
+
+///|
+priv enum C8KobSink {
+  Witness
+}
+
+///|
 fn c_param(
   name : String,
   value_type : @ontology.ColumnValueType,
@@ -1940,6 +1975,993 @@ test "hardening_c05: write-side VisibleOr blocks Personal, shows_cols-hidden, Co
               ),
             ),
           ],
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+test "hardening_def_c8_01: Allow(restricted)+CountOnly(AllowAll), OnlyBy+CountOnly(AllowAll), and AllowAll+OnlyToExclude block write-side EntityCol and caller_policy Has" {
+  let (auth_doc, _, (d_owner, d_title)) = @ontology.define_entity(
+    C8AdvDoc::Witness,
+    "c8_adv_doc",
+    fn(m) {
+      let ow = m.fact_string("owner_id")
+      let tt = m.registered_string("title")
+      (ow, tt)
+    },
+  )
+  let (auth_tok, _, (tk_token, tk_val)) = @ontology.define_entity(
+    C8AdvTok::Witness,
+    "c8_adv_tok",
+    fn(m) {
+      let tk = m.fact_string("token")
+      let vl = m.registered_string("val")
+      (tk, vl)
+    },
+  )
+  let (auth_ex, _, (ex_flag, ex_title)) = @ontology.define_entity(
+    C8AdvExcl::Witness,
+    "c8_adv_ex",
+    fn(m) {
+      let fl = m.registered_bool("is_excluded")
+      let tt = m.registered_string("title")
+      (fl, tt)
+    },
+  )
+  let (auth_tgt, _, (t_pub, t_pers)) = @ontology.define_entity(
+    C8AdvTgt::Witness,
+    "c8_adv_tgt",
+    fn(m) {
+      let pb = m.registered_string("pub_out")
+      let ps = m.registered_personal_string(
+        "pers_out",
+        subject_entity="c8_adv_tgt",
+        subject_path=["id"],
+      )
+      (pb, ps)
+    },
+  )
+  let _ = (d_owner, d_title, tk_token, tk_val, ex_flag, ex_title)
+
+  let doc_spec = auth_doc.build_spec()
+  let tok_spec = auth_tok.build_spec()
+  let ex_spec = auth_ex.build_spec()
+  let tgt_spec = auth_tgt.build_spec()
+
+  let pol_doc_owner = @ontology.PolicySpec::new(
+    name="pol_c8_doc_owner",
+    entity="c8_adv_doc",
+    shows_cols=["owner_id", "title"],
+    predicate=@ontology.PolicyExpr::Predicate(
+      @ontology.Expr::Binary(
+        @ontology.BinaryOp::Eq,
+        @ontology.Expr::TargetCol(entity="c8_adv_doc", col="owner_id"),
+        @ontology.Expr::CallerId,
+      ),
+    ),
+  )
+  let pol_doc_count = @ontology.PolicySpec::new(
+    name="pol_c8_doc_count",
+    entity="c8_adv_doc",
+    mode=@ontology.PolicyMode::CountOnly,
+    predicate=@ontology.PolicyExpr::AllowAll,
+  )
+  let pol_tok_onlyby = @ontology.PolicySpec::new(
+    name="pol_c8_tok_onlyby",
+    entity="c8_adv_tok",
+    mode=@ontology.PolicyMode::OnlyBy(col="token"),
+    shows_cols=["token", "val"],
+    predicate=@ontology.PolicyExpr::OnlyBy(col="token"),
+  )
+  let pol_tok_count = @ontology.PolicySpec::new(
+    name="pol_c8_tok_count",
+    entity="c8_adv_tok",
+    mode=@ontology.PolicyMode::CountOnly,
+    predicate=@ontology.PolicyExpr::AllowAll,
+  )
+  let pol_ex_allow = @ontology.PolicySpec::new(
+    name="pol_c8_ex_allow",
+    entity="c8_adv_ex",
+    shows_cols=["title"],
+    predicate=@ontology.PolicyExpr::AllowAll,
+  )
+  let pol_ex_excl = @ontology.PolicySpec::new(
+    name="pol_c8_ex_excl",
+    entity="c8_adv_ex",
+    mode=@ontology.PolicyMode::OnlyToExclude,
+    predicate=@ontology.PolicyExpr::Predicate(
+      @ontology.Expr::TargetCol(entity="c8_adv_ex", col="is_excluded"),
+    ),
+  )
+
+  let id_match = @ontology.MatchSpec::MatchByColEq(
+    target_col="id",
+    scalar=@ontology.ScalarRef::ParamScalar("id"),
+    extra_filter=None,
+  )
+  let ec_doc_title = @ontology.Expr::EntityCol(
+    entity="c8_adv_doc",
+    row_id_expr=@ontology.Expr::Param("doc_id"),
+    col="title",
+  )
+  let tr_copy_doc_pub = auth_tgt.export_transition(
+    "tr_copy_doc_pub",
+    body=@ontology.patch_stmt([
+      @ontology.patch_set(auth_tgt, t_pub, ec_doc_title),
+    ]),
+  )
+  let tr_copy_doc_pers = auth_tgt.export_transition(
+    "tr_copy_doc_pers",
+    body=@ontology.patch_stmt([
+      @ontology.patch_set(auth_tgt, t_pers, ec_doc_title),
+    ]),
+  )
+  let tr_copy_doc_vo = auth_tgt.export_transition(
+    "tr_copy_doc_vo",
+    body=@ontology.patch_stmt([
+      @ontology.patch_set(
+        auth_tgt,
+        t_pub,
+        @ontology.Expr::VisibleOr(
+          col_expr=ec_doc_title,
+          fallback=@ontology.Expr::LitString("FB"),
+        ),
+      ),
+    ]),
+  )
+  let tr_copy_tok_pub = auth_tgt.export_transition(
+    "tr_copy_tok_pub",
+    body=@ontology.patch_stmt([
+      @ontology.patch_set(
+        auth_tgt,
+        t_pub,
+        @ontology.Expr::EntityCol(
+          entity="c8_adv_tok",
+          row_id_expr=@ontology.Expr::Param("tok_id"),
+          col="val",
+        ),
+      ),
+    ]),
+  )
+  let tr_noop = auth_tgt.export_transition(
+    "tr_noop",
+    body=@ontology.patch_stmt([
+      @ontology.patch_set(auth_tgt, t_pub, @ontology.Expr::LitString("ok")),
+    ]),
+  )
+
+  // 1a. Allow(owner) + CountOnly(AllowAll): write-side EntityCol -> Public MUST fail
+  let r_1a : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_c8_1a",
+        entities=[doc_spec, tgt_spec],
+        policies=[pol_doc_owner, pol_doc_count],
+        interactions=[
+          @ontology.InteractionDecl::new(
+            "steal_doc_pub",
+            params=[
+              c_param("id", @ontology.ColumnValueType::Text),
+              c_param("doc_id", @ontology.ColumnValueType::Text),
+            ],
+            actions=[
+              @ontology.bind_action("a", tr_copy_doc_pub, match_spec=id_match),
+            ],
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(
+    r_1a is Err(@plan.PlanError::ImplicitConfidentialControlFlowLeak(..)),
+  )
+
+  // 1b. Allow(owner) + CountOnly(AllowAll): write-side EntityCol -> Personal (level 1->1) MUST fail
+  let r_1b : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_c8_1b",
+        entities=[doc_spec, tgt_spec],
+        policies=[pol_doc_owner, pol_doc_count],
+        interactions=[
+          @ontology.InteractionDecl::new(
+            "steal_doc_pers",
+            params=[
+              c_param("id", @ontology.ColumnValueType::Text),
+              c_param("doc_id", @ontology.ColumnValueType::Text),
+            ],
+            actions=[
+              @ontology.bind_action("a", tr_copy_doc_pers, match_spec=id_match),
+            ],
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(
+    r_1b is Err(@plan.PlanError::ImplicitConfidentialControlFlowLeak(..)),
+  )
+
+  // 1c. Allow(owner) + CountOnly(AllowAll): VisibleOr(EntityCol(...)) -> Public MUST fail
+  let r_1c : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_c8_1c",
+        entities=[doc_spec, tgt_spec],
+        policies=[pol_doc_owner, pol_doc_count],
+        interactions=[
+          @ontology.InteractionDecl::new(
+            "steal_doc_vo",
+            params=[
+              c_param("id", @ontology.ColumnValueType::Text),
+              c_param("doc_id", @ontology.ColumnValueType::Text),
+            ],
+            actions=[
+              @ontology.bind_action("a", tr_copy_doc_vo, match_spec=id_match),
+            ],
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(
+    r_1c is Err(@plan.PlanError::ImplicitConfidentialControlFlowLeak(..)),
+  )
+
+  // 1d. Allow(owner) + CountOnly(AllowAll): caller_policy Has(doc, title == guess) MUST fail
+  let r_1d : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_c8_1d",
+        entities=[doc_spec, tgt_spec],
+        policies=[pol_doc_owner, pol_doc_count],
+        interactions=[
+          @ontology.InteractionDecl::new(
+            "probe_doc_has",
+            params=[
+              c_param("id", @ontology.ColumnValueType::Text),
+              c_param("guess", @ontology.ColumnValueType::Text),
+            ],
+            caller_policy=Some(
+              @ontology.PolicyExpr::Has(
+                entity="c8_adv_doc",
+                predicate=@ontology.PolicyExpr::Predicate(
+                  @ontology.Expr::Binary(
+                    @ontology.BinaryOp::Eq,
+                    @ontology.Expr::TargetCol(entity="c8_adv_doc", col="title"),
+                    @ontology.Expr::Param("guess"),
+                  ),
+                ),
+              ),
+            ),
+            actions=[@ontology.bind_action("a", tr_noop, match_spec=id_match)],
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(
+    r_1d is Err(@plan.PlanError::ImplicitConfidentialControlFlowLeak(..)),
+  )
+
+  // 2a. OnlyBy + CountOnly(AllowAll): write-side EntityCol MUST fail
+  let r_2a : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_c8_2a",
+        entities=[tok_spec, tgt_spec],
+        policies=[pol_tok_onlyby, pol_tok_count],
+        interactions=[
+          @ontology.InteractionDecl::new(
+            "steal_tok",
+            params=[
+              c_param("id", @ontology.ColumnValueType::Text),
+              c_param("tok_id", @ontology.ColumnValueType::Text),
+            ],
+            actions=[
+              @ontology.bind_action("a", tr_copy_tok_pub, match_spec=id_match),
+            ],
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(
+    r_2a is Err(@plan.PlanError::ImplicitConfidentialControlFlowLeak(..)),
+  )
+
+  // 2b. OnlyBy + CountOnly(AllowAll): caller_policy Has MUST fail
+  let r_2b : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_c8_2b",
+        entities=[tok_spec, tgt_spec],
+        policies=[pol_tok_onlyby, pol_tok_count],
+        interactions=[
+          @ontology.InteractionDecl::new(
+            "probe_tok_has",
+            params=[
+              c_param("id", @ontology.ColumnValueType::Text),
+              c_param("guess", @ontology.ColumnValueType::Text),
+            ],
+            caller_policy=Some(
+              @ontology.PolicyExpr::Has(
+                entity="c8_adv_tok",
+                predicate=@ontology.PolicyExpr::Predicate(
+                  @ontology.Expr::Binary(
+                    @ontology.BinaryOp::Eq,
+                    @ontology.Expr::TargetCol(entity="c8_adv_tok", col="val"),
+                    @ontology.Expr::Param("guess"),
+                  ),
+                ),
+              ),
+            ),
+            actions=[@ontology.bind_action("a", tr_noop, match_spec=id_match)],
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(
+    r_2b is Err(@plan.PlanError::ImplicitConfidentialControlFlowLeak(..)),
+  )
+
+  // 3a. Allow(AllowAll) + OnlyToExclude: caller_policy Has MUST fail
+  let r_3a : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_c8_3a",
+        entities=[ex_spec, tgt_spec],
+        policies=[pol_ex_allow, pol_ex_excl],
+        interactions=[
+          @ontology.InteractionDecl::new(
+            "probe_ex_has",
+            params=[
+              c_param("id", @ontology.ColumnValueType::Text),
+              c_param("guess", @ontology.ColumnValueType::Text),
+            ],
+            caller_policy=Some(
+              @ontology.PolicyExpr::Has(
+                entity="c8_adv_ex",
+                predicate=@ontology.PolicyExpr::Predicate(
+                  @ontology.Expr::Binary(
+                    @ontology.BinaryOp::Eq,
+                    @ontology.Expr::TargetCol(entity="c8_adv_ex", col="title"),
+                    @ontology.Expr::Param("guess"),
+                  ),
+                ),
+              ),
+            ),
+            actions=[@ontology.bind_action("a", tr_noop, match_spec=id_match)],
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(
+    r_3a is Err(@plan.PlanError::ImplicitConfidentialControlFlowLeak(..)),
+  )
+
+  // 4. Positive controls: zero-policy Has/EntityCol, Allow(AllowAll)+Allow(self) Has/EntityCol,
+  //    and explicitly declassified Has/EntityCol on Allow(owner)+CountOnly(AllowAll) compile cleanly.
+  let _ = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "m_c8_pos",
+      entities=[doc_spec, ex_spec, tgt_spec],
+      policies=[
+        pol_doc_owner,
+        pol_doc_count,
+        @ontology.PolicySpec::new(
+          name="pol_ex_pub_only",
+          entity="c8_adv_ex",
+          shows_cols=["title"],
+          predicate=@ontology.PolicyExpr::AllowAll,
+        ),
+        @ontology.PolicySpec::new(
+          name="pol_ex_self_extra",
+          entity="c8_adv_ex",
+          shows_cols=["title", "is_excluded"],
+          predicate=@ontology.PolicyExpr::Predicate(
+            @ontology.Expr::Binary(
+              @ontology.BinaryOp::Eq,
+              @ontology.Expr::TargetCol(entity="c8_adv_ex", col="id"),
+              @ontology.Expr::CallerId,
+            ),
+          ),
+        ),
+      ],
+      interactions=[
+        @ontology.InteractionDecl::new(
+          "ok_allow_all_has",
+          params=[c_param("id", @ontology.ColumnValueType::Text)],
+          caller_policy=Some(
+            @ontology.PolicyExpr::Has(
+              entity="c8_adv_ex",
+              predicate=@ontology.PolicyExpr::Predicate(
+                @ontology.Expr::Binary(
+                  @ontology.BinaryOp::Eq,
+                  @ontology.Expr::TargetCol(entity="c8_adv_ex", col="title"),
+                  @ontology.Expr::LitString("hello"),
+                ),
+              ),
+            ),
+          ),
+          actions=[@ontology.bind_action("a", tr_noop, match_spec=id_match)],
+        ),
+        @ontology.InteractionDecl::new(
+          "ok_declassified_doc_has",
+          params=[
+            c_param("id", @ontology.ColumnValueType::Text),
+            c_param("doc_id", @ontology.ColumnValueType::Text),
+          ],
+          declassified_cols=[
+            @ontology.ColRef::new("c8_adv_doc", "id"),
+            @ontology.ColRef::new("c8_adv_doc", "title"),
+          ],
+          caller_policy=Some(
+            @ontology.PolicyExpr::Has(
+              entity="c8_adv_doc",
+              predicate=@ontology.PolicyExpr::AllowAll,
+            ),
+          ),
+          actions=[
+            @ontology.bind_action("a2", tr_copy_doc_pub, match_spec=id_match),
+          ],
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+test "hardening_def_c8_02: MatchKeyOrBorn without KeyOrBornBranch and empty Patch([]) enforce birth L_pc, Outbox/EP/Timer, CreatedIds, and on_born cascade flows" {
+  let (auth_h, ent_h, (h_owner, h_pub, h_pers, h_sec, h_due, h_state)) = @ontology.define_entity(
+    C8KobHost::Witness,
+    "c8_kob_host",
+    fn(m) {
+      let ow = m.fact_string("owner_id", nullable=true)
+      let pb = m.registered_string("pub_col", nullable=true)
+      let ps = m.registered_personal_string(
+        "pers_col",
+        subject_entity="c8_kob_host",
+        subject_path=["id"],
+        nullable=true,
+      )
+      let sc = m.registered_secret_string("sec_col", nullable=true)
+      let due = m.registered_timestamp("due_at", nullable=true)
+      let st = m.state_col("state", states=["open", "done"], initial_states=[
+        "open",
+      ])
+      (ow, pb, ps, sc, due, st)
+    },
+  )
+  let (auth_c, ent_c, (c_sec, c_state)) = @ontology.define_entity(
+    C8KobCause::Witness,
+    "c8_kob_cause",
+    fn(m) {
+      let sc = m.registered_secret_string("sec_flag")
+      let st = m.state_col("state", states=["init", "go"], initial_states=[
+        "init",
+      ])
+      (sc, st)
+    },
+  )
+  let (auth_s, _, s_pub) = @ontology.define_entity(
+    C8KobSink::Witness,
+    "c8_kob_sink",
+    fn(m) { m.registered_string("leaked") },
+  )
+  let _ = (h_owner, h_due, c_sec)
+
+  // Owner-only policy hiding `_version` so base update/birth at L_pc=1 passes base checks
+  // and isolates Outbox / ExternalProcess / Timer / CreatedIds enforcement.
+  let pol_h_owner = @ontology.PolicySpec::new(
+    name="pol_c8_kob_owner",
+    entity="c8_kob_host",
+    shows_cols=["owner_id", "pub_col", "state", "due_at"],
+    predicate=@ontology.PolicyExpr::Predicate(
+      @ontology.Expr::Binary(
+        @ontology.BinaryOp::Eq,
+        @ontology.Expr::TargetCol(entity="c8_kob_host", col="owner_id"),
+        @ontology.Expr::CallerId,
+      ),
+    ),
+  )
+  // Public AllowAll policy hiding `_version` (so asymmetric update passes, isolating `pc > exist_lvl`)
+  let pol_h_pub_hide_ver = @ontology.PolicySpec::new(
+    name="pol_c8_kob_pub_nover",
+    entity="c8_kob_host",
+    shows_cols=["owner_id", "pub_col", "state", "due_at"],
+    predicate=@ontology.PolicyExpr::AllowAll,
+  )
+
+  let kob_pers_branch = auth_h.export_birth(
+    "kob_pers_branch",
+    is_key_or_born=true,
+    body=@ontology.TransitionStmt::Branch(
+      cond=@ontology.Expr::Binary(
+        @ontology.BinaryOp::Eq,
+        @ontology.field_expr(h_pers),
+        @ontology.Expr::LitString("yes"),
+      ),
+      then_branch=@ontology.patch_stmt([
+        @ontology.patch_set(auth_h, h_pers, @ontology.Expr::LitString("seen")),
+      ]),
+      else_branch=@ontology.TransitionStmt::Skip,
+    ),
+  )
+  let kob_sec_branch = auth_h.export_birth(
+    "kob_sec_branch",
+    is_key_or_born=true,
+    body=@ontology.TransitionStmt::Branch(
+      cond=@ontology.Expr::Binary(
+        @ontology.BinaryOp::Eq,
+        @ontology.field_expr(h_sec),
+        @ontology.Expr::LitString("go"),
+      ),
+      then_branch=@ontology.patch_stmt([
+        @ontology.patch_set(auth_h, h_sec, @ontology.Expr::LitString("done")),
+      ]),
+      else_branch=@ontology.TransitionStmt::Skip,
+    ),
+  )
+  let kob_plain_patch = auth_h.export_birth(
+    "kob_plain_patch",
+    is_key_or_born=true,
+    body=@ontology.patch_stmt([
+      @ontology.patch_set(auth_h, h_pub, @ontology.Expr::LitString("hi")),
+    ]),
+  )
+  let kob_empty_patch = auth_h.export_birth(
+    "kob_empty_patch",
+    is_key_or_born=true,
+    body=@ontology.TransitionStmt::Branch(
+      cond=@ontology.Expr::Binary(
+        @ontology.BinaryOp::Eq,
+        @ontology.field_expr(h_pers),
+        @ontology.Expr::LitString("yes"),
+      ),
+      then_branch=@ontology.patch_stmt([]),
+      else_branch=@ontology.TransitionStmt::Skip,
+    ),
+  )
+  let born_empty_patch = auth_h.export_birth(
+    "born_empty_patch",
+    body=@ontology.TransitionStmt::Branch(
+      cond=@ontology.Expr::Binary(
+        @ontology.BinaryOp::Eq,
+        @ontology.field_expr(h_pers),
+        @ontology.Expr::LitString("yes"),
+      ),
+      then_branch=@ontology.patch_stmt([]),
+      else_branch=@ontology.TransitionStmt::Skip,
+    ),
+  )
+  let tr_done = auth_h.export_transition(
+    "tr_done",
+    from_states=Some(["open"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(auth_h, h_state, "done")]),
+  )
+  let b_sink_leak = auth_s.export_birth(
+    "b_sink_leak",
+    body=@ontology.patch_stmt([
+      @ontology.birth_set(auth_s, s_pub, @ontology.cause_field_expr(h_sec)),
+    ]),
+  )
+  let tr_cause_go = auth_c.export_transition(
+    "tr_cause_go",
+    from_states=Some(["init"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(auth_c, c_state, "go")]),
+  )
+
+  let h_spec = auth_h.build_spec()
+  let c_spec = auth_c.build_spec()
+  let s_spec = auth_s.build_spec()
+
+  // 1. MatchKeyOrBorn (no KeyOrBornBranch) + Outbox(trigger_on_born=true) under L_pc=1 -> rejected
+  let r_kob_ob : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_c8_kob_ob",
+        entities=[h_spec],
+        policies=[pol_h_owner],
+        interactions=[
+          @ontology.InteractionDecl::new(
+            "upsert_h",
+            params=[c_param("id", @ontology.ColumnValueType::Text)],
+            actions=[
+              @ontology.bind_birth_action(
+                "ak",
+                kob_pers_branch,
+                id_expr=@ontology.Expr::Param("id"),
+              ),
+            ],
+          ),
+        ],
+        outboxes=[
+          @ontology.OutboxDecl::new(
+            name="ob_kob",
+            topic="t.kob",
+            source_entity="c8_kob_host",
+            trigger_on_born=true,
+            payload_cols=[@ontology.project_field(h_pub)],
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(
+    r_kob_ob is Err(@plan.PlanError::ImplicitConfidentialControlFlowLeak(..)),
+  )
+
+  // 2. MatchKeyOrBorn (no KeyOrBornBranch) + ExternalProcess(trigger_on_born=true) under L_pc=1 -> rejected
+  let r_kob_ep : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_c8_kob_ep",
+        entities=[h_spec],
+        policies=[pol_h_owner],
+        interactions=[
+          @ontology.InteractionDecl::new(
+            "upsert_h",
+            params=[c_param("id", @ontology.ColumnValueType::Text)],
+            actions=[
+              @ontology.bind_birth_action(
+                "ak",
+                kob_pers_branch,
+                id_expr=@ontology.Expr::Param("id"),
+              ),
+            ],
+          ),
+        ],
+        external_processes=[
+          @ontology.ExternalProcessDecl::new(
+            name="ep_kob",
+            host_entity="c8_kob_host",
+            trigger_on_born=true,
+            input_cols=[@ontology.project_field(h_pub)],
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(
+    r_kob_ep is Err(@plan.PlanError::ImplicitConfidentialControlFlowLeak(..)),
+  )
+
+  // 3. MatchKeyOrBorn (no KeyOrBornBranch) + TimerDecl under L_pc=1 -> rejected
+  let r_kob_tm : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_c8_kob_tm",
+        entities=[h_spec],
+        policies=[pol_h_owner],
+        interactions=[
+          @ontology.InteractionDecl::new(
+            "upsert_h",
+            params=[c_param("id", @ontology.ColumnValueType::Text)],
+            actions=[
+              @ontology.bind_birth_action(
+                "ak",
+                kob_pers_branch,
+                id_expr=@ontology.Expr::Param("id"),
+              ),
+            ],
+          ),
+        ],
+        timers=[
+          @ontology.TimerDecl::on_transition(
+            name="tm_kob",
+            host=ent_h,
+            due_at_col="due_at",
+            transition=tr_done,
+            active_states=["open"],
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(
+    r_kob_tm is Err(@plan.PlanError::ImplicitConfidentialControlFlowLeak(..)),
+  )
+
+  // 4. MatchKeyOrBorn (no KeyOrBornBranch) + OutcomeSpec::CreatedIds under L_pc=1 -> rejected
+  let r_kob_cid : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_c8_kob_cid",
+        entities=[h_spec],
+        policies=[pol_h_owner],
+        interactions=[
+          @ontology.InteractionDecl::new(
+            "upsert_h",
+            params=[c_param("id", @ontology.ColumnValueType::Text)],
+            actions=[
+              @ontology.bind_birth_action(
+                "ak",
+                kob_pers_branch,
+                id_expr=@ontology.Expr::Param("id"),
+              ),
+            ],
+            outcome=@ontology.OutcomeSpec::CreatedIds(entity="c8_kob_host"),
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(
+    r_kob_cid is Err(@plan.PlanError::ImplicitConfidentialControlFlowLeak(..)),
+  )
+
+  // 5. MatchKeyOrBorn (no KeyOrBornBranch) on public-existence entity under Secret branch -> rejected (pc > exist_lvl)
+  let r_kob_exist : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_c8_kob_exist",
+        entities=[h_spec],
+        policies=[pol_h_pub_hide_ver],
+        interactions=[
+          @ontology.InteractionDecl::new(
+            "upsert_sec",
+            params=[c_param("id", @ontology.ColumnValueType::Text)],
+            actions=[
+              @ontology.bind_birth_action(
+                "ak",
+                kob_sec_branch,
+                id_expr=@ontology.Expr::Param("id"),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(
+    r_kob_exist is Err(@plan.PlanError::ImplicitConfidentialControlFlowLeak(..)),
+  )
+
+  // 6. MatchKeyOrBorn (no KeyOrBornBranch) at L_pc=0 triggers on_born CascadeRule leaking Secret -> Public -> rejected!
+  let r_kob_casc : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_c8_kob_casc",
+        entities=[h_spec, s_spec],
+        interactions=[
+          @ontology.InteractionDecl::new(
+            "upsert_plain",
+            params=[c_param("id", @ontology.ColumnValueType::Text)],
+            actions=[
+              @ontology.bind_birth_action(
+                "ak",
+                kob_plain_patch,
+                id_expr=@ontology.Expr::Param("id"),
+              ),
+            ],
+          ),
+        ],
+        cascade_rules=[
+          @ontology.bind_birth_on_born(
+            "r_sink_on_born",
+            ent_h,
+            b_sink_leak,
+            id_expr=@ontology.Expr::CausePk,
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(
+    r_kob_casc is Err(@plan.PlanError::ImplicitConfidentialControlFlowLeak(..)),
+  )
+
+  // 7. MatchKeyOrBorn inside a CascadeRuleDecl triggers on_born cascade Secret -> Public -> rejected!
+  let r_rule_kob_casc : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_c8_rkob_casc",
+        entities=[c_spec, h_spec, s_spec],
+        interactions=[
+          @ontology.InteractionDecl::new(
+            "fire_c",
+            params=[c_param("id", @ontology.ColumnValueType::Text)],
+            actions=[
+              @ontology.bind_action(
+                "ac",
+                tr_cause_go,
+                match_spec=@ontology.MatchSpec::MatchByColEq(
+                  target_col="id",
+                  scalar=@ontology.ScalarRef::ParamScalar("id"),
+                  extra_filter=None,
+                ),
+              ),
+            ],
+          ),
+        ],
+        cascade_rules=[
+          @ontology.bind_birth_on_enter(
+            "r_kob_h",
+            ent_c,
+            cause_state="go",
+            kob_plain_patch,
+            id_expr=@ontology.Expr::CausePk,
+          ),
+          @ontology.bind_birth_on_born(
+            "r_sink_on_born",
+            ent_h,
+            b_sink_leak,
+            id_expr=@ontology.Expr::CausePk,
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(
+    r_rule_kob_casc
+    is Err(@plan.PlanError::ImplicitConfidentialControlFlowLeak(..)),
+  )
+
+  // 8a. MatchKeyOrBorn with empty Patch([]) under L_pc=1 + Outbox(trigger_on_born=true) -> rejected
+  let r_kob_empty : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_c8_kob_empty",
+        entities=[h_spec],
+        policies=[pol_h_owner],
+        interactions=[
+          @ontology.InteractionDecl::new(
+            "upsert_empty",
+            params=[c_param("id", @ontology.ColumnValueType::Text)],
+            actions=[
+              @ontology.bind_birth_action(
+                "ak",
+                kob_empty_patch,
+                id_expr=@ontology.Expr::Param("id"),
+              ),
+            ],
+          ),
+        ],
+        outboxes=[
+          @ontology.OutboxDecl::new(
+            name="ob_kob_empty",
+            topic="t.kob.empty",
+            source_entity="c8_kob_host",
+            trigger_on_born=true,
+            payload_cols=[@ontology.project_field(h_pub)],
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(
+    r_kob_empty is Err(@plan.PlanError::ImplicitConfidentialControlFlowLeak(..)),
+  )
+
+  // 8b. MatchBorn with empty Patch([]) under L_pc=1 + Outbox(trigger_on_born=true) -> rejected
+  let r_born_empty : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
+    @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "m_c8_born_empty",
+        entities=[h_spec],
+        policies=[pol_h_owner],
+        interactions=[
+          @ontology.InteractionDecl::new(
+            "born_empty",
+            params=[c_param("id", @ontology.ColumnValueType::Text)],
+            actions=[
+              @ontology.bind_birth_action(
+                "ab",
+                born_empty_patch,
+                id_expr=@ontology.Expr::Param("id"),
+              ),
+            ],
+          ),
+        ],
+        outboxes=[
+          @ontology.OutboxDecl::new(
+            name="ob_born_empty",
+            topic="t.born.empty",
+            source_entity="c8_kob_host",
+            trigger_on_born=true,
+            payload_cols=[@ontology.project_field(h_pub)],
+          ),
+        ],
+      ),
+    ]),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(
+    r_born_empty
+    is Err(@plan.PlanError::ImplicitConfidentialControlFlowLeak(..)),
+  )
+
+  // 9. Positive control: KeyOrBornBranch cleanly separates `on_born` (L_pc=0, triggers Outbox safely)
+  //    from `on_existing` (symmetric Personal update at L_pc=1 without falsely bumping entity_born_pc).
+  let kob_split_ok = auth_h.export_birth(
+    "kob_split_ok",
+    is_key_or_born=true,
+    body=@ontology.TransitionStmt::KeyOrBornBranch(
+      on_born=@ontology.patch_stmt([
+        @ontology.birth_set(auth_h, h_owner, @ontology.Expr::Param("owner")),
+        @ontology.birth_set(auth_h, h_pub, @ontology.Expr::LitString("init")),
+        @ontology.birth_state(auth_h, h_state, "open"),
+      ]),
+      on_existing=@ontology.TransitionStmt::Branch(
+        cond=@ontology.Expr::Binary(
+          @ontology.BinaryOp::Eq,
+          @ontology.field_expr(h_pers),
+          @ontology.Expr::LitString("a"),
+        ),
+        then_branch=@ontology.patch_stmt([
+          @ontology.patch_set(auth_h, h_pers, @ontology.Expr::LitString("b")),
+        ]),
+        else_branch=@ontology.patch_stmt([
+          @ontology.patch_set(auth_h, h_pers, @ontology.Expr::LitString("c")),
+        ]),
+      ),
+    ),
+  )
+  let _ = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "m_c8_kob_ok",
+      entities=[h_spec],
+      policies=[pol_h_owner],
+      interactions=[
+        @ontology.InteractionDecl::new(
+          "upsert_split_ok",
+          params=[
+            c_param("id", @ontology.ColumnValueType::Text),
+            c_param("owner", @ontology.ColumnValueType::Text),
+          ],
+          actions=[
+            @ontology.bind_birth_action(
+              "ak_ok",
+              kob_split_ok,
+              id_expr=@ontology.Expr::Param("id"),
+            ),
+          ],
+          outcome=@ontology.OutcomeSpec::CreatedIds(entity="c8_kob_host"),
+        ),
+      ],
+      outboxes=[
+        @ontology.OutboxDecl::new(
+          name="ob_kob_ok",
+          topic="t.kob.ok",
+          source_entity="c8_kob_host",
+          trigger_on_born=true,
+          payload_cols=[@ontology.project_field(h_pub)],
         ),
       ],
     ),
