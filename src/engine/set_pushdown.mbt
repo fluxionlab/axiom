@@ -936,15 +936,6 @@ fn entity_non_derived_col_index(
 }
 
 ///|
-fn entity_state_col_index(
-  engine : Engine,
-  spec : @ontology.EntitySpec,
-) -> Int32? {
-  let sc = entity_state_col_name(engine, spec.name())
-  entity_non_derived_col_index(spec, sc)
-}
-
-///|
 priv struct SetIvmBuildResult {
   ivm_ctes : Array[String]
   ivm_host_entities : Array[String]
@@ -1628,6 +1619,8 @@ priv struct ActiveLayerDecl {
 fn expr_uses_cause_col_only(expr : @ontology.Expr) -> Bool {
   match expr {
     @ontology.Expr::CauseCol(..) => true
+    @ontology.Expr::EntityCol(row_id_expr~, ..) =>
+      expr_uses_cause_col_only(row_id_expr)
     @ontology.Expr::Unary(_, inner) => expr_uses_cause_col_only(inner)
     @ontology.Expr::Binary(_, l, r) =>
       expr_uses_cause_col_only(l) || expr_uses_cause_col_only(r)
@@ -2548,9 +2541,9 @@ async fn Engine::execute_flat_entity_plans_in_tx(
   deleted_subject_hop_vals : Map[(String, String), Array[@driver.SqlValue]],
   updated_max_version_by_ent : Map[String, Int64],
   all_reached_causes : Array[ReachedCauseRecord],
-  tx_initial_state : Map[(String, String), String?],
+  tx_initial_state : Map[(String, String, String), String?],
   tx_entered_states : Map[(String, String, String), Bool],
-  tx_visited_states_by_row : Map[(String, String), Array[String?]],
+  tx_visited_states_by_row : Map[(String, String, String), Array[String?]],
   tx_initial_col_vals : Map[(String, String, String), @driver.SqlValue],
 ) -> (
   Bool,
@@ -2609,6 +2602,7 @@ async fn Engine::execute_flat_entity_plans_in_tx(
         sql~,
         born_ids~,
         born_col_arrays~,
+        state_col_name~,
         state_col_idx~,
         ivm_host_col_idx~,
         old_watch_col_idx~,
@@ -2756,8 +2750,8 @@ async fn Engine::execute_flat_entity_plans_in_tx(
             state: "",
             is_born: true,
           })
-          match state_col_idx {
-            Some(_) =>
+          match (state_col_name, state_col_idx) {
+            (Some(sc), Some(_)) =>
               match r.get_at(2) {
                 Some(@driver.SqlValue::Text(st)) => {
                   emitted_triggers.push({
@@ -2771,13 +2765,14 @@ async fn Engine::execute_flat_entity_plans_in_tx(
                     tx_entered_states,
                     tx_visited_states_by_row,
                     entity,
+                    sc,
                     rid,
                     Some(st),
                   )
                 }
                 _ => ()
               }
-            None => ()
+            _ => ()
           }
         }
         // 2. Exact-once indexed recompute for newly born host rows (D-05.1, D-05.2)
@@ -2949,6 +2944,7 @@ async fn Engine::execute_flat_entity_plans_in_tx(
         lateral_locks~,
         sql~,
         extra_params~,
+        state_col_name~,
         state_col_idx~,
         ivm_host_col_idx~,
         old_watch_col_idx~,
@@ -3221,8 +3217,8 @@ async fn Engine::execute_flat_entity_plans_in_tx(
               }
             None => ()
           }
-          match state_col_idx {
-            Some(_) => {
+          match (state_col_name, state_col_idx) {
+            (Some(sc), Some(_)) => {
               let old_st = match r.get_at(2) {
                 Some(@driver.SqlValue::Text(s)) => s
                 _ => ""
@@ -3241,10 +3237,12 @@ async fn Engine::execute_flat_entity_plans_in_tx(
               } else {
                 None
               }
-              record_tx_initial_state(tx_initial_state, entity, rid, old_st_opt)
+              record_tx_initial_state(
+                tx_initial_state, entity, sc, rid, old_st_opt,
+              )
               if old_st_opt != new_st_opt {
                 record_tx_state_entry(
-                  tx_entered_states, tx_visited_states_by_row, entity, rid, new_st_opt,
+                  tx_entered_states, tx_visited_states_by_row, entity, sc, rid, new_st_opt,
                 )
               }
               if old_st != new_st && new_st.length() > 0 {
@@ -3289,7 +3287,7 @@ async fn Engine::execute_flat_entity_plans_in_tx(
                 }
               }
             }
-            None => ()
+            _ => ()
           }
         }
         if ret_ids.length() == 0 {
@@ -4002,6 +4000,7 @@ priv enum FlatEntityExecPlan {
     sql~ : String,
     born_ids~ : Array[String],
     born_col_arrays~ : Array[String],
+    state_col_name~ : String?,
     state_col_idx~ : Int32?,
     ivm_host_col_idx~ : Int32?,
     old_watch_col_idx~ : Int32?,
@@ -4023,6 +4022,7 @@ priv enum FlatEntityExecPlan {
     lateral_locks~ : Array[ModeCLateralLockSpec],
     sql~ : String,
     extra_params~ : Array[@driver.SqlValue],
+    state_col_name~ : String?,
     state_col_idx~ : Int32?,
     ivm_host_col_idx~ : Int32?,
     old_watch_col_idx~ : Int32?,
@@ -4625,9 +4625,10 @@ fn prepare_flat_birth_plan(
       }
     }
   }
+  let state_col_name = written_sc_opt
   let state_col_idx = match written_sc_opt {
     Some(wsc) => entity_non_derived_col_index(spec, wsc)
-    None => entity_state_col_index(engine, spec)
+    None => None
   }
   let ivm_host_col_idx : Int32? = if ivm_res.ivm_host_entities.length() == 0 &&
     ivm_res.kp_host_entities.length() == 0 {
@@ -4674,6 +4675,7 @@ fn prepare_flat_birth_plan(
       sql~,
       born_ids~,
       born_col_arrays~,
+      state_col_name~,
       state_col_idx~,
       ivm_host_col_idx~,
       old_watch_col_idx~,
@@ -5346,20 +5348,24 @@ fn prepare_flat_update_plan(
           }
         }
         if shared_w {
-          let disjoint_from = match (di.from_states, dj.from_states) {
-            (Some(fi), Some(fj)) => {
-              let mut overlap = false
-              for si in fi {
-                for sj in fj {
-                  if si == sj {
-                    overlap = true
-                    break
+          let disjoint_from = if di.from_state_col != dj.from_state_col {
+            false
+          } else {
+            match (di.from_states, dj.from_states) {
+              (Some(fi), Some(fj)) => {
+                let mut overlap = false
+                for si in fi {
+                  for sj in fj {
+                    if si == sj {
+                      overlap = true
+                      break
+                    }
                   }
                 }
+                !overlap
               }
-              !overlap
+              _ => false
             }
-            _ => false
           }
           let disjoint_by_neq_check = match (di.match_spec, dj.match_spec) {
             (
@@ -5909,9 +5915,10 @@ fn prepare_flat_update_plan(
       }
     }
   }
+  let state_col_name = written_sc_opt
   let state_col_idx = match written_sc_opt {
     Some(wsc) => entity_non_derived_col_index(spec, wsc)
-    None => entity_state_col_index(engine, spec)
+    None => None
   }
   let ivm_host_col_idx : Int32? = if ivm_res.ivm_host_entities.length() == 0 &&
     ext_key_tags.length() == 0 &&
@@ -5985,6 +5992,7 @@ fn prepare_flat_update_plan(
       lateral_locks~,
       sql~,
       extra_params~,
+      state_col_name~,
       state_col_idx~,
       ivm_host_col_idx~,
       old_watch_col_idx~,

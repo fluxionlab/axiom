@@ -268,6 +268,33 @@ pub(all) struct ListingItem {
 }
 
 ///|
+/// Compiled transactional outbox plan with resolved `StateRole` column binding (`R4-BLK-02`).
+#derive(Eq, Debug)
+pub(all) struct CompiledOutboxPlan {
+  name : String
+  source_entity : String
+  state_col : String?
+}
+
+///|
+/// Compiled column-fenced timer plan with resolved `StateRole` column binding (`R4-BLK-02`).
+#derive(Eq, Debug)
+pub(all) struct CompiledTimerPlan {
+  name : String
+  host_entity : String
+  state_col : String?
+}
+
+///|
+/// Compiled fenced external process plan with resolved `StateRole` column binding (`R4-BLK-02`).
+#derive(Eq, Debug)
+pub(all) struct CompiledExternalProcessPlan {
+  name : String
+  host_entity : String
+  state_col : String?
+}
+
+///|
 /// Immutable closed-world compiled schema plan (Perceus-acyclic flat representation).
 pub struct CompiledPlan {
   priv seal_version : Int32
@@ -279,6 +306,9 @@ pub struct CompiledPlan {
   priv outboxes : ReadOnlyArray[@ontology.OutboxDecl]
   priv timers : ReadOnlyArray[@ontology.TimerDecl]
   priv external_processes : ReadOnlyArray[@ontology.ExternalProcessDecl]
+  priv compiled_outboxes : ReadOnlyArray[CompiledOutboxPlan]
+  priv compiled_timers : ReadOnlyArray[CompiledTimerPlan]
+  priv compiled_external_processes : ReadOnlyArray[CompiledExternalProcessPlan]
   priv unique_constraints : ReadOnlyArray[CompiledUniqueConstraint]
   priv indexes : ReadOnlyArray[CompiledIndexSpec]
   priv derived_graph : DerivedGraphPlan
@@ -407,6 +437,26 @@ pub fn CompiledPlan::outboxes(
 }
 
 ///|
+pub fn CompiledPlan::compiled_outboxes(
+  self : CompiledPlan,
+) -> ReadOnlyArray[CompiledOutboxPlan] {
+  self.compiled_outboxes
+}
+
+///|
+pub fn CompiledPlan::compiled_outbox(
+  self : CompiledPlan,
+  name : String,
+) -> CompiledOutboxPlan? {
+  for ob in self.compiled_outboxes {
+    if ob.name == name {
+      return Some(ob)
+    }
+  }
+  None
+}
+
+///|
 pub fn CompiledPlan::timers(
   self : CompiledPlan,
 ) -> ReadOnlyArray[@ontology.TimerDecl] {
@@ -414,10 +464,50 @@ pub fn CompiledPlan::timers(
 }
 
 ///|
+pub fn CompiledPlan::compiled_timers(
+  self : CompiledPlan,
+) -> ReadOnlyArray[CompiledTimerPlan] {
+  self.compiled_timers
+}
+
+///|
+pub fn CompiledPlan::compiled_timer(
+  self : CompiledPlan,
+  name : String,
+) -> CompiledTimerPlan? {
+  for tm in self.compiled_timers {
+    if tm.name == name {
+      return Some(tm)
+    }
+  }
+  None
+}
+
+///|
 pub fn CompiledPlan::external_processes(
   self : CompiledPlan,
 ) -> ReadOnlyArray[@ontology.ExternalProcessDecl] {
   self.external_processes
+}
+
+///|
+pub fn CompiledPlan::compiled_external_processes(
+  self : CompiledPlan,
+) -> ReadOnlyArray[CompiledExternalProcessPlan] {
+  self.compiled_external_processes
+}
+
+///|
+pub fn CompiledPlan::compiled_external_process(
+  self : CompiledPlan,
+  name : String,
+) -> CompiledExternalProcessPlan? {
+  for ep in self.compiled_external_processes {
+    if ep.name == name {
+      return Some(ep)
+    }
+  }
+  None
 }
 
 ///|

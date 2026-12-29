@@ -376,26 +376,28 @@ fn timer_non_derived_watch_col_idxs(
 }
 
 ///|
-/// Capture-once recorder of a host row's exact pre-transaction state (`DEF-C34-01`).
+/// Capture-once recorder of a host row's exact pre-transaction state per `(entity, state_col, row_id)` (`R4-BLK-02`).
 fn record_tx_initial_state(
-  tx_initial_state : Map[(String, String), String?],
+  tx_initial_state : Map[(String, String, String), String?],
   entity : String,
+  state_col : String,
   row_id : String,
   old_state : String?,
 ) -> Unit {
-  if !tx_initial_state.contains((entity, row_id)) {
-    tx_initial_state[(entity, row_id)] = old_state
+  if !tx_initial_state.contains((entity, state_col, row_id)) {
+    tx_initial_state[(entity, state_col, row_id)] = old_state
   }
 }
 
 ///|
-/// Records a genuine state transition entry (`old_st != new_st`) for `(entity, row_id)` into both
+/// Records a genuine state transition entry (`old_st != new_st`) for `(entity, state_col, row_id)` into both
 /// `tx_entered_states` (for Outbox `trigger_on_enter_only`) and `tx_visited_states_by_row` (for
 /// exact multi-layer active-state entry/re-entry detection in `apply_outboxes_and_timers_in_tx`).
 fn record_tx_state_entry(
   tx_entered_states : Map[(String, String, String), Bool],
-  tx_visited_states_by_row : Map[(String, String), Array[String?]],
+  tx_visited_states_by_row : Map[(String, String, String), Array[String?]],
   entity : String,
+  state_col : String,
   row_id : String,
   new_state : String?,
 ) -> Unit {
@@ -406,9 +408,9 @@ fn record_tx_state_entry(
       }
     None => ()
   }
-  match tx_visited_states_by_row.get((entity, row_id)) {
+  match tx_visited_states_by_row.get((entity, state_col, row_id)) {
     Some(arr) => arr.push(new_state)
-    None => tx_visited_states_by_row[(entity, row_id)] = [new_state]
+    None => tx_visited_states_by_row[(entity, state_col, row_id)] = [new_state]
   }
 }
 
@@ -662,23 +664,21 @@ fn build_pre_tx_row(
   rmap : Map[String, @driver.SqlValue],
   ent : String,
   rid : String,
-  state_col_opt : String?,
+  ent_state_cols : Array[String],
   pred_cols : Array[String],
-  tx_initial_state : Map[(String, String), String?],
+  tx_initial_state : Map[(String, String, String), String?],
   tx_initial_col_vals : Map[(String, String, String), @driver.SqlValue],
 ) -> Map[String, @driver.SqlValue] {
   let pre : Map[String, @driver.SqlValue] = Map([])
   for k, v in rmap {
     pre[k] = v
   }
-  match state_col_opt {
-    Some(sc) =>
-      match tx_initial_state.get((ent, rid)) {
-        Some(Some(st)) => pre[sc] = @driver.SqlValue::Text(st)
-        Some(None) => pre[sc] = @driver.SqlValue::Null
-        None => ()
-      }
-    None => ()
+  for sc in ent_state_cols {
+    match tx_initial_state.get((ent, sc, rid)) {
+      Some(Some(st)) => pre[sc] = @driver.SqlValue::Text(st)
+      Some(None) => pre[sc] = @driver.SqlValue::Null
+      None => ()
+    }
   }
   for pc in pred_cols {
     match tx_initial_col_vals.get((ent, rid, pc)) {
@@ -810,9 +810,9 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
   created_ids_by_ent : Map[String, Array[String]],
   touched_ids_by_ent : Map[String, Map[String, Bool]],
   deleted_ids_by_ent : Map[String, Map[String, Bool]],
-  tx_initial_state : Map[(String, String), String?],
+  tx_initial_state : Map[(String, String, String), String?],
   tx_entered_states : Map[(String, String, String), Bool],
-  tx_visited_states_by_row : Map[(String, String), Array[String?]],
+  tx_visited_states_by_row : Map[(String, String, String), Array[String?]],
   tx_initial_col_vals : Map[(String, String, String), @driver.SqlValue],
   fired_timer_disarmed : (String, String, String)?,
   skip_ep_arm~ : (String, String)? = None,
@@ -969,9 +969,9 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
         fetch_cols.push(c)
       }
     }
-    match self.entity_state_col.get(ent) {
-      Some(sc) => add_fetch_col(sc)
-      None => ()
+    let ent_state_cols = self.entity_state_cols.get(ent).unwrap_or([])
+    for sc in ent_state_cols {
+      add_fetch_col(sc)
     }
     for tm in ent_timers {
       add_fetch_col(tm.due_at_col)
@@ -1059,10 +1059,12 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
     }
 
     let born_set = born_set_by_ent.get(ent).unwrap_or(Map([]))
-    let state_col_opt = self.entity_state_col.get(ent)
 
     // 1. Evaluate and apply per-timer arm / re-arm / disarm updates (`TimerRearmBatch`)
     for tm in ent_timers {
+      let tm_state_col_opt = self.plan
+        .compiled_timer(tm.name)
+        .bind(fn(p) { p.state_col })
       let arm_ids : Array[String] = []
       let arm_dues : Array[Int64?] = []
 
@@ -1070,7 +1072,7 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
         let rid = entry.0
         let rmap = entry.1
         let is_born = born_set.contains(rid)
-        let cur_state : String? = match state_col_opt {
+        let cur_state : String? = match tm_state_col_opt {
           Some(sc) =>
             match rmap.get(sc) {
               Some(@driver.SqlValue::Text(s)) => Some(s)
@@ -1087,16 +1089,21 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
           Some((fe, fid, ft)) => fe == ent && fid == rid && ft == tm.name
           None => false
         }
-        let visited_states = tx_visited_states_by_row
-          .get((ent, rid))
-          .unwrap_or([])
+        let visited_states = match tm_state_col_opt {
+          Some(sc) => tx_visited_states_by_row.get((ent, sc, rid)).unwrap_or([])
+          None => []
+        }
         let init_in_active = if tm.active_states.length() == 0 {
           !is_born
         } else if is_born {
           false
         } else {
-          let init_st = match tx_initial_state.get((ent, rid)) {
-            Some(s) => s
+          let init_st = match tm_state_col_opt {
+            Some(sc) =>
+              match tx_initial_state.get((ent, sc, rid)) {
+                Some(s) => s
+                None => cur_state
+              }
             None => cur_state
           }
           is_state_in_active_list(init_st, tm.active_states)
@@ -1286,6 +1293,9 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
 
     // 2. Evaluate outbox triggers and assemble deterministic `@text` sorted-key JSON payloads
     for ob in ent_outboxes {
+      let ob_state_col_opt = self.plan
+        .compiled_outbox(ob.name)
+        .bind(fn(p) { p.state_col })
       let ob_pred_cols : Array[String] = []
       match ob.trigger_pred {
         Some(pred) => {
@@ -1303,7 +1313,7 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
         let rid = entry.0
         let rmap = entry.1
         let is_born = born_set.contains(rid)
-        let cur_state : String? = match state_col_opt {
+        let cur_state : String? = match ob_state_col_opt {
           Some(sc) =>
             match rmap.get(sc) {
               Some(@driver.SqlValue::Text(s)) => Some(s)
@@ -1337,12 +1347,16 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
                 } else if !ob.trigger_on_enter_only || is_born {
                   true
                 } else {
-                  let init_st = match tx_initial_state.get((ent, rid)) {
-                    Some(s) => s
+                  let init_st = match ob_state_col_opt {
+                    Some(sc) =>
+                      match tx_initial_state.get((ent, sc, rid)) {
+                        Some(s) => s
+                        None => cur_state
+                      }
                     None => cur_state
                   }
                   let pre_row = build_pre_tx_row(
-                    rmap, ent, rid, state_col_opt, ob_pred_cols, tx_initial_state,
+                    rmap, ent, rid, ent_state_cols, ob_pred_cols, tx_initial_state,
                     tx_initial_col_vals,
                   )
                   let pre_pred_ok = eval_trigger_pred_on_row(rid, pre_row, pred)
@@ -1350,9 +1364,13 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
                   if !pre_match {
                     true
                   } else {
-                    let visited = tx_visited_states_by_row
-                      .get((ent, rid))
-                      .unwrap_or([])
+                    let visited = match ob_state_col_opt {
+                      Some(sc) =>
+                        tx_visited_states_by_row
+                        .get((ent, sc, rid))
+                        .unwrap_or([])
+                      None => []
+                    }
                     let mut left_target = false
                     for vst in visited {
                       if vst != Some(target_st) {
@@ -1373,7 +1391,7 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
                   true
                 } else {
                   let pre_row = build_pre_tx_row(
-                    rmap, ent, rid, state_col_opt, ob_pred_cols, tx_initial_state,
+                    rmap, ent, rid, ent_state_cols, ob_pred_cols, tx_initial_state,
                     tx_initial_col_vals,
                   )
                   !eval_trigger_pred_on_row(rid, pre_row, pred)
@@ -1456,6 +1474,9 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
         ep.trigger_pred is None {
         continue
       }
+      let ep_state_col_opt = self.plan
+        .compiled_external_process(ep.name)
+        .bind(fn(p) { p.state_col })
       let ep_pred_cols : Array[String] = []
       match ep.trigger_pred {
         Some(pred) => {
@@ -1478,7 +1499,7 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
           None => ()
         }
         let is_born = born_set.contains(rid)
-        let cur_state : String? = match state_col_opt {
+        let cur_state : String? = match ep_state_col_opt {
           Some(sc) =>
             match rmap.get(sc) {
               Some(@driver.SqlValue::Text(s)) => Some(s)
@@ -1497,16 +1518,24 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
                 } else if !ep.trigger_on_enter_only || is_born {
                   true
                 } else {
-                  let init_st = match tx_initial_state.get((ent, rid)) {
-                    Some(s) => s
+                  let init_st = match ep_state_col_opt {
+                    Some(sc) =>
+                      match tx_initial_state.get((ent, sc, rid)) {
+                        Some(s) => s
+                        None => cur_state
+                      }
                     None => cur_state
                   }
                   if init_st != Some(target_st) {
                     true
                   } else {
-                    let visited = tx_visited_states_by_row
-                      .get((ent, rid))
-                      .unwrap_or([])
+                    let visited = match ep_state_col_opt {
+                      Some(sc) =>
+                        tx_visited_states_by_row
+                        .get((ent, sc, rid))
+                        .unwrap_or([])
+                      None => []
+                    }
                     let mut left_target = false
                     for vst in visited {
                       if vst != Some(target_st) {
@@ -1531,12 +1560,16 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
                 } else if !ep.trigger_on_enter_only || is_born {
                   true
                 } else {
-                  let init_st = match tx_initial_state.get((ent, rid)) {
-                    Some(s) => s
+                  let init_st = match ep_state_col_opt {
+                    Some(sc) =>
+                      match tx_initial_state.get((ent, sc, rid)) {
+                        Some(s) => s
+                        None => cur_state
+                      }
                     None => cur_state
                   }
                   let pre_row = build_pre_tx_row(
-                    rmap, ent, rid, state_col_opt, ep_pred_cols, tx_initial_state,
+                    rmap, ent, rid, ent_state_cols, ep_pred_cols, tx_initial_state,
                     tx_initial_col_vals,
                   )
                   let pre_pred_ok = eval_trigger_pred_on_row(rid, pre_row, pred)
@@ -1544,9 +1577,13 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
                   if !pre_match {
                     true
                   } else {
-                    let visited = tx_visited_states_by_row
-                      .get((ent, rid))
-                      .unwrap_or([])
+                    let visited = match ep_state_col_opt {
+                      Some(sc) =>
+                        tx_visited_states_by_row
+                        .get((ent, sc, rid))
+                        .unwrap_or([])
+                      None => []
+                    }
                     let mut left_target = false
                     for vst in visited {
                       if vst != Some(target_st) {
@@ -1567,7 +1604,7 @@ async fn Engine::apply_outboxes_and_timers_in_tx(
                   true
                 } else {
                   let pre_row = build_pre_tx_row(
-                    rmap, ent, rid, state_col_opt, ep_pred_cols, tx_initial_state,
+                    rmap, ent, rid, ent_state_cols, ep_pred_cols, tx_initial_state,
                     tx_initial_col_vals,
                   )
                   !eval_trigger_pred_on_row(rid, pre_row, pred)

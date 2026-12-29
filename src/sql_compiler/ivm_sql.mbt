@@ -2461,6 +2461,7 @@ pub fn compile_plan(plan : @plan.CompiledPlan) -> CompiledSqlBundle {
   let mut has_deferred = false
 
   for ent in plan.entities() {
+    col_types[@ontology.ColRef::new(ent.name(), "_version")] = @ontology.ColumnValueType::Int64
     for c in ent.columns() {
       col_types[@ontology.ColRef::new(ent.name(), c.name)] = c.value_type
     }
@@ -2823,26 +2824,17 @@ pub fn compile_plan(plan : @plan.CompiledPlan) -> CompiledSqlBundle {
 
   let external_process_ops : Array[SqlPlanOp] = []
   if plan.external_processes().length() > 0 {
-    let ent_state_col_map : Map[String, String] = Map([])
-    for ent in plan.entities() {
-      for c in ent.columns() {
-        match c.role {
-          @ontology.ColumnRoleKind::State(..) =>
-            if !ent_state_col_map.contains(ent.name()) {
-              ent_state_col_map[ent.name()] = c.name
-            }
-          _ => ()
-        }
-      }
-    }
     for ep in plan.external_processes() {
+      let bound_state_col = plan
+        .compiled_external_process(ep.name)
+        .bind(fn(p) { p.state_col })
       external_process_ops.push(
         compile_external_process_bump_fence_batch_op(ep),
       )
       external_process_ops.push(
         compile_external_process_settle_lock_check_op(
           ep,
-          state_col=ent_state_col_map.get(ep.host_entity),
+          state_col=bound_state_col,
         ),
       )
     }
@@ -3106,11 +3098,21 @@ fn compile_plan_time_branches_for_entity(
     spec.name(),
     table_alias="t",
   )
-  let mut state_col = "state"
+  let state_col_by_state : Map[String, String] = Map([])
+  let mut fallback_state_col = "state"
+  let mut found_first_state_col = false
   for c in spec.columns() {
-    if c.role is @ontology.ColumnRoleKind::State(..) {
-      state_col = c.name
-      break
+    match c.role {
+      @ontology.ColumnRoleKind::State(states~, ..) => {
+        if !found_first_state_col {
+          fallback_state_col = c.name
+          found_first_state_col = true
+        }
+        for st in states {
+          state_col_by_state[st] = c.name
+        }
+      }
+      _ => ()
     }
   }
   for a in idecl.actions {
@@ -3154,6 +3156,11 @@ fn compile_plan_time_branches_for_entity(
     }
     let pred = match a.from_states() {
       Some(fs) => {
+        let sc = if fs.length() > 0 {
+          state_col_by_state.get(fs[0]).unwrap_or(fallback_state_col)
+        } else {
+          fallback_state_col
+        }
         let in_buf = StringBuilder()
         for i = 0; i < fs.length(); i = i + 1 {
           if i > 0 {
@@ -3161,7 +3168,7 @@ fn compile_plan_time_branches_for_entity(
           }
           in_buf.write_string(quote_pg_literal(fs[i]))
         }
-        "(\{base_pred} AND t.\{quote_pg_ident(state_col)} IN (\{in_buf.to_string()}))"
+        "(\{base_pred} AND t.\{quote_pg_ident(sc)} IN (\{in_buf.to_string()}))"
       }
       None => base_pred
     }

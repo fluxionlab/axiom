@@ -518,7 +518,6 @@ pub struct Engine {
   priv col_types : Map[@ontology.ColRef, @ontology.ColumnValueType]
   priv derived_defs : Map[@ontology.ColRef, @ontology.DerivedDef]
   priv mutable_cols : Map[@ontology.ColRef, Bool]
-  priv entity_state_col : Map[String, String]
   priv entity_state_cols : Map[String, Array[String]]
   priv state_col_by_state : Map[(String, String), String]
   priv outboxes_by_ent : Map[String, Array[@ontology.OutboxDecl]]
@@ -553,7 +552,6 @@ pub fn Engine::new(
   let col_types : Map[@ontology.ColRef, @ontology.ColumnValueType] = Map([])
   let derived_defs : Map[@ontology.ColRef, @ontology.DerivedDef] = Map([])
   let mutable_cols : Map[@ontology.ColRef, Bool] = Map([])
-  let entity_state_col : Map[String, String] = Map([])
   let entity_state_cols : Map[String, Array[String]] = Map([])
   let state_col_by_state : Map[(String, String), String] = Map([])
   let outboxes_by_ent : Map[String, Array[@ontology.OutboxDecl]] = Map([])
@@ -597,9 +595,6 @@ pub fn Engine::new(
         @ontology.ColumnRoleKind::Registered => mutable_cols[cr] = true
         @ontology.ColumnRoleKind::State(states~, ..) => {
           mutable_cols[cr] = true
-          if !entity_state_col.contains(ent.name()) {
-            entity_state_col[ent.name()] = c.name
-          }
           match entity_state_cols.get(ent.name()) {
             Some(arr) => arr.push(c.name)
             None => entity_state_cols[ent.name()] = [c.name]
@@ -627,7 +622,6 @@ pub fn Engine::new(
     col_types,
     derived_defs,
     mutable_cols,
-    entity_state_col,
     entity_state_cols,
     state_col_by_state,
     outboxes_by_ent,

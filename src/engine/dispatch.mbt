@@ -4191,9 +4191,10 @@ async fn Engine::execute_dispatch_body_in_tx(
   let deleted_subject_hop_vals : Map[(String, String), Array[@driver.SqlValue]] = Map([],
   )
   let updated_max_version_by_ent : Map[String, Int64] = Map([])
-  let tx_initial_state : Map[(String, String), String?] = Map([])
+  let tx_initial_state : Map[(String, String, String), String?] = Map([])
   let tx_entered_states : Map[(String, String, String), Bool] = Map([])
-  let tx_visited_states_by_row : Map[(String, String), Array[String?]] = Map([])
+  let tx_visited_states_by_row : Map[(String, String, String), Array[String?]] = Map([],
+  )
   let tx_initial_col_vals : Map[(String, String, String), @driver.SqlValue] = Map([],
   )
   let mut used_dispatch_reached = false
@@ -4879,13 +4880,18 @@ async fn Engine::execute_dispatch_body_in_tx(
             }
             layer_did_work = true
             for est in fold_res.entered_states {
-              record_tx_state_entry(
-                tx_entered_states,
-                tx_visited_states_by_row,
-                est.0,
-                est.2,
-                Some(est.1),
-              )
+              match self.state_col_by_state.get((est.0, est.1)) {
+                Some(sc) =>
+                  record_tx_state_entry(
+                    tx_entered_states,
+                    tx_visited_states_by_row,
+                    est.0,
+                    sc,
+                    est.2,
+                    Some(est.1),
+                  )
+                None => ()
+              }
               layer_entered_states.push(est)
             }
 
@@ -4922,53 +4928,52 @@ async fn Engine::execute_dispatch_body_in_tx(
                   pure_births.push(b)
                 }
               }
-              let st_col_opt = self.entity_state_col.get(ent)
+              let ent_st_cols = self.entity_state_cols.get(ent).unwrap_or([])
               let watch_cols = timer_watch_cols_for_entity(self, ent)
               for u in upds {
                 match s0.get_row(ent, u.0) {
                   Some(old_row) => {
-                    match st_col_opt {
-                      Some(sc) => {
-                        let old_s_opt : String? = match old_row.get(sc) {
-                          Some(@driver.SqlValue::Text(old_s)) =>
-                            if old_s.length() > 0 {
-                              Some(old_s)
-                            } else {
-                              None
-                            }
-                          _ => None
-                        }
-                        record_tx_initial_state(
-                          tx_initial_state,
-                          ent,
-                          u.0,
-                          old_s_opt,
-                        )
-                        match u.1.get(sc) {
-                          Some(new_v) => {
-                            let new_s_opt : String? = match new_v {
-                              @driver.SqlValue::Text(ns) =>
-                                if ns.length() > 0 {
-                                  Some(ns)
-                                } else {
-                                  None
-                                }
-                              _ => None
-                            }
-                            if old_s_opt != new_s_opt && new_s_opt is None {
-                              record_tx_state_entry(
-                                tx_entered_states,
-                                tx_visited_states_by_row,
-                                ent,
-                                u.0,
-                                None,
-                              )
-                            }
+                    for sc in ent_st_cols {
+                      let old_s_opt : String? = match old_row.get(sc) {
+                        Some(@driver.SqlValue::Text(old_s)) =>
+                          if old_s.length() > 0 {
+                            Some(old_s)
+                          } else {
+                            None
                           }
-                          None => ()
-                        }
+                        _ => None
                       }
-                      None => ()
+                      record_tx_initial_state(
+                        tx_initial_state,
+                        ent,
+                        sc,
+                        u.0,
+                        old_s_opt,
+                      )
+                      match u.1.get(sc) {
+                        Some(new_v) => {
+                          let new_s_opt : String? = match new_v {
+                            @driver.SqlValue::Text(ns) =>
+                              if ns.length() > 0 {
+                                Some(ns)
+                              } else {
+                                None
+                              }
+                            _ => None
+                          }
+                          if old_s_opt != new_s_opt && new_s_opt is None {
+                            record_tx_state_entry(
+                              tx_entered_states,
+                              tx_visited_states_by_row,
+                              ent,
+                              sc,
+                              u.0,
+                              None,
+                            )
+                          }
+                        }
+                        None => ()
+                      }
                     }
                     for wc in watch_cols {
                       if u.1.contains(wc) {

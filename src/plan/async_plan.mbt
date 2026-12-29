@@ -225,8 +225,9 @@ fn validate_outboxes(
   outboxes : Array[@ontology.OutboxDecl],
   all_policies : Array[@ontology.PolicySpec],
   known_interactions : Map[String, Bool],
-) -> Unit raise PlanError {
+) -> Array[CompiledOutboxPlan] raise PlanError {
   let seen_names : Map[String, Bool] = Map([])
+  let compiled : Array[CompiledOutboxPlan] = []
   for ob in outboxes {
     if ob.name.length() == 0 {
       raise PlanError::InvalidOutboxSpec(
@@ -272,7 +273,7 @@ fn validate_outboxes(
         )
       }
     }
-    match ob.trigger_state {
+    let bound_state_col : String? = match ob.trigger_state {
       Some(st) => {
         if st.length() == 0 {
           raise PlanError::InvalidOutboxSpec(
@@ -286,8 +287,9 @@ fn validate_outboxes(
             reason="unknown trigger_state '\{st}' on entity '\{ob.source_entity}'",
           )
         }
+        ctx.state_col_by_state.get((ob.source_entity, st))
       }
-      None => ()
+      None => None
     }
     if ob.max_attempts < 1 {
       raise PlanError::InvalidOutboxSpec(
@@ -528,7 +530,13 @@ fn validate_outboxes(
       }
       None => ()
     }
+    compiled.push({
+      name: ob.name,
+      source_entity: ob.source_entity,
+      state_col: bound_state_col,
+    })
   }
+  compiled
 }
 
 ///|
@@ -789,10 +797,11 @@ fn validate_timers(
   ctx : CompileCtx,
   timers : Array[@ontology.TimerDecl],
   shared_tag_registry : Map[Int32, (String?, String?)],
-) -> Array[ValidatedTimerTarget] raise PlanError {
+) -> (Array[ValidatedTimerTarget], Array[CompiledTimerPlan]) raise PlanError {
   let seen_names : Map[String, Bool] = Map([])
   let seen_due_cols : Map[(String, String), String] = Map([])
   let targets : Array[ValidatedTimerTarget] = []
+  let compiled : Array[CompiledTimerPlan] = []
 
   for t_idx = 0; t_idx < timers.length(); t_idx = t_idx + 1 {
     let tm = timers[t_idx]
@@ -873,13 +882,28 @@ fn validate_timers(
       }
     }
 
-    // Validate `active_states`
+    // Validate `active_states` and bind to a single `StateRole` column (`R4-BLK-02`)
+    let mut bound_state_col : String? = None
     for st in tm.active_states {
       if !entity_has_declared_state(ctx, tm.host_entity, st) {
         raise PlanError::InvalidTimerSpec(
           timer=tm.name,
           reason="unknown active_state '\{st}' on entity '\{tm.host_entity}'",
         )
+      }
+      match ctx.state_col_by_state.get((tm.host_entity, st)) {
+        Some(sc) =>
+          match bound_state_col {
+            None => bound_state_col = Some(sc)
+            Some(prev_sc) =>
+              if prev_sc != sc {
+                raise PlanError::InvalidTimerSpec(
+                  timer=tm.name,
+                  reason="active_states must belong to a single StateRole column on entity '\{tm.host_entity}' (found both '\{prev_sc}' and '\{sc}')",
+                )
+              }
+          }
+        None => ()
       }
     }
 
@@ -1229,9 +1253,14 @@ fn validate_timers(
         }
       }
     }
+    compiled.push({
+      name: tm.name,
+      host_entity: tm.host_entity,
+      state_col: bound_state_col,
+    })
   }
 
-  targets
+  (targets, compiled)
 }
 
 ///|
@@ -1529,9 +1558,10 @@ fn validate_external_processes(
   processes : Array[@ontology.ExternalProcessDecl],
   all_policies : Array[@ontology.PolicySpec],
   known_interactions : Map[String, Bool],
-) -> Unit raise PlanError {
+) -> Array[CompiledExternalProcessPlan] raise PlanError {
   let by_name : Map[String, @ontology.ExternalProcessDecl] = Map([])
   let comp_targets : Map[String, Bool] = Map([])
+  let compiled : Array[CompiledExternalProcessPlan] = []
   for ep in processes {
     if ep.name.length() == 0 {
       raise PlanError::InvalidExternalProcessSpec(
@@ -1595,6 +1625,24 @@ fn validate_external_processes(
       }
     }
 
+    let mut bound_state_col : String? = None
+    fn bind_ep_state(st : String) -> Unit raise PlanError {
+      match ctx.state_col_by_state.get((ep.host_entity, st)) {
+        Some(sc) =>
+          match bound_state_col {
+            None => bound_state_col = Some(sc)
+            Some(prev_sc) =>
+              if prev_sc != sc {
+                raise PlanError::InvalidExternalProcessSpec(
+                  process=ep.name,
+                  reason="trigger_state, active_states, and late_success_host_states must belong to a single StateRole column on entity '\{ep.host_entity}' (found both '\{prev_sc}' and '\{sc}')",
+                )
+              }
+          }
+        None => ()
+      }
+    }
+
     match ep.trigger_state {
       Some(st) => {
         if st.length() == 0 {
@@ -1609,6 +1657,7 @@ fn validate_external_processes(
             reason="unknown trigger_state '\{st}' on entity '\{ep.host_entity}'",
           )
         }
+        bind_ep_state(st)
       }
       None => ()
     }
@@ -1645,7 +1694,7 @@ fn validate_external_processes(
       )
     }
 
-    // Validate active_states & late_success_host_states exist and are disjoint
+    // Validate active_states & late_success_host_states exist, are disjoint, and share a single StateRole column (`R4-BLK-02`)
     let active_set : Map[String, Bool] = Map([])
     for st in ep.active_states {
       if !entity_has_declared_state(ctx, ep.host_entity, st) {
@@ -1654,6 +1703,7 @@ fn validate_external_processes(
           reason="unknown active_state '\{st}' on entity '\{ep.host_entity}'",
         )
       }
+      bind_ep_state(st)
       active_set[st] = true
     }
     for st in ep.late_success_host_states {
@@ -1663,6 +1713,7 @@ fn validate_external_processes(
           reason="unknown late_success_host_state '\{st}' on entity '\{ep.host_entity}'",
         )
       }
+      bind_ep_state(st)
       if active_set.contains(st) {
         raise PlanError::InvalidExternalProcessSpec(
           process=ep.name,
@@ -1979,5 +2030,11 @@ fn validate_external_processes(
         )
       None => ()
     }
+    compiled.push({
+      name: ep.name,
+      host_entity: ep.host_entity,
+      state_col: bound_state_col,
+    })
   }
+  compiled
 }

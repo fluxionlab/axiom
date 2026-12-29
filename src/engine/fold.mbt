@@ -68,7 +68,7 @@ fn build_runtime_decl(
   let state_cols : Array[String] = engine.entity_state_cols
     .get(target_ent)
     .unwrap_or([])
-  let default_state_col = entity_state_col_name(engine, target_ent)
+  let default_state_col = state_cols.get(0).unwrap_or("state")
   let from_state_col = match from_states {
     Some(fs) if fs.length() > 0 =>
       engine.state_col_by_state
@@ -395,11 +395,6 @@ fn col_map_intersects(
     }
   }
   false
-}
-
-///|
-fn entity_state_col_name(engine : Engine, ent : String) -> String {
-  engine.entity_state_col.get(ent).unwrap_or("state")
 }
 
 ///|

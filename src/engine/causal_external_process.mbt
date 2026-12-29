@@ -2141,7 +2141,9 @@ async fn Engine::execute_settle_external_process_in_tx(
     self.record_executed_op_tag(gate_op.op_tag())
   }
 
-  let state_col_opt = self.entity_state_col.get(ep.host_entity)
+  let state_col_opt = self.plan
+    .compiled_external_process(ep.name)
+    .bind(fn(p) { p.state_col })
   let lock_op = @sql_compiler.compile_external_process_settle_lock_check_op(
     ep,
     state_col=state_col_opt,

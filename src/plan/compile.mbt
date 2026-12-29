@@ -496,6 +496,7 @@ fn validate_write_expr(
         )
       }
       if col != "id" &&
+        col != "_version" &&
         !ctx.columns.contains(@ontology.ColRef::new(entity, col)) {
         raise PlanError::UnknownColumn(
           entity~,
@@ -528,6 +529,7 @@ fn validate_write_expr(
           reason="CauseCol entity '\{entity}' does not match cascade cause_ent '\{cause_ent}'",
         )
       } else if col != "id" &&
+        col != "_version" &&
         !ctx.columns.contains(@ontology.ColRef::new(entity, col)) {
         raise PlanError::UnknownColumn(
           entity~,
@@ -543,6 +545,7 @@ fn validate_write_expr(
         )
       }
       if col != "id" &&
+        col != "_version" &&
         !ctx.columns.contains(@ontology.ColRef::new(entity, col)) {
         raise PlanError::UnknownColumn(
           entity~,
@@ -780,6 +783,7 @@ fn validate_gate_predicate_expr(
         )
       }
       if col != "id" &&
+        col != "_version" &&
         !ctx.columns.contains(@ontology.ColRef::new(entity, col)) {
         raise PlanError::UnknownColumn(entity~, col~, context=ctx_label)
       }
@@ -789,6 +793,7 @@ fn validate_gate_predicate_expr(
         raise PlanError::UnknownEntity(entity~, context=ctx_label)
       }
       if col != "id" &&
+        col != "_version" &&
         !ctx.columns.contains(@ontology.ColRef::new(entity, col)) {
         raise PlanError::UnknownColumn(entity~, col~, context=ctx_label)
       }
@@ -2603,9 +2608,13 @@ pub fn compile_modules(
   }
 
   // Validate declarative transactional Outboxes, column-fenced Timers, & fenced ExternalProcesses
-  validate_outboxes(ctx, all_outboxes, all_policies, known_interactions)
-  let timer_targets = validate_timers(ctx, all_timers, shared_tag_registry)
-  validate_external_processes(
+  let compiled_outboxes = validate_outboxes(
+    ctx, all_outboxes, all_policies, known_interactions,
+  )
+  let (timer_targets, compiled_timers) = validate_timers(
+    ctx, all_timers, shared_tag_registry,
+  )
+  let compiled_external_processes = validate_external_processes(
     ctx, all_external_processes, all_policies, known_interactions,
   )
   for tt in timer_targets {
@@ -3151,6 +3160,11 @@ pub fn compile_modules(
     outboxes: ReadOnlyArray::from_array(all_outboxes),
     timers: ReadOnlyArray::from_array(all_timers),
     external_processes: ReadOnlyArray::from_array(all_external_processes),
+    compiled_outboxes: ReadOnlyArray::from_array(compiled_outboxes),
+    compiled_timers: ReadOnlyArray::from_array(compiled_timers),
+    compiled_external_processes: ReadOnlyArray::from_array(
+      compiled_external_processes,
+    ),
     unique_constraints: ReadOnlyArray::from_array(ctx.unique_constraints),
     indexes: ReadOnlyArray::from_array(indexes),
     derived_graph,
