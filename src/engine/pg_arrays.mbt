@@ -156,6 +156,53 @@ fn decimal_unscaled_to_pg_string(
 }
 
 ///|
+fn hex_nibble_lower(n : Int32) -> Char {
+  if n < 10 {
+    Int32::unsafe_to_char('0'.to_int() + n)
+  } else {
+    Int32::unsafe_to_char('a'.to_int() + (n - 10))
+  }
+}
+
+///|
+fn bytes_to_lower_hex(bs : Bytes) -> String {
+  let buf = StringBuilder()
+  for i = 0; i < bs.length(); i = i + 1 {
+    let b = bs[i].to_int() & 0xff
+    buf.write_char(hex_nibble_lower((b >> 4) & 0x0f))
+    buf.write_char(hex_nibble_lower(b & 0x0f))
+  }
+  buf.to_string()
+}
+
+///|
+fn encode_bytes_pg_hex(bs : Bytes) -> String {
+  let buf = StringBuilder()
+  buf.write_string("\\x")
+  for i = 0; i < bs.length(); i = i + 1 {
+    let b = bs[i].to_int() & 0xff
+    buf.write_char(hex_nibble_lower((b >> 4) & 0x0f))
+    buf.write_char(hex_nibble_lower(b & 0x0f))
+  }
+  buf.to_string()
+}
+
+///|
+fn compare_bytes_lex(a : Bytes, b : Bytes) -> Int32 {
+  let n = if a.length() < b.length() { a.length() } else { b.length() }
+  for i = 0; i < n; i = i + 1 {
+    let xa = a[i].to_int() & 0xff
+    let xb = b[i].to_int() & 0xff
+    if xa < xb {
+      return -1
+    } else if xa > xb {
+      return 1
+    }
+  }
+  a.length().compare(b.length())
+}
+
+///|
 fn encode_pg_sql_value_array(
   vals : Array[@driver.SqlValue],
   ty : @ontology.ColumnValueType,
@@ -192,7 +239,7 @@ fn encode_pg_sql_value_array(
         }
       @driver.SqlValue::Float(f) => buf.write_string(f.to_string())
       @driver.SqlValue::Bytes(bs) =>
-        buf.write_string(pg_escape_array_elem(bs.to_string()))
+        buf.write_string(pg_escape_array_elem(encode_bytes_pg_hex(bs)))
       _ =>
         match v.as_decimal_unscaled() {
           Some((u, sc)) => {
@@ -219,6 +266,7 @@ fn sql_value_as_string(v : @driver.SqlValue) -> String? {
     @driver.SqlValue::Int(n) => Some(n.to_string())
     @driver.SqlValue::Bool(b) => Some(if b { "true" } else { "false" })
     @driver.SqlValue::Float(f) => Some(f.to_string())
+    @driver.SqlValue::Bytes(bs) => Some(encode_bytes_pg_hex(bs))
     _ =>
       match v.as_decimal_unscaled() {
         Some((u, sc)) => Some(decimal_unscaled_to_pg_string(u, sc))
@@ -535,6 +583,8 @@ fn sql_value_compare_semantic(
       x.lexical_compare(y)
     (@driver.SqlValue::Bool(x), @driver.SqlValue::Bool(y)) => x.compare(y)
     (@driver.SqlValue::Float(x), @driver.SqlValue::Float(y)) => x.compare(y)
+    (@driver.SqlValue::Bytes(x), @driver.SqlValue::Bytes(y)) =>
+      compare_bytes_lex(x, y)
     _ =>
       match (sql_value_as_decimal_pair(a), sql_value_as_decimal_pair(b)) {
         (Some((ua, sa)), Some((ub, sb))) => decimal_compare(ua, sa, ub, sb)

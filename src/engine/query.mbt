@@ -28,7 +28,10 @@ fn sql_value_to_cursor_json(v : @driver.SqlValue) -> @json.Json {
         }
         None => obj["t"] = @json.Json::string("null")
       }
-    @driver.SqlValue::Bytes(_) => obj["t"] = @json.Json::string("null")
+    @driver.SqlValue::Bytes(bs) => {
+      obj["t"] = @json.Json::string("bytes")
+      obj["v"] = @json.Json::string(bytes_to_lower_hex(bs))
+    }
   }
   @json.Json::object(obj)
 }
@@ -425,6 +428,49 @@ fn validate_cursor_value_matches_type(
 }
 
 ///|
+fn hex_nibble_decode(cu : UInt16) -> Int32? {
+  let c = cu.to_int()
+  if c >= '0'.to_int() && c <= '9'.to_int() {
+    Some(c - '0'.to_int())
+  } else if c >= 'a'.to_int() && c <= 'f'.to_int() {
+    Some(10 + (c - 'a'.to_int()))
+  } else if c >= 'A'.to_int() && c <= 'F'.to_int() {
+    Some(10 + (c - 'A'.to_int()))
+  } else {
+    None
+  }
+}
+
+///|
+fn parse_hex_bytes_strict(s : String) -> Bytes raise EngineError {
+  let n = s.length()
+  if n % 2 != 0 {
+    raise EngineError::InvalidCursor(reason="odd-length hex bytes cursor value")
+  }
+  let out : Array[Byte] = []
+  let mut i = 0
+  while i < n {
+    let hi = match hex_nibble_decode(s.code_unit_at(i)) {
+      Some(v) => v
+      None =>
+        raise EngineError::InvalidCursor(
+          reason="invalid hex character in bytes cursor value",
+        )
+    }
+    let lo = match hex_nibble_decode(s.code_unit_at(i + 1)) {
+      Some(v) => v
+      None =>
+        raise EngineError::InvalidCursor(
+          reason="invalid hex character in bytes cursor value",
+        )
+    }
+    out.push(((hi << 4) | lo).to_byte())
+    i = i + 2
+  }
+  Bytes::from_array(out)
+}
+
+///|
 fn cursor_json_to_sql_value(
   j : @json.Json,
 ) -> @driver.SqlValue raise EngineError {
@@ -483,6 +529,15 @@ fn cursor_json_to_sql_value(
             _ =>
               raise EngineError::InvalidCursor(
                 reason="invalid decimal cursor value",
+              )
+          }
+        Some(@json.Json::String("bytes")) =>
+          match obj.get("v") {
+            Some(@json.Json::String(s)) =>
+              @driver.SqlValue::Bytes(parse_hex_bytes_strict(s))
+            _ =>
+              raise EngineError::InvalidCursor(
+                reason="invalid bytes cursor value",
               )
           }
         _ => raise EngineError::InvalidCursor(reason="unknown cursor value tag")

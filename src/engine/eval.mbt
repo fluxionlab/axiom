@@ -1414,6 +1414,8 @@ fn eval_binary_op(
           Some(a.lexical_compare(b))
         (@driver.SqlValue::Bool(a), @driver.SqlValue::Bool(b)) =>
           Some(if a == b { 0 } else if !a && b { -1 } else { 1 })
+        (@driver.SqlValue::Bytes(a), @driver.SqlValue::Bytes(b)) =>
+          Some(compare_bytes_lex(a, b))
         _ =>
           match (sql_value_as_decimal_pair(lv), sql_value_as_decimal_pair(rv)) {
             (Some((ua, sa)), Some((ub, sb))) =>
@@ -1449,6 +1451,14 @@ fn eval_binary_op(
           @driver.SqlValue::Text(if a.lexical_compare(b) <= 0 { a } else { b })
         (@driver.SqlValue::Bool(a), @driver.SqlValue::Bool(b)) =>
           @driver.SqlValue::Bool(a && b)
+        (@driver.SqlValue::Bytes(a), @driver.SqlValue::Bytes(b)) =>
+          @driver.SqlValue::Bytes(
+            if compare_bytes_lex(a, b) <= 0 {
+              a
+            } else {
+              b
+            },
+          )
         _ =>
           match (sql_value_as_decimal_pair(lv), sql_value_as_decimal_pair(rv)) {
             (Some((ua, sa)), Some((ub, sb))) =>
@@ -1475,6 +1485,14 @@ fn eval_binary_op(
           @driver.SqlValue::Text(if a.lexical_compare(b) >= 0 { a } else { b })
         (@driver.SqlValue::Bool(a), @driver.SqlValue::Bool(b)) =>
           @driver.SqlValue::Bool(a || b)
+        (@driver.SqlValue::Bytes(a), @driver.SqlValue::Bytes(b)) =>
+          @driver.SqlValue::Bytes(
+            if compare_bytes_lex(a, b) >= 0 {
+              a
+            } else {
+              b
+            },
+          )
         _ =>
           match (sql_value_as_decimal_pair(lv), sql_value_as_decimal_pair(rv)) {
             (Some((ua, sa)), Some((ub, sb))) =>
