@@ -7248,3 +7248,514 @@ test "def_c45_01 plan: SubjectErasurePlan.guarded_descendant_paths enumerates 1-
     None => fail("expected SubjectErasurePlan for p45_subj")
   }
 }
+
+///|
+priv enum PlanB06A {
+  Witness
+}
+
+///|
+priv enum PlanB06Y {
+  Witness
+}
+
+///|
+priv enum PlanB06Z {
+  Witness
+}
+
+///|
+priv enum PlanB06Subj {
+  Witness
+}
+
+///|
+priv enum PlanB06Order {
+  Witness
+}
+
+///|
+test "plan: B-06 & N-04 cross-layer IVM, Step 1c caller_policy, synthetic TimerDecl SCC gates vs acyclic zero false-positive (R-03)" {
+  // 1. Acyclic cross-layer (A -> Z(IVM), A -> Y, NO Y -> Z):
+  //    Kahn topological sort reorders ord(A) < ord(Z) < ord(Y) with ZERO SCC gates!
+  let (az1, ez1, z1_cnt) = @ontology.define_entity(
+    PlanB06Z::Witness,
+    "b06p_z1",
+    fn(m) { m.derived_int("a_cnt") },
+  )
+  let (aa1, ea1, (_a1_z, a1_st)) = @ontology.define_entity(
+    PlanB06A::Witness,
+    "b06p_a1",
+    fn(m) {
+      (
+        m.fact_ref(ez1, "z_id"),
+        m.state_col("state", states=["open", "closed"], initial_states=["open"]),
+      )
+    },
+  )
+  let (ay1, _ey1, (_y1_a, y1_val)) = @ontology.define_entity(
+    PlanB06Y::Witness,
+    "b06p_y1",
+    fn(m) { (m.fact_ref(ea1, "a_id"), m.registered_int("val")) },
+  )
+  let t_a1_close = aa1.export_transition(
+    "t_a1_close",
+    from_states=Some(["open"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(aa1, a1_st, "closed")]),
+  )
+  let t_y1_bump = ay1.export_transition(
+    "t_y1_bump",
+    body=@ontology.patch_stmt([
+      @ontology.patch_add(ay1, y1_val, @ontology.Expr::LitInt(1L)),
+    ]),
+  )
+  let plan_acyclic = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "b06p_acyclic",
+      entities=[
+        az1.build_spec(derived=[
+          az1.define_derived(
+            z1_cnt,
+            @ontology.DerivedDef::GroupAggregate(
+              source_entity="b06p_a1",
+              group_by_fks=ReadOnlyArray::from_array([
+                @ontology.FkPair::new("z_id"),
+              ]),
+              agg=@ontology.AggOp::Count,
+              filter=Some(
+                @ontology.Expr::Binary(
+                  @ontology.BinaryOp::Eq,
+                  @ontology.field_expr(a1_st),
+                  @ontology.Expr::LitString("closed"),
+                ),
+              ),
+            ),
+          ),
+        ]),
+        aa1.build_spec(),
+        ay1.build_spec(),
+      ],
+      interactions=[
+        @ontology.InteractionDecl::new("close_a1", actions=[
+          @ontology.bind_action(
+            "act_close_a1",
+            t_a1_close,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="a1"),
+          ),
+        ]),
+        @ontology.InteractionDecl::new("bump_y1", actions=[
+          @ontology.bind_action(
+            "act_bump_y1",
+            t_y1_bump,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="y1"),
+          ),
+        ]),
+      ],
+      cascade_rules=[
+        @ontology.bind_transition_on_enter(
+          "r_a1_to_y1",
+          ea1,
+          cause_state="closed",
+          t_y1_bump,
+          match_spec=@ontology.MatchSpec::MatchByColEq(
+            target_col="a_id",
+            scalar=@ontology.ScalarRef::CausePkScalar,
+            extra_filter=None,
+          ),
+        ),
+      ],
+    ),
+  ])
+  assert_eq(
+    plan_acyclic.interaction("close_a1").unwrap().required_scc_gates.length(),
+    0,
+  )
+  assert_eq(
+    plan_acyclic.interaction("bump_y1").unwrap().required_scc_gates.length(),
+    0,
+  )
+  let ord1 : Map[String, Int32] = Map([])
+  for p in plan_acyclic.table_write_graph().entity_lock_order {
+    ord1[p.0] = p.1
+  }
+  assert_true(ord1["b06p_a1"] < ord1["b06p_z1"])
+  assert_true(ord1["b06p_z1"] < ord1["b06p_y1"])
+
+  // 2. Cyclic cross-layer IVM inversion (A -> Z(IVM), A -> Y, Y -> Z(IVM)):
+  //    Cross-layer edge Z -> Y + IVM edge Y -> Z merges {Y, Z} into one SCC,
+  //    and BOTH `close_a2` and `bump_y2` share the same advisory gate!
+  let (az2, ez2, (z2_acnt, z2_ysum)) = @ontology.define_entity(
+    PlanB06Z::Witness,
+    "b06p_z2",
+    fn(m) { (m.derived_int("a_cnt"), m.derived_int("y_sum")) },
+  )
+  let (aa2, ea2, (_a2_z, a2_st)) = @ontology.define_entity(
+    PlanB06A::Witness,
+    "b06p_a2",
+    fn(m) {
+      (
+        m.fact_ref(ez2, "z_id"),
+        m.state_col("state", states=["open", "closed"], initial_states=["open"]),
+      )
+    },
+  )
+  let (ay2, _ey2, (_y2_a, _y2_z, y2_val)) = @ontology.define_entity(
+    PlanB06Y::Witness,
+    "b06p_y2",
+    fn(m) {
+      (
+        m.fact_ref(ea2, "a_id"),
+        m.fact_ref(ez2, "z_id"),
+        m.registered_int("val"),
+      )
+    },
+  )
+  let t_a2_close = aa2.export_transition(
+    "t_a2_close",
+    from_states=Some(["open"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(aa2, a2_st, "closed")]),
+  )
+  let t_y2_bump = ay2.export_transition(
+    "t_y2_bump",
+    body=@ontology.patch_stmt([
+      @ontology.patch_add(ay2, y2_val, @ontology.Expr::LitInt(1L)),
+    ]),
+  )
+  let plan_cyc = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "b06p_cyc",
+      entities=[
+        az2.build_spec(derived=[
+          az2.define_derived(
+            z2_acnt,
+            @ontology.DerivedDef::GroupAggregate(
+              source_entity="b06p_a2",
+              group_by_fks=ReadOnlyArray::from_array([
+                @ontology.FkPair::new("z_id"),
+              ]),
+              agg=@ontology.AggOp::Count,
+              filter=Some(
+                @ontology.Expr::Binary(
+                  @ontology.BinaryOp::Eq,
+                  @ontology.field_expr(a2_st),
+                  @ontology.Expr::LitString("closed"),
+                ),
+              ),
+            ),
+          ),
+          az2.define_derived(
+            z2_ysum,
+            @ontology.DerivedDef::GroupAggregate(
+              source_entity="b06p_y2",
+              group_by_fks=ReadOnlyArray::from_array([
+                @ontology.FkPair::new("z_id"),
+              ]),
+              agg=@ontology.AggOp::Sum(@ontology.field_expr(y2_val)),
+              filter=None,
+            ),
+          ),
+        ]),
+        aa2.build_spec(),
+        ay2.build_spec(),
+      ],
+      interactions=[
+        @ontology.InteractionDecl::new("close_a2", actions=[
+          @ontology.bind_action(
+            "act_close_a2",
+            t_a2_close,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="a2"),
+          ),
+        ]),
+        @ontology.InteractionDecl::new("bump_y2", actions=[
+          @ontology.bind_action(
+            "act_bump_y2",
+            t_y2_bump,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="y2"),
+          ),
+        ]),
+      ],
+      cascade_rules=[
+        @ontology.bind_transition_on_enter(
+          "r_a2_to_y2",
+          ea2,
+          cause_state="closed",
+          t_y2_bump,
+          match_spec=@ontology.MatchSpec::MatchByColEq(
+            target_col="a_id",
+            scalar=@ontology.ScalarRef::CausePkScalar,
+            extra_filter=None,
+          ),
+        ),
+      ],
+    ),
+  ])
+  let g_close = plan_cyc.interaction("close_a2").unwrap().required_scc_gates
+  let g_bump = plan_cyc.interaction("bump_y2").unwrap().required_scc_gates
+  assert_eq(g_close.length(), 1)
+  assert_eq(g_bump.length(), 1)
+  assert_eq(g_close[0], g_bump[0])
+
+  // 3. N-04: Step 1c non-locking `Has` / `IsLive` / `IsLiveEntity` MUST NOT create false-positive SCC,
+  //    whereas locking `EntityCol(Subj, ...)` against `Order -> Subj` IVM DOES create `{Subj, Order}` SCC!
+  let (asubj, esubj, (_s_email, _s_active, s_cnt)) = @ontology.define_entity(
+    PlanB06Subj::Witness,
+    "b06p_subj",
+    fn(m) {
+      (
+        m.registered_personal_string("email", subject_entity="b06p_subj", subject_path=[
+          "id",
+        ]),
+        m.registered_bool("active"),
+        m.derived_int("ord_cnt"),
+      )
+    },
+  )
+  let (aord, _eord, (_o_subj, o_val)) = @ontology.define_entity(
+    PlanB06Order::Witness,
+    "b06p_ord",
+    fn(m) { (m.fact_ref(esubj, "subj_id"), m.registered_int("val")) },
+  )
+  let t_ord_bump = aord.export_transition(
+    "t_ord_bump",
+    body=@ontology.patch_stmt([
+      @ontology.patch_add(aord, o_val, @ontology.Expr::LitInt(1L)),
+    ]),
+  )
+  let non_locking_pol = @ontology.PolicyExpr::And(
+    @ontology.PolicyExpr::IsLive(
+      subject_expr=@ontology.Expr::CallerId,
+      is_caller_param_derived=false,
+    ),
+    @ontology.PolicyExpr::Has(
+      entity="b06p_subj",
+      predicate=@ontology.PolicyExpr::Predicate(
+        @ontology.Expr::Binary(
+          @ontology.BinaryOp::Eq,
+          @ontology.Expr::TargetCol(entity="b06p_subj", col="active"),
+          @ontology.Expr::LitBool(true),
+        ),
+      ),
+    ),
+  )
+  let plan_non_locking = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "b06p_pol_nonlock",
+      entities=[
+        asubj.build_spec(derived=[
+          asubj.define_derived(
+            s_cnt,
+            @ontology.DerivedDef::GroupAggregate(
+              source_entity="b06p_ord",
+              group_by_fks=ReadOnlyArray::from_array([
+                @ontology.FkPair::new("subj_id"),
+              ]),
+              agg=@ontology.AggOp::Count,
+              filter=None,
+            ),
+          ),
+        ]),
+        aord.build_spec(),
+      ],
+      interactions=[
+        @ontology.InteractionDecl::new(
+          "ord_with_nonlock_pol",
+          reverify_caller_in_tx=true,
+          caller_policy=Some(non_locking_pol),
+          actions=[
+            @ontology.bind_action(
+              "act_ord_nl",
+              t_ord_bump,
+              match_spec=@ontology.MatchSpec::MatchConst(const_pk="o1"),
+            ),
+          ],
+        ),
+      ],
+    ),
+  ])
+  // Non-locking `IsLive` + `Has` => 0 SCC gates (`N-04`, `R-03`)!
+  assert_eq(
+    plan_non_locking.interaction("ord_with_nonlock_pol").unwrap().required_scc_gates.length(),
+    0,
+  )
+
+  let locking_pol = @ontology.PolicyExpr::Predicate(
+    @ontology.Expr::Binary(
+      @ontology.BinaryOp::Eq,
+      @ontology.Expr::EntityCol(
+        entity="b06p_subj",
+        row_id_expr=@ontology.Expr::CallerId,
+        col="active",
+      ),
+      @ontology.Expr::LitBool(true),
+    ),
+  )
+  let plan_locking = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "b06p_pol_lock",
+      entities=[
+        asubj.build_spec(derived=[
+          asubj.define_derived(
+            s_cnt,
+            @ontology.DerivedDef::GroupAggregate(
+              source_entity="b06p_ord",
+              group_by_fks=ReadOnlyArray::from_array([
+                @ontology.FkPair::new("subj_id"),
+              ]),
+              agg=@ontology.AggOp::Count,
+              filter=None,
+            ),
+          ),
+        ]),
+        aord.build_spec(),
+      ],
+      interactions=[
+        @ontology.InteractionDecl::new(
+          "ord_with_lock_pol",
+          reverify_caller_in_tx=true,
+          caller_policy=Some(locking_pol),
+          actions=[
+            @ontology.bind_action(
+              "act_ord_lk",
+              t_ord_bump,
+              match_spec=@ontology.MatchSpec::MatchConst(const_pk="o1"),
+            ),
+          ],
+        ),
+        @ontology.InteractionDecl::new("ord_plain", actions=[
+          @ontology.bind_action(
+            "act_ord_pl",
+            t_ord_bump,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="o1"),
+          ),
+        ]),
+      ],
+    ),
+  ])
+  let g_lk = plan_locking.interaction("ord_with_lock_pol").unwrap().required_scc_gates
+  let g_pl = plan_locking.interaction("ord_plain").unwrap().required_scc_gates
+  assert_eq(g_lk.length(), 1)
+  assert_eq(g_pl.length(), 1)
+  assert_eq(g_lk[0], g_pl[0])
+
+  // 4. N-04: Synthetic `TimerDecl` cross-layer IVM inversion creates shared SCC gate!
+  let (at_z, et_z, (tz_cnt, tz_sum)) = @ontology.define_entity(
+    PlanB06Z::Witness,
+    "b06p_tz",
+    fn(m) { (m.derived_int("exp_cnt"), m.derived_int("step_sum")) },
+  )
+  let (at_a, et_a, (_ta_z, _ta_created, _ta_due, ta_st)) = @ontology.define_entity(
+    PlanB06A::Witness,
+    "b06p_ta",
+    fn(m) {
+      (
+        m.fact_ref(et_z, "z_id"),
+        m.fact_int("created_at_ms"),
+        m.registered_int("due_at_ms", nullable=true),
+        m.state_col("state", states=["armed", "expired"], initial_states=[
+          "armed",
+        ]),
+      )
+    },
+  )
+  let (at_y, _et_y, (_ty_a, _ty_z, ty_val)) = @ontology.define_entity(
+    PlanB06Y::Witness,
+    "b06p_ty",
+    fn(m) {
+      (
+        m.fact_ref(et_a, "a_id"),
+        m.fact_ref(et_z, "z_id"),
+        m.registered_int("val"),
+      )
+    },
+  )
+  let t_ta_exp = at_a.export_transition(
+    "t_ta_exp",
+    from_states=Some(["armed"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(at_a, ta_st, "expired")]),
+  )
+  let t_ty_bump = at_y.export_transition(
+    "t_ty_bump",
+    body=@ontology.patch_stmt([
+      @ontology.patch_add(at_y, ty_val, @ontology.Expr::LitInt(1L)),
+    ]),
+  )
+  let plan_timer = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "b06p_timer",
+      entities=[
+        at_z.build_spec(derived=[
+          at_z.define_derived(
+            tz_cnt,
+            @ontology.DerivedDef::GroupAggregate(
+              source_entity="b06p_ta",
+              group_by_fks=ReadOnlyArray::from_array([
+                @ontology.FkPair::new("z_id"),
+              ]),
+              agg=@ontology.AggOp::Count,
+              filter=Some(
+                @ontology.Expr::Binary(
+                  @ontology.BinaryOp::Eq,
+                  @ontology.field_expr(ta_st),
+                  @ontology.Expr::LitString("expired"),
+                ),
+              ),
+            ),
+          ),
+          at_z.define_derived(
+            tz_sum,
+            @ontology.DerivedDef::GroupAggregate(
+              source_entity="b06p_ty",
+              group_by_fks=ReadOnlyArray::from_array([
+                @ontology.FkPair::new("z_id"),
+              ]),
+              agg=@ontology.AggOp::Sum(@ontology.field_expr(ty_val)),
+              filter=None,
+            ),
+          ),
+        ]),
+        at_a.build_spec(),
+        at_y.build_spec(),
+      ],
+      interactions=[
+        @ontology.InteractionDecl::new("bump_ty", actions=[
+          @ontology.bind_action(
+            "act_bump_ty",
+            t_ty_bump,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="y1"),
+          ),
+        ]),
+      ],
+      cascade_rules=[
+        @ontology.bind_transition_on_enter(
+          "r_ta_to_ty",
+          et_a,
+          cause_state="expired",
+          t_ty_bump,
+          match_spec=@ontology.MatchSpec::MatchByColEq(
+            target_col="a_id",
+            scalar=@ontology.ScalarRef::CausePkScalar,
+            extra_filter=None,
+          ),
+        ),
+      ],
+      timers=[
+        @ontology.TimerDecl::on_transition(
+          name="tm_exp_ta",
+          host=et_a,
+          due_at_col="due_at_ms",
+          transition=t_ta_exp,
+          active_states=["armed"],
+          schedule=@ontology.TimerSchedule::DelayFromSource(
+            source_ts_col="created_at_ms",
+            delay_ms=1000L,
+          ),
+        ),
+      ],
+    ),
+  ])
+  let g_tm = plan_timer.timer_interaction_plan("tm_exp_ta").unwrap().required_scc_gates
+  let g_ty = plan_timer.interaction("bump_ty").unwrap().required_scc_gates
+  assert_eq(g_tm.length(), 1)
+  assert_eq(g_ty.length(), 1)
+  assert_eq(g_tm[0], g_ty[0])
+}

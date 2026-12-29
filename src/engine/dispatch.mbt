@@ -3186,7 +3186,7 @@ fn compile_simple_stmt_to_split_branches(
       }
       let set_out : Array[@sql_compiler.SetBranchSpec] = []
       let add_out : Array[@sql_compiler.SetBranchSpec] = []
-      if set_assigns.length() > 0 {
+      if set_assigns.length() > 0 || add_assigns.length() == 0 {
         set_out.push({
           predicate_sql: guard_sql,
           col_assignments: ReadOnlyArray::from_array(set_assigns),
@@ -3781,9 +3781,9 @@ async fn Engine::execute_dispatch_body_in_tx(
     param_types[p.name] = p.value_type
   }
 
-  // 1c. Enforce in-transaction caller qualification re-verification & `caller_policy` (D-06.3)
+  // 1c. Enforce in-transaction caller qualification re-verification & `caller_policy` (D-06.3, D-03)
   self.enforce_caller_policy_in_tx(
-    tx, inter_decl, root_decls, input, param_types,
+    tx, compiled_inter, inter_decl, root_decls, rule_decls, input, param_types,
   )
 
   // 1d. O3: Idempotency key replay check STRICTLY AFTER caller policy & BEFORE private business state
@@ -4937,8 +4937,10 @@ async fn Engine::execute_dispatch_body_in_tx(
 async fn Engine::enforce_caller_policy_in_tx(
   self : Engine,
   tx : &@driver.TransactionConn,
+  compiled_inter : @plan.CompiledInteractionPlan,
   inter_decl : @ontology.InteractionDecl,
   root_decls : Array[RuntimeDecl],
+  rule_decls : Array[RuntimeDecl],
   input : DispatchInput,
   param_types : Map[String, @ontology.ColumnValueType],
 ) -> Unit raise EngineError {
@@ -5050,20 +5052,103 @@ async fn Engine::enforce_caller_policy_in_tx(
     }
     collect_policy_lock_targets(policy)
 
+    // Expand `write_targets` across ALL layers (`compiled_inter.touched_entities`), their full
+    // transitive IVM & Lookup host/target closure, AND any `EntityCol` read entities of
+    // reachable actions/rules (which Mode B/D `load_s0_snapshot_in_tx` locks with
+    // `FOR NO KEY UPDATE`), preventing `FOR SHARE -> FOR NO KEY UPDATE` lock-upgrade deadlocks (`D-03.3`).
     let write_targets : Map[String, Bool] = Map([])
+    let closure_queue : Array[String] = []
+    fn seed_write_target(ent : String) -> Unit {
+      if !write_targets.contains(ent) {
+        write_targets[ent] = true
+        closure_queue.push(ent)
+      }
+    }
+    for ent in compiled_inter.touched_entities {
+      seed_write_target(ent)
+    }
     for rd in root_decls {
-      write_targets[rd.target_ent] = true
-      // Also mark IVM derived-closure host entities as write targets so `OrderedLateralLock`
-      // acquires `FOR NO KEY UPDATE` directly in ascending PK order instead of `FOR SHARE`
-      // followed by a deadlock-prone in-tx lock upgrade during IVM updates (D-06.2).
-      for wc, _ in rd.w_cols {
-        for dcr in self.plan.derived_graph().closure_of(wc) {
-          write_targets[dcr.entity] = true
+      seed_write_target(rd.target_ent)
+    }
+    while closure_queue.length() > 0 {
+      let cur = closure_queue.pop().unwrap()
+      for d_cr, def in self.derived_defs {
+        let host_ent = d_cr.entity
+        match def {
+          @ontology.DerivedDef::GroupAggregate(source_entity~, ..)
+          | @ontology.DerivedDef::Extremum(source_entity~, ..) =>
+            if source_entity == cur {
+              seed_write_target(host_ent)
+            }
+          @ontology.DerivedDef::KeyedProjection(
+            source_entity~,
+            extra_sources~,
+            ..
+          ) => {
+            if source_entity == cur {
+              seed_write_target(host_ent)
+            }
+            for es in extra_sources {
+              if es.source_entity == cur {
+                seed_write_target(host_ent)
+              }
+            }
+          }
+          @ontology.DerivedDef::Lookup(target_entity~, ..) => {
+            if host_ent == cur {
+              seed_write_target(target_entity)
+            }
+            if target_entity == cur {
+              seed_write_target(host_ent)
+            }
+          }
+          @ontology.DerivedDef::SameRowScalar(..) => ()
         }
       }
-      for fc, _ in rd.fact_init_cols {
-        for dcr in self.plan.derived_graph().closure_of(fc) {
-          write_targets[dcr.entity] = true
+    }
+    // Also mark explicit `EntityCol` read entities of reachable actions/rules so Mode B/D
+    // `load_s0_snapshot_in_tx` (`FOR NO KEY UPDATE`) never triggers an in-tx lock upgrade.
+    let active_decl_names : Map[String, Bool] = Map([])
+    for lp in compiled_inter.layers {
+      for nm in lp.active_decl_names {
+        active_decl_names[nm] = true
+      }
+    }
+    fn mark_decl_entity_col_reads(d : RuntimeDecl) -> Unit {
+      stmt_collect_entities(d.body, write_targets)
+      match d.match_spec {
+        @ontology.MatchSpec::MatchByColEq(extra_filter=Some(ef), ..) =>
+          expr_collect_entities(ef, write_targets)
+        @ontology.MatchSpec::MatchBorn(id_expr~)
+        | @ontology.MatchSpec::MatchKeyOrBorn(id_expr~) =>
+          expr_collect_entities(id_expr, write_targets)
+        _ => ()
+      }
+      match d.order {
+        Some(@ontology.OrderSpec::ArgOrder(expr~)) =>
+          expr_collect_entities(expr, write_targets)
+        _ => ()
+      }
+    }
+    for rd in root_decls {
+      mark_decl_entity_col_reads(rd)
+    }
+    for act in inter_decl.actions {
+      match act.param_expr() {
+        Some(pe) => expr_collect_entities(pe, write_targets)
+        None => ()
+      }
+    }
+    for r in rule_decls {
+      if active_decl_names.contains(r.name) {
+        mark_decl_entity_col_reads(r)
+      }
+    }
+    for cr in self.plan.cascade_rules() {
+      if active_decl_names.contains(cr.name()) {
+        match cr.param_expr() {
+          Some(pe) => expr_collect_entities(pe, write_targets)
+          None => ()
         }
       }
     }

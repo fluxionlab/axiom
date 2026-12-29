@@ -670,8 +670,15 @@ fn simulate_interaction_layers(
   scc_infos : Array[CascadeSccInfo],
   max_layers : Int32,
   closure_map : Map[@ontology.ColRef, Array[@ontology.ColRef]],
-) -> (Array[CompiledLayerPlan], Int32, Array[String], Array[NormDecl]) raise PlanError {
+) -> (
+  Array[CompiledLayerPlan],
+  Int32,
+  Array[String],
+  Array[NormDecl],
+  Array[Array[NormDecl]],
+) raise PlanError {
   let layer_plans : Array[CompiledLayerPlan] = []
+  let layer_decls : Array[Array[NormDecl]] = []
   let touched_ent_set : Map[String, Bool] = Map([])
   let reachable_seen : Map[String, Bool] = Map([])
   let reachable_rules : Array[NormDecl] = []
@@ -693,6 +700,7 @@ fn simulate_interaction_layers(
   }
   let l0 = check_abstract_layer(ctx, 0, layer0_items, closure_map)
   layer_plans.push(l0)
+  layer_decls.push(root_actions.copy())
   checks_visited = checks_visited + 1
 
   if rule_decls.length() == 0 {
@@ -701,7 +709,7 @@ fn simulate_interaction_layers(
       touched.push(e)
     }
     touched.sort_by(String::lexical_compare)
-    return (layer_plans, checks_visited, touched, reachable_rules)
+    return (layer_plans, checks_visited, touched, reachable_rules, layer_decls)
   }
 
   // Index nontrivial SCCs for dual-window saturation `(scc_one_rem, scc_many_rem)`.
@@ -805,28 +813,35 @@ fn simulate_interaction_layers(
   let mut active = apply_external_entries_and_saturate(
     seed_ext, seed_scc_counts, seed_scc_many,
   )
-  let checked_exact : Array[(Map[TriggerNode, Multiplicity], CompiledLayerPlan)] = []
+  let checked_exact : Array[
+    (Map[TriggerNode, Multiplicity], CompiledLayerPlan, Array[NormDecl]),
+  ] = []
 
   for step = 0; step < max_layers; step = step + 1 {
     if active.length() == 0 {
       break
     }
-    let mut cached_lp : CompiledLayerPlan? = None
+    let mut cached_entry : (CompiledLayerPlan, Array[NormDecl])? = None
     for entry in checked_exact {
       if snapshot_equals(active, entry.0) {
-        cached_lp = Some(entry.1)
+        cached_entry = Some((entry.1, entry.2))
         break
       }
     }
-    match cached_lp {
-      Some(prev_lp) => layer_plans.push({ ..prev_lp, layer_index: step + 1, })
+    match cached_entry {
+      Some((prev_lp, prev_decls)) => {
+        layer_plans.push({ ..prev_lp, layer_index: step + 1, })
+        layer_decls.push(prev_decls)
+      }
       None => {
         let layer_items : Array[ActiveItem] = []
+        let step_decls : Array[NormDecl] = []
         for r in rule_decls {
           let ckey = r.cause_trigger_node()
           match active.get(ckey) {
             Some(cmult) => {
               touched_ent_set[r.target_ent] = true
+              step_decls.push(r)
               layer_items.push({
                 uid: r.uid,
                 decl: r,
@@ -840,8 +855,9 @@ fn simulate_interaction_layers(
         if layer_items.length() > 0 {
           let lp = check_abstract_layer(ctx, step + 1, layer_items, closure_map)
           layer_plans.push(lp)
+          layer_decls.push(step_decls)
           checks_visited = checks_visited + 1
-          checked_exact.push((active, lp))
+          checked_exact.push((active, lp, step_decls))
         }
       }
     }
@@ -908,5 +924,5 @@ fn simulate_interaction_layers(
     touched.push(e)
   }
   touched.sort_by(String::lexical_compare)
-  (layer_plans, checks_visited, touched, reachable_rules)
+  (layer_plans, checks_visited, touched, reachable_rules, layer_decls)
 }

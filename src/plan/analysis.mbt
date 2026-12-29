@@ -1,10 +1,173 @@
 ///|
+/// Per-interaction static lock execution plan consumed by `build_table_write_graph` (`D-03`, `N-04`):
+/// - `caller_locked_ents`: entities actually locked by `OrderedLateralLock` in Step 1c
+///   when `reverify_caller_in_tx && caller_policy is Some(_)` (strictly static `EntityCol` targets;
+///   excludes non-locking `Has` / `IsLive` / `IsLiveEntity` predicates per `N-04`).
+/// - `layer_decls`: active `NormDecl`s at each simulated cascade layer `0, 1, ...`
+///   (covers both regular interactions and synthetic `TimerDecl` interactions per `N-04`).
+priv struct InteractionLockSpec {
+  caller_locked_ents : Array[String]
+  layer_decls : Array[Array[NormDecl]]
+}
+
+///|
+/// Mirrors runtime `expr_has_row_or_db_dep || expr_uses_cause_pk` in `enforce_caller_policy_in_tx`
+/// so static `G_tbl` Step 1c edges match the exact set of `EntityCol` targets locked by
+/// `OrderedLateralLock` (`D-03`, `N-04`).
+fn expr_has_dynamic_row_dep(expr : @ontology.Expr) -> Bool {
+  match expr {
+    @ontology.Expr::TargetCol(..)
+    | @ontology.Expr::CauseCol(..)
+    | @ontology.Expr::EntityCol(..)
+    | @ontology.Expr::JoinCol(..)
+    | @ontology.Expr::TargetPk
+    | @ontology.Expr::CausePk => true
+    @ontology.Expr::Unary(_, inner) => expr_has_dynamic_row_dep(inner)
+    @ontology.Expr::Binary(_, lhs, rhs) =>
+      expr_has_dynamic_row_dep(lhs) || expr_has_dynamic_row_dep(rhs)
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) =>
+      expr_has_dynamic_row_dep(cond) ||
+      expr_has_dynamic_row_dep(then_expr) ||
+      expr_has_dynamic_row_dep(else_expr)
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) =>
+      expr_has_dynamic_row_dep(col_expr) || expr_has_dynamic_row_dep(fallback)
+    _ => false
+  }
+}
+
+///|
+/// Collects the exact sorted list of entities locked by `OrderedLateralLock` inside
+/// `enforce_caller_policy_in_tx` for a given `caller_policy` (`N-04`).
+fn collect_caller_policy_locked_entities(
+  pe : @ontology.PolicyExpr,
+) -> Array[String] {
+  let seen : Map[String, Bool] = Map([])
+  let out : Array[String] = []
+  fn record_ent(ent : String) -> Unit {
+    if !seen.contains(ent) {
+      seen[ent] = true
+      out.push(ent)
+    }
+  }
+  fn walk_expr(expr : @ontology.Expr) -> Unit {
+    match expr {
+      @ontology.Expr::EntityCol(entity~, row_id_expr~, ..) => {
+        walk_expr(row_id_expr)
+        if !expr_has_dynamic_row_dep(row_id_expr) {
+          record_ent(entity)
+        }
+      }
+      @ontology.Expr::Unary(_, inner) => walk_expr(inner)
+      @ontology.Expr::Binary(_, lhs, rhs) => {
+        walk_expr(lhs)
+        walk_expr(rhs)
+      }
+      @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
+        walk_expr(cond)
+        walk_expr(then_expr)
+        walk_expr(else_expr)
+      }
+      @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
+        walk_expr(col_expr)
+        walk_expr(fallback)
+      }
+      _ => ()
+    }
+  }
+  fn walk_policy(p : @ontology.PolicyExpr) -> Unit {
+    match p {
+      @ontology.PolicyExpr::AllowAll
+      | @ontology.PolicyExpr::DenyAll
+      | @ontology.PolicyExpr::OnlyBy(..)
+      | @ontology.PolicyExpr::OnlyToExclude => ()
+      @ontology.PolicyExpr::Predicate(expr)
+      | @ontology.PolicyExpr::IsLive(subject_expr=expr, ..)
+      | @ontology.PolicyExpr::IsLiveEntity(subject_expr=expr, ..) =>
+        walk_expr(expr)
+      @ontology.PolicyExpr::And(a, b) | @ontology.PolicyExpr::Or(a, b) => {
+        walk_policy(a)
+        walk_policy(b)
+      }
+      @ontology.PolicyExpr::Not(a) => walk_policy(a)
+      @ontology.PolicyExpr::Has(predicate~, ..) => walk_policy(predicate)
+    }
+  }
+  walk_policy(pe)
+  out.sort_by(String::lexical_compare)
+  out
+}
+
+///|
+/// Computes the transitive IVM & Lookup host/target write-lock closure starting from a set of
+/// written entities. Shared between `build_table_write_graph` and `compute_required_scc_gates`
+/// so both use identical lock footprints (`D-03`).
+fn expand_ivm_lookup_closure(
+  ctx : CompileCtx,
+  written_entities : Array[String],
+) -> Map[String, Bool] {
+  let footprint : Map[String, Bool] = Map([])
+  let queue : Array[String] = []
+  for e in written_entities {
+    if !footprint.contains(e) {
+      footprint[e] = true
+      queue.push(e)
+    }
+  }
+  while queue.length() > 0 {
+    let cur = queue.pop().unwrap()
+    for col_ref, def in ctx.derived_defs {
+      let host_ent = col_ref.entity
+      match def {
+        @ontology.DerivedDef::GroupAggregate(source_entity~, ..)
+        | @ontology.DerivedDef::Extremum(source_entity~, ..) =>
+          if source_entity == cur && !footprint.contains(host_ent) {
+            footprint[host_ent] = true
+            queue.push(host_ent)
+          }
+        @ontology.DerivedDef::KeyedProjection(
+          source_entity~,
+          extra_sources~,
+          ..
+        ) => {
+          if source_entity == cur && !footprint.contains(host_ent) {
+            footprint[host_ent] = true
+            queue.push(host_ent)
+          }
+          for es in extra_sources {
+            if es.source_entity == cur && !footprint.contains(host_ent) {
+              footprint[host_ent] = true
+              queue.push(host_ent)
+            }
+          }
+        }
+        @ontology.DerivedDef::Lookup(target_entity~, ..) => {
+          if host_ent == cur && !footprint.contains(target_entity) {
+            footprint[target_entity] = true
+            queue.push(target_entity)
+          }
+          if target_entity == cur && !footprint.contains(host_ent) {
+            footprint[host_ent] = true
+            queue.push(host_ent)
+          }
+        }
+        @ontology.DerivedDef::SameRowScalar(..) => ()
+      }
+    }
+  }
+  footprint
+}
+
+///|
 /// Builds table-level lock/write precedence graph `G_tbl` including forward cascades,
-/// Lookup target version-bumps, reverse post-write Lookup/IVM refreshes, and single-table
-/// self-referential reverse maintenance self-loops (`emp.mgr_id -> emp.name`).
+/// Lookup target version-bumps, reverse post-write Lookup/IVM refreshes, single-table
+/// self-referential reverse maintenance self-loops (`emp.mgr_id -> emp.name`), and static
+/// per-interaction execution precedence edges (Step 1c `caller_policy` locks & cross-layer
+/// IVM/read/write precedence across regular and synthetic timer interactions, `D-03`, `N-04`).
 fn build_table_write_graph(
   ctx : CompileCtx,
   rule_decls : Array[NormDecl],
+  inter_lock_specs : Array[InteractionLockSpec],
+  host_prelock_edges : Array[(String, String)],
 ) -> (TableWriteGraphPlan, Map[String, Array[Int64]], Map[String, Bool]) {
   let n = ctx.entity_names.length()
   let ent_idx : Map[String, Int32] = Map([])
@@ -67,6 +230,64 @@ fn build_table_write_graph(
           add_edge(host_ent, target_entity)
           add_edge(target_entity, host_ent)
         }
+    }
+  }
+
+  // Static per-interaction lock acquisition precedence edges (`D-03`, `N-04`):
+  //   1. Cross-layer precedence: for every pair of layers `k < k'`, every entity in layer `k`'s
+  //      footprint `F_k` (writes ∪ IVM/Lookup closure ∪ explicit `EntityCol` reads) precedes
+  //      every distinct entity in layer `k'`'s footprint `F_{k'}`.
+  //   2. Step 1c `caller_policy` precedence: every entity locked by `OrderedLateralLock` in
+  //      Step 1c precedes every distinct entity in the interaction's full layer footprint.
+  for spec in inter_lock_specs {
+    let layer_fps : Array[Array[String]] = []
+    let full_fp_seen : Map[String, Bool] = Map([])
+    let full_fp : Array[String] = []
+    for ldecls in spec.layer_decls {
+      let layer_writes : Array[String] = []
+      for d in ldecls {
+        layer_writes.push(d.target_ent)
+      }
+      let fp_map = expand_ivm_lookup_closure(ctx, layer_writes)
+      for d in ldecls {
+        for re in d.entity_col_read_ents {
+          fp_map[re] = true
+        }
+      }
+      let fp_list : Array[String] = []
+      for e, _ in fp_map {
+        fp_list.push(e)
+        if !full_fp_seen.contains(e) {
+          full_fp_seen[e] = true
+          full_fp.push(e)
+        }
+      }
+      layer_fps.push(fp_list)
+    }
+    for k = 0; k < layer_fps.length(); k = k + 1 {
+      for kp = k + 1; kp < layer_fps.length(); kp = kp + 1 {
+        for u in layer_fps[k] {
+          for v in layer_fps[kp] {
+            if u != v {
+              add_edge(u, v)
+            }
+          }
+        }
+      }
+    }
+    for p in spec.caller_locked_ents {
+      for t in full_fp {
+        if p != t {
+          add_edge(p, t)
+        }
+      }
+    }
+  }
+
+  // Host pre-lock edges for TimerDecl / ExternalProcessDecl (host row locked before Layer 0 reads)
+  for edge in host_prelock_edges {
+    if edge.0 != edge.1 {
+      add_edge(edge.0, edge.1)
     }
   }
 
@@ -176,62 +397,19 @@ fn build_table_write_graph(
 }
 
 ///|
-/// Computes full write/lock footprint (direct writes + cascades + IVM/Lookup targets & hosts)
-/// and derives sorted `required_scc_gates` for an interaction.
+/// Computes full write/lock footprint (direct writes + cascades + IVM/Lookup targets & hosts
+/// expanded ONLY from written entities, unioned with read-locked `caller_policy` & `EntityCol`
+/// entities) and derives sorted `required_scc_gates` for an interaction (`D-03`, `N-04`).
 fn compute_required_scc_gates(
   ctx : CompileCtx,
-  touched_entities : Array[String],
+  written_entities : Array[String],
+  locked_read_entities : Array[String],
   table_graph : TableWriteGraphPlan,
   self_reverse_loop : Map[String, Bool],
 ) -> Array[Int64] {
-  let footprint : Map[String, Bool] = Map([])
-  let queue : Array[String] = []
-  for e in touched_entities {
-    if !footprint.contains(e) {
-      footprint[e] = true
-      queue.push(e)
-    }
-  }
-  while queue.length() > 0 {
-    let cur = queue.pop().unwrap()
-    for col_ref, def in ctx.derived_defs {
-      let host_ent = col_ref.entity
-      match def {
-        @ontology.DerivedDef::GroupAggregate(source_entity~, ..)
-        | @ontology.DerivedDef::Extremum(source_entity~, ..) =>
-          if source_entity == cur && !footprint.contains(host_ent) {
-            footprint[host_ent] = true
-            queue.push(host_ent)
-          }
-        @ontology.DerivedDef::KeyedProjection(
-          source_entity~,
-          extra_sources~,
-          ..
-        ) => {
-          if source_entity == cur && !footprint.contains(host_ent) {
-            footprint[host_ent] = true
-            queue.push(host_ent)
-          }
-          for es in extra_sources {
-            if es.source_entity == cur && !footprint.contains(host_ent) {
-              footprint[host_ent] = true
-              queue.push(host_ent)
-            }
-          }
-        }
-        @ontology.DerivedDef::Lookup(target_entity~, ..) => {
-          if host_ent == cur && !footprint.contains(target_entity) {
-            footprint[target_entity] = true
-            queue.push(target_entity)
-          }
-          if target_entity == cur && !footprint.contains(host_ent) {
-            footprint[host_ent] = true
-            queue.push(host_ent)
-          }
-        }
-        @ontology.DerivedDef::SameRowScalar(..) => ()
-      }
-    }
+  let footprint = expand_ivm_lookup_closure(ctx, written_entities)
+  for e in locked_read_entities {
+    footprint[e] = true
   }
 
   let gate_seen : Map[Int64, Bool] = Map([])

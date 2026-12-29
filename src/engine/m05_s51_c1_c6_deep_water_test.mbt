@@ -1043,7 +1043,7 @@ async test "m05_s51_c1: PG ordered hybrid locking, filtered-out ref lock (#10), 
         let mut w1_queued = false
         for _step = 0; _step < 200; _step = _step + 1 {
           let rows = pg.query(
-            "SELECT count(*)::bigint FROM pg_locks WHERE locktype = 'advisory' AND granted = false AND mode = 'ExclusiveLock'",
+            "SELECT count(*)::bigint FROM pg_locks WHERE locktype = 'advisory' AND database = (SELECT oid FROM pg_database WHERE datname = current_database()) AND objid = 551001 AND granted = false AND mode = 'ExclusiveLock'",
             [],
           )
           let cnt = match rows[0].get_at(0) {
@@ -1066,7 +1066,7 @@ async test "m05_s51_c1: PG ordered hybrid locking, filtered-out ref lock (#10), 
         let mut r2_queued = false
         for _step = 0; _step < 200; _step = _step + 1 {
           let rows = pg.query(
-            "SELECT count(*)::bigint FROM pg_locks WHERE locktype = 'advisory' AND granted = false AND mode = 'ShareLock'",
+            "SELECT count(*)::bigint FROM pg_locks WHERE locktype = 'advisory' AND database = (SELECT oid FROM pg_database WHERE datname = current_database()) AND objid = 551001 AND granted = false AND mode = 'ShareLock'",
             [],
           )
           let cnt = match rows[0].get_at(0) {

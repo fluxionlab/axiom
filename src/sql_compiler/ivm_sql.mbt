@@ -2815,7 +2815,7 @@ fn compile_plan_time_stmt_to_split_branches(
             set_assigns.push((p.col(), quote_pg_literal(state)))
         }
       }
-      if set_assigns.length() > 0 {
+      if set_assigns.length() > 0 || add_assigns.length() == 0 {
         out_set.push({
           predicate_sql: guard_sql,
           col_assignments: ReadOnlyArray::from_array(set_assigns),

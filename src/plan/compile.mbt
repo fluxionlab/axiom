@@ -847,6 +847,76 @@ fn normalize_and_validate_decl(
   }
   r_list.sort()
 
+  // Collect explicit `Expr::EntityCol(entity~, ..)` read entities (distinct from `CauseCol`/`MatchUpFk`)
+  let ec_seen : Map[String, Bool] = Map([])
+  let ec_ents : Array[String] = []
+  fn collect_ec_expr(expr : @ontology.Expr) -> Unit {
+    match expr {
+      @ontology.Expr::EntityCol(entity~, row_id_expr~, ..) => {
+        if !ec_seen.contains(entity) {
+          ec_seen[entity] = true
+          ec_ents.push(entity)
+        }
+        collect_ec_expr(row_id_expr)
+      }
+      @ontology.Expr::Unary(_, inner) => collect_ec_expr(inner)
+      @ontology.Expr::Binary(_, lhs, rhs) => {
+        collect_ec_expr(lhs)
+        collect_ec_expr(rhs)
+      }
+      @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
+        collect_ec_expr(cond)
+        collect_ec_expr(then_expr)
+        collect_ec_expr(else_expr)
+      }
+      @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
+        collect_ec_expr(col_expr)
+        collect_ec_expr(fallback)
+      }
+      _ => ()
+    }
+  }
+  fn collect_ec_stmt(stmt : @ontology.TransitionStmt) -> Unit {
+    match stmt {
+      @ontology.TransitionStmt::Skip | @ontology.TransitionStmt::Refuse(..) =>
+        ()
+      @ontology.TransitionStmt::Patch(patches) =>
+        for p in patches {
+          match p.kind() {
+            @ontology.FieldPatchKind::Set(expr~, ..) => collect_ec_expr(expr)
+            @ontology.FieldPatchKind::AddDelta(delta~) => collect_ec_expr(delta)
+            @ontology.FieldPatchKind::SetState(..) => ()
+          }
+        }
+      @ontology.TransitionStmt::Branch(cond~, then_branch~, else_branch~) => {
+        collect_ec_expr(cond)
+        collect_ec_stmt(then_branch)
+        collect_ec_stmt(else_branch)
+      }
+      @ontology.TransitionStmt::KeyOrBornBranch(on_existing~, on_born~) => {
+        collect_ec_stmt(on_existing)
+        collect_ec_stmt(on_born)
+      }
+    }
+  }
+  collect_ec_stmt(body)
+  match match_spec {
+    @ontology.MatchSpec::MatchByColEq(extra_filter=Some(ef), ..) =>
+      collect_ec_expr(ef)
+    @ontology.MatchSpec::MatchBorn(id_expr~)
+    | @ontology.MatchSpec::MatchKeyOrBorn(id_expr~) => collect_ec_expr(id_expr)
+    _ => ()
+  }
+  match order {
+    Some(@ontology.OrderSpec::ArgOrder(expr~)) => collect_ec_expr(expr)
+    _ => ()
+  }
+  match param_expr {
+    Some(pe) => collect_ec_expr(pe)
+    None => ()
+  }
+  ec_ents.sort_by(String::lexical_compare)
+
   // Verify every read column exists on its declared entity (except implicit `"id"`).
   for rc in r_list {
     if rc.col != "id" && !ctx.columns.contains(rc) {
@@ -875,6 +945,7 @@ fn normalize_and_validate_decl(
     w_cols: effects.w_cols,
     fact_init_cols: effects.fact_init_cols,
     effective_r_cols: ReadOnlyArray::from_array(r_list),
+    entity_col_read_ents: ReadOnlyArray::from_array(ec_ents),
     pure_add: effects.pure_add && !is_pure_born && !is_key_or_born,
     order,
     binding_ordinal,
@@ -1283,13 +1354,14 @@ pub fn compile_modules(
 
   // Pass 4: Per-interaction abstract layer simulation, dual-window SCC saturation, & collision/order checks.
   let interaction_layer_plans : Array[Array[CompiledLayerPlan]] = []
+  let interaction_layer_decls : Array[Array[Array[NormDecl]]] = []
   let interaction_checks_visited : Array[Int32] = []
   let interaction_touched : Array[Array[String]] = []
   let interaction_reachable_rules : Array[Array[NormDecl]] = []
   let mut total_checks = 0
 
   for i_idx = 0; i_idx < ctx.all_interactions.length(); i_idx = i_idx + 1 {
-    let (lplans, visited, touched, reach_rules) = simulate_interaction_layers(
+    let (lplans, visited, touched, reach_rules, ldecls) = simulate_interaction_layers(
       ctx,
       interaction_norm_actions[i_idx],
       norm_rules,
@@ -1298,6 +1370,7 @@ pub fn compile_modules(
       closure_map,
     )
     interaction_layer_plans.push(lplans)
+    interaction_layer_decls.push(ldecls)
     interaction_checks_visited.push(visited)
     interaction_touched.push(touched)
     interaction_reachable_rules.push(reach_rules)
@@ -1306,13 +1379,14 @@ pub fn compile_modules(
 
   // Pass 4b: Simulate synthetic timer target actions through the exact same layered collision/SCC checker.
   let timer_syn_layers : Map[String, Array[CompiledLayerPlan]] = Map([])
+  let timer_syn_layer_decls : Map[String, Array[Array[NormDecl]]] = Map([])
   let timer_syn_checks : Map[String, Int32] = Map([])
   let timer_syn_touched : Map[String, Array[String]] = Map([])
   let timer_syn_reach : Map[String, Array[NormDecl]] = Map([])
   for tt in timer_targets {
     match tt.synthetic {
       Some((_, norm_act)) => {
-        let (lplans, visited, touched, reach_rules) = simulate_interaction_layers(
+        let (lplans, visited, touched, reach_rules, ldecls) = simulate_interaction_layers(
           ctx,
           [norm_act],
           norm_rules,
@@ -1321,6 +1395,7 @@ pub fn compile_modules(
           closure_map,
         )
         timer_syn_layers[tt.timer_name] = lplans
+        timer_syn_layer_decls[tt.timer_name] = ldecls
         timer_syn_checks[tt.timer_name] = visited
         timer_syn_touched[tt.timer_name] = touched
         timer_syn_reach[tt.timer_name] = reach_rules
@@ -1359,31 +1434,129 @@ pub fn compile_modules(
     extra_serializable_decls=extra_ser_decls,
   )
 
-  // Pass 6: Table-level lock/write graph `G_tbl` & SCC advisory gates.
+  // Pass 6: Table-level lock/write graph `G_tbl` & SCC advisory gates (`D-03`, `N-04`).
+  let inter_caller_locked : Array[Array[String]] = []
+  let inter_lock_specs : Array[InteractionLockSpec] = []
+  let inter_idx_by_name : Map[String, Int32] = Map([])
+  for i_idx = 0; i_idx < ctx.all_interactions.length(); i_idx = i_idx + 1 {
+    let inter = ctx.all_interactions[i_idx]
+    inter_idx_by_name[inter.name] = i_idx
+    let cp_locked = if inter.reverify_caller_in_tx {
+      match inter.caller_policy {
+        Some(cp) => collect_caller_policy_locked_entities(cp)
+        None => []
+      }
+    } else {
+      []
+    }
+    inter_caller_locked.push(cp_locked)
+    inter_lock_specs.push({
+      caller_locked_ents: cp_locked,
+      layer_decls: interaction_layer_decls[i_idx],
+    })
+  }
+  for tt in timer_targets {
+    match tt.synthetic {
+      Some(_) =>
+        inter_lock_specs.push({
+          caller_locked_ents: [],
+          layer_decls: timer_syn_layer_decls.get(tt.timer_name).unwrap_or([]),
+        })
+      None => ()
+    }
+  }
+
+  // Host row is locked BEFORE Layer 0 executes in `fire_due_timer` & `settle_external_process`,
+  // so `host_entity` precedes any Layer 0 `EntityCol` read entity.
+  let host_prelock_edges : Array[(String, String)] = []
+  let timer_by_name : Map[String, @ontology.TimerDecl] = Map([])
+  for tm in all_timers {
+    timer_by_name[tm.name] = tm
+  }
+  for tt in timer_targets {
+    match timer_by_name.get(tt.timer_name) {
+      Some(tm) => {
+        let l0_decls = match tt.synthetic {
+          Some(_) => {
+            let lds = timer_syn_layer_decls.get(tt.timer_name).unwrap_or([])
+            if lds.length() > 0 {
+              lds[0]
+            } else {
+              []
+            }
+          }
+          None =>
+            match tt.existing_inter_idx {
+              Some(i_idx) =>
+                if interaction_layer_decls[i_idx].length() > 0 {
+                  interaction_layer_decls[i_idx][0]
+                } else {
+                  []
+                }
+              None => []
+            }
+        }
+        for d in l0_decls {
+          for re in d.entity_col_read_ents {
+            if re != tm.host_entity {
+              host_prelock_edges.push((tm.host_entity, re))
+            }
+          }
+        }
+      }
+      None => ()
+    }
+  }
+  for ep in all_external_processes {
+    for
+      opt_nm in [
+        ep.on_success_interaction,
+        ep.on_failure_interaction,
+        ep.on_late_success_interaction,
+      ] {
+      match opt_nm {
+        Some(nm) =>
+          match inter_idx_by_name.get(nm) {
+            Some(i_idx) =>
+              if interaction_layer_decls[i_idx].length() > 0 {
+                for d in interaction_layer_decls[i_idx][0] {
+                  for re in d.entity_col_read_ents {
+                    if re != ep.host_entity {
+                      host_prelock_edges.push((ep.host_entity, re))
+                    }
+                  }
+                }
+              }
+            None => ()
+          }
+        None => ()
+      }
+    }
+  }
+
   let (table_write_graph, _, self_reverse_loop) = build_table_write_graph(
-    ctx, norm_rules,
+    ctx, norm_rules, inter_lock_specs, host_prelock_edges,
   )
 
   let compiled_interactions : Array[CompiledInteractionPlan] = []
   for i_idx = 0; i_idx < ctx.all_interactions.length(); i_idx = i_idx + 1 {
     let inter = ctx.all_interactions[i_idx]
-    let gate_seed_ents : Array[String] = interaction_touched[i_idx].copy()
-    if inter.reverify_caller_in_tx {
-      match inter.caller_policy {
-        Some(cp) => {
-          let cp_reads : Map[@ontology.ColRef, Bool] = Map([])
-          collect_policy_reads_into(ctx, subject_entities, cp, None, cp_reads)
-          for cr, _ in cp_reads {
-            if !gate_seed_ents.contains(cr.entity) {
-              gate_seed_ents.push(cr.entity)
-            }
+    let locked_reads : Array[String] = inter_caller_locked[i_idx].copy()
+    for ldecls in interaction_layer_decls[i_idx] {
+      for d in ldecls {
+        for re in d.entity_col_read_ents {
+          if !locked_reads.contains(re) {
+            locked_reads.push(re)
           }
         }
-        None => ()
       }
     }
     let req_gates = compute_required_scc_gates(
-      ctx, gate_seed_ents, table_write_graph, self_reverse_loop,
+      ctx,
+      interaction_touched[i_idx],
+      locked_reads,
+      table_write_graph,
+      self_reverse_loop,
     )
     compiled_interactions.push({
       name: inter.name,
@@ -1403,8 +1576,18 @@ pub fn compile_modules(
     match tt.synthetic {
       Some((syn_inter, _)) => {
         let touched = timer_syn_touched.get(tt.timer_name).unwrap_or([])
+        let timer_reads : Array[String] = []
+        for ldecls in timer_syn_layer_decls.get(tt.timer_name).unwrap_or([]) {
+          for d in ldecls {
+            for re in d.entity_col_read_ents {
+              if !timer_reads.contains(re) {
+                timer_reads.push(re)
+              }
+            }
+          }
+        }
         let req_gates = compute_required_scc_gates(
-          ctx, touched, table_write_graph, self_reverse_loop,
+          ctx, touched, timer_reads, table_write_graph, self_reverse_loop,
         )
         let _ = timer_syn_reach.get(tt.timer_name)
         let plan_item : CompiledInteractionPlan = {

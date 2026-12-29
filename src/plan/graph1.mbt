@@ -42,6 +42,7 @@ priv struct NormDecl {
   w_cols : ReadOnlyArray[@ontology.ColRef]
   fact_init_cols : ReadOnlyArray[@ontology.ColRef]
   effective_r_cols : ReadOnlyArray[@ontology.ColRef]
+  entity_col_read_ents : ReadOnlyArray[String]
   pure_add : Bool
   order : @ontology.OrderSpec?
   binding_ordinal : Int32
