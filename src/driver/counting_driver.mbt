@@ -216,11 +216,13 @@ impl TransactionConn for CountingTxConn with fn execute(self, sql, params) {
 ///|
 impl TransactionConn for CountingTxConn with fn savepoint(self, name) {
   self.inner.savepoint(name)
+  self.stats.record_stmt("SAVEPOINT " + name, [])
 }
 
 ///|
 impl TransactionConn for CountingTxConn with fn release_savepoint(self, name) {
   self.inner.release_savepoint(name)
+  self.stats.record_stmt("RELEASE SAVEPOINT " + name, [])
 }
 
 ///|
@@ -229,6 +231,7 @@ impl TransactionConn for CountingTxConn with fn rollback_to_savepoint(
   name,
 ) {
   self.inner.rollback_to_savepoint(name)
+  self.stats.record_stmt("ROLLBACK TO SAVEPOINT " + name, [])
 }
 
 ///|

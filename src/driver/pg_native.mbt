@@ -33,7 +33,11 @@ extern "C" fn c_pg_has_conn(c : PgConnHandle) -> Int32 = "axiom_pg_has_conn"
 
 ///|
 #borrow(c)
-extern "C" fn c_pg_take_notify_read_fd(c : PgConnHandle) -> @types.Fd = "axiom_pg_take_notify_read_fd"
+extern "C" fn c_pg_peek_notify_read_fd(c : PgConnHandle) -> @types.Fd = "axiom_pg_peek_notify_read_fd"
+
+///|
+#borrow(c)
+extern "C" fn c_pg_clear_notify_read_fd(c : PgConnHandle) -> Unit = "axiom_pg_clear_notify_read_fd"
 
 ///|
 #borrow(fd)
@@ -348,6 +352,17 @@ async fn connect_pg_nonblocking(
   url : String,
   hnsw_ef_search : Int32?,
 ) -> PgConnSlot raise DriverError {
+  connect_pg_nonblocking_with_fd_ctor(url, hnsw_ef_search, async fn(raw_fd) {
+    @raw_fd.RawFd(raw_fd)
+  })
+}
+
+///|
+async fn connect_pg_nonblocking_with_fd_ctor(
+  url : String,
+  hnsw_ef_search : Int32?,
+  wrap_fd : async (@types.Fd) -> @raw_fd.RawFd,
+) -> PgConnSlot raise DriverError {
   let conn = c_pg_connect_start(@utf8.encode(url))
   errdefer c_pg_finish(conn)
   if c_pg_has_conn(conn) == 0 {
@@ -359,18 +374,21 @@ async fn connect_pg_nonblocking(
     }
     raise DriverError::ConnectionFailed(detail)
   }
-  let notify_raw_fd = c_pg_take_notify_read_fd(conn)
+  let notify_raw_fd = c_pg_peek_notify_read_fd(conn)
   if c_pg_fd_is_valid(notify_raw_fd) == 0 {
     raise DriverError::ConnectionFailed(
       "failed to allocate PostgreSQL notification pipe",
     )
   }
-  let notify_fd = @raw_fd.RawFd(notify_raw_fd) catch {
+  let notify_fd = wrap_fd(notify_raw_fd) catch {
     err =>
       raise DriverError::ConnectionFailed(
         "failed to register PostgreSQL notification fd: " + err.to_string(),
       )
   }
+  // Transfer ownership only after RawFd registration succeeds so any failure
+  // above lets `errdefer c_pg_finish(conn)` close `c->notify_read_fd`.
+  c_pg_clear_notify_read_fd(conn)
   let slot : PgConnSlot = {
     handle: conn,
     notify_fd,

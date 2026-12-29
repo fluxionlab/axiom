@@ -182,3 +182,54 @@ async test "postgres native: malformed wire frame synchronization loss is classi
     })
   })
 }
+
+///|
+async test "hardening e02: RawFd registration failure after connect_start leaks zero fds" {
+  with_fd_inspection_turn(() => {
+    with_isolated_pg_db("e02_notify_fd_fail", max_connections=2, async fn(
+      anchor,
+    ) {
+      let db_url = anchor.url()
+      // Warmup lazy kernel reactor and runtime event-loop state before baseline.
+      let warm = connect_pg_nonblocking(db_url, None)
+      destroy_pg_slot(warm, false)
+
+      let baseline_fds = c_pg_count_open_fds()
+
+      // 1. Direct C-FFI peek + finish keeps ownership on conn until explicit clear.
+      let conn = c_pg_connect_start(@utf8.encode(db_url))
+      assert_eq(c_pg_has_conn(conn), 1)
+      let notify_raw_fd = c_pg_peek_notify_read_fd(conn)
+      assert_eq(c_pg_fd_is_valid(notify_raw_fd), 1)
+      c_pg_finish(conn)
+      assert_eq(c_pg_count_open_fds(), baseline_fds)
+
+      // 2. Full `connect_pg_nonblocking_with_fd_ctor` path with injected RawFd failure
+      //    across 5 rounds must return ConnectionFailed and leak zero fds.
+      for _round = 0; _round < 5; _round = _round + 1 {
+        let mut saw_err = false
+        try {
+          let slot = connect_pg_nonblocking_with_fd_ctor(db_url, None, _fd => {
+            raise DriverError::ConnectionFailed("injected RawFd failure")
+          })
+          destroy_pg_slot(slot, false)
+        } catch {
+          DriverError::ConnectionFailed(msg) => {
+            assert_true(
+              msg.contains("failed to register PostgreSQL notification fd"),
+            )
+            saw_err = true
+          }
+          _ => ()
+        }
+        assert_true(saw_err)
+      }
+      let after_fds = c_pg_count_open_fds()
+      assert_eq(
+        after_fds,
+        baseline_fds,
+        msg="RawFd registration failure leaked notify_read_fd (baseline=\{baseline_fds}, after=\{after_fds})",
+      )
+    })
+  })
+}

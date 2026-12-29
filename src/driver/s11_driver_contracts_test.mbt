@@ -374,3 +374,66 @@ async test "postgres: live 40001 serialization failure and 40P01 deadlock classi
     assert_eq(err.classify(), @driver.DriverFailureKind::RetryableConflict)
   })
 }
+
+///|
+async test "hardening e02: CountingTxConn records successful savepoint, release_savepoint, and rollback_to_savepoint without recording failed ones" {
+  // 1. SQLite in-memory check (runs identically on native & js)
+  {
+    let sqlite = @driver.SqliteDriver::open_memory()
+    let counting = @driver.CountingDriver::new(sqlite)
+    let db : &@driver.DatabaseDriver = counting
+    let tx = db.begin_transaction(@driver.IsolationLevel::ReadCommitted)
+    tx.savepoint("sp_one")
+    tx.rollback_to_savepoint("sp_one")
+    tx.release_savepoint("sp_one")
+    let mut bad_rejected = false
+    tx.savepoint("bad; DROP TABLE x") catch {
+      _ => bad_rejected = true
+    }
+    assert_true(bad_rejected)
+    db.commit(tx)
+    let snap = counting.snapshot()
+    assert_eq(
+      snap.sql_count,
+      3,
+      msg="SQLite CountingTxConn must record 3 successful savepoint statements, got \{snap.sql_count}",
+    )
+    assert_eq(
+      snap.normalized_sql_templates,
+      ReadOnlyArray::from_array([
+        "SAVEPOINT sp_one", "ROLLBACK TO SAVEPOINT sp_one", "RELEASE SAVEPOINT sp_one",
+      ]),
+    )
+    db.close()
+  }
+
+  // 2. Live PostgreSQL 18.7 check (runs identically on native & js)
+  @driver.with_isolated_pg_db("e02_counting_sp", max_connections=2, async fn(
+    pg,
+  ) {
+    let counting = @driver.CountingDriver::new(pg)
+    let db : &@driver.DatabaseDriver = counting
+    let tx = db.begin_transaction(@driver.IsolationLevel::ReadCommitted)
+    tx.savepoint("sp_pg")
+    tx.rollback_to_savepoint("sp_pg")
+    tx.release_savepoint("sp_pg")
+    let mut bad_rejected = false
+    tx.release_savepoint("nonexistent_sp_that_fails") catch {
+      _ => bad_rejected = true
+    }
+    assert_true(bad_rejected)
+    db.rollback(tx)
+    let snap = counting.snapshot()
+    assert_eq(
+      snap.sql_count,
+      3,
+      msg="PG CountingTxConn must record 3 successful savepoint statements and skip failed release_savepoint, got \{snap.sql_count}",
+    )
+    assert_eq(
+      snap.normalized_sql_templates,
+      ReadOnlyArray::from_array([
+        "SAVEPOINT sp_pg", "ROLLBACK TO SAVEPOINT sp_pg", "RELEASE SAVEPOINT sp_pg",
+      ]),
+    )
+  })
+}
