@@ -3117,6 +3117,7 @@ fn try_compile_war_sibling_cte_layer(
       d.is_batch ||
       d.transition_tag is Some(_) ||
       d.reached_state is Some(_) ||
+      d.valid_from_states is Some(_) ||
       d.on_zero_match_refuse is Some(_) {
       return None
     }
@@ -3190,9 +3191,7 @@ fn try_compile_war_sibling_cte_layer(
       let base_pred = "t.\"id\" = \{@sql_compiler.quote_pg_literal(pk)}"
       let pred_with_from = match d.from_states {
         Some(fs) => {
-          let sc = @sql_compiler.quote_pg_ident(
-            entity_state_col_name(engine, ent),
-          )
+          let sc = @sql_compiler.quote_pg_ident(d.from_state_col)
           let in_buf = StringBuilder()
           for i = 0; i < fs.length(); i = i + 1 {
             if i > 0 {
@@ -3598,9 +3597,7 @@ async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
     }
     let pred_with_from = match sd.from_states {
       Some(fs) => {
-        let sc = @sql_compiler.quote_pg_ident(
-          entity_state_col_name(self, mixed_ent),
-        )
+        let sc = @sql_compiler.quote_pg_ident(sd.from_state_col)
         let in_buf = StringBuilder()
         for i = 0; i < fs.length(); i = i + 1 {
           if i > 0 {
