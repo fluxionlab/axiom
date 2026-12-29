@@ -621,6 +621,14 @@ pub fn compile_external_process_reclaim_expired_leases_op() -> SqlPlanOp {
     #|      THEN a."next_attempt_at_ms"
     #|    ELSE $1::bigint
     #|  END,
+    #|  "dispatch_started_at_ms" = CASE
+    #|    WHEN a."idempotency_contract" = 'non_idempotent'
+    #|      AND a."dispatch_started_at_ms" IS NOT NULL
+    #|      THEN a."dispatch_started_at_ms"
+    #|    WHEN a."attempts" >= a."max_attempts"
+    #|      THEN a."dispatch_started_at_ms"
+    #|    ELSE NULL
+    #|  END,
     #|  "lease_owner" = NULL,
     #|  "lease_until_ms" = NULL,
     #|  "claim_lease_token" = NULL,
@@ -673,6 +681,15 @@ pub fn compile_external_process_fail_batch_op() -> SqlPlanOp {
     #|      a."max_backoff_ms"::numeric,
     #|      a."base_backoff_ms"::numeric * (1::bigint << LEAST(GREATEST(a."attempts" - 1, 0), 30))::numeric
     #|    )::bigint
+    #|  END,
+    #|  "dispatch_started_at_ms" = CASE
+    #|    WHEN a."idempotency_contract" = 'non_idempotent'
+    #|      AND a."dispatch_started_at_ms" IS NOT NULL
+    #|      AND "errs".uncertain
+    #|      THEN a."dispatch_started_at_ms"
+    #|    WHEN a."attempts" >= a."max_attempts"
+    #|      THEN a."dispatch_started_at_ms"
+    #|    ELSE NULL
     #|  END,
     #|  "lease_owner" = NULL,
     #|  "lease_until_ms" = NULL,

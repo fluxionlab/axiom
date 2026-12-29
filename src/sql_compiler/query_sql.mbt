@@ -594,19 +594,25 @@ fn compile_query_predicate_sql(
         visible_or_conds~,
         join_visible_or_conds~,
       )
-      let ts = compile_expr_sql(
+      let ts = compile_query_predicate_sql(
         then_expr,
-        table_alias~,
-        col_types~,
-        param_slots~,
+        table_alias,
+        col_types,
+        param_slots,
+        join_chains,
+        join_entities,
+        false,
         visible_or_conds~,
         join_visible_or_conds~,
       )
-      let es = compile_expr_sql(
+      let es = compile_query_predicate_sql(
         else_expr,
-        table_alias~,
-        col_types~,
-        param_slots~,
+        table_alias,
+        col_types,
+        param_slots,
+        join_chains,
+        join_entities,
+        false,
         visible_or_conds~,
         join_visible_or_conds~,
       )
@@ -679,8 +685,8 @@ fn compile_query_predicate_sql(
             cmp_sql
           }
         }
-        _ =>
-          compile_expr_sql(
+        _ => {
+          let base = compile_expr_sql(
             expr,
             table_alias~,
             col_types~,
@@ -688,9 +694,18 @@ fn compile_query_predicate_sql(
             visible_or_conds~,
             join_visible_or_conds~,
           )
+          if attach_witnesses {
+            match build_join_witness_sql(expr, join_chains) {
+              Some(w) => "((\{w}) AND (\{base}))"
+              None => base
+            }
+          } else {
+            base
+          }
+        }
       }
-    _ =>
-      compile_expr_sql(
+    _ => {
+      let base = compile_expr_sql(
         expr,
         table_alias~,
         col_types~,
@@ -698,6 +713,15 @@ fn compile_query_predicate_sql(
         visible_or_conds~,
         join_visible_or_conds~,
       )
+      if attach_witnesses {
+        match build_join_witness_sql(expr, join_chains) {
+          Some(w) => "((\{w}) AND (\{base}))"
+          None => base
+        }
+      } else {
+        base
+      }
+    }
   }
 }
 
@@ -1488,6 +1512,7 @@ fn compile_rel_filter_sql(
   subject_entities : ReadOnlyArray[String],
   root_visible_or_conds : Map[@ontology.ColRef, String],
   join_visible_or_conds : Map[(String, String), String],
+  join_chains : Map[String, Array[String]],
 ) -> String {
   let (t_ent, t_fk, r_ref, pred_opt) = match rf {
     @ontology.QueryRelFilter::RelExists(
@@ -1585,7 +1610,11 @@ fn compile_rel_filter_sql(
         @ontology.BinaryOp::Gte => ">="
         _ => "="
       }
-      "((SELECT COUNT(*) FROM \{rtbl} AS _rel WHERE \{wbuf.to_string()}) \{cmp_op} (\{rhs_sql}))"
+      let cmp_sql = "((SELECT COUNT(*) FROM \{rtbl} AS _rel WHERE \{wbuf.to_string()}) \{cmp_op} (\{rhs_sql}))"
+      match build_join_witness_sql(rhs, join_chains) {
+        Some(w) => "((\{w}) AND \{cmp_sql})"
+        None => cmp_sql
+      }
     }
   }
 }
@@ -1610,6 +1639,7 @@ pub fn compile_read_query(
 ) -> CompiledReadQuery {
   let col_types : Map[@ontology.ColRef, @ontology.ColumnValueType] = Map([])
   for ent in plan.entities() {
+    col_types[@ontology.ColRef::new(ent.name(), "_version")] = @ontology.ColumnValueType::Int64
     for c in ent.columns() {
       col_types[@ontology.ColRef::new(ent.name(), c.name)] = c.value_type
     }
@@ -1782,6 +1812,7 @@ pub fn compile_read_query(
         subject_entities,
         visible_or_conds,
         join_visible_or_conds,
+        join_chains,
       ),
     )
   }
@@ -1983,7 +2014,20 @@ pub fn compile_read_query(
       let vec_slot = alloc.alloc_nearest_vector(ns.param_name)
       let eff_limit = limit_override.unwrap_or(ns.limit)
 
-      match nmode {
+      // Runtime optional_eq_filters violate Mode B physical isolation (`D-01`):
+      // dynamically downgrade `HnswApprox` to `AuthorizedExact` (`ReadQueryNearestExact`).
+      let effective_nmode = match nmode {
+        @plan.NearestExecutionMode::HnswApprox(..) =>
+          if optional_eq_filters.length() > 0 {
+            @plan.NearestExecutionMode::AuthorizedExact
+          } else {
+            nmode
+          }
+        @plan.NearestExecutionMode::AuthorizedExact =>
+          @plan.NearestExecutionMode::AuthorizedExact
+      }
+
+      match effective_nmode {
         @plan.NearestExecutionMode::AuthorizedExact => {
           // Mode A: Authorized subset `MATERIALIZED` exact distance sort + `"id" COLLATE "C" ASC`
           let extra_where : Array[String] = []

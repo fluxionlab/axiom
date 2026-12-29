@@ -34,6 +34,196 @@ fn sql_value_to_cursor_json(v : @driver.SqlValue) -> @json.Json {
 }
 
 ///|
+
+///|
+fn parse_int64_strict(s : String) -> Int64 raise EngineError {
+  if s.length() == 0 {
+    raise EngineError::InvalidCursor(reason="empty int cursor value")
+  }
+  let mut neg = false
+  let mut idx = 0
+  let mut has_digit = false
+  let mut acc : Int64 = 0L
+  for ch in s {
+    if idx == 0 && ch == '-' {
+      neg = true
+      idx = idx + 1
+      continue
+    }
+    if ch < '0' || ch > '9' {
+      raise EngineError::InvalidCursor(
+        reason="invalid int cursor character in '\{s}'",
+      )
+    }
+    has_digit = true
+    let d = ch.to_int() - '0'.to_int()
+    if neg {
+      if acc < -922337203685477580L || (acc == -922337203685477580L && d > 8) {
+        raise EngineError::InvalidCursor(
+          reason="int64 cursor value underflow: '\{s}'",
+        )
+      }
+      acc = acc * 10L - d.to_int64()
+    } else {
+      if acc > 922337203685477580L || (acc == 922337203685477580L && d > 7) {
+        raise EngineError::InvalidCursor(
+          reason="int64 cursor value overflow: '\{s}'",
+        )
+      }
+      acc = acc * 10L + d.to_int64()
+    }
+    idx = idx + 1
+  }
+  if !has_digit {
+    raise EngineError::InvalidCursor(
+      reason="int cursor value has no digits: '\{s}'",
+    )
+  }
+  acc
+}
+
+///|
+fn parse_decimal_bigint_strict(s : String) -> @bigint.BigInt raise EngineError {
+  if s.length() == 0 {
+    raise EngineError::InvalidCursor(reason="empty decimal cursor value")
+  }
+  let mut neg = false
+  let mut idx = 0
+  let mut has_digit = false
+  let mut acc = @bigint.BigInt::from_int(0)
+  let ten = @bigint.BigInt::from_int(10)
+  for ch in s {
+    if idx == 0 && ch == '-' {
+      neg = true
+      idx = idx + 1
+      continue
+    }
+    if ch < '0' || ch > '9' {
+      raise EngineError::InvalidCursor(
+        reason="invalid decimal cursor unscaled integer: '\{s}'",
+      )
+    }
+    has_digit = true
+    acc = acc * ten + @bigint.BigInt::from_int(ch.to_int() - '0'.to_int())
+    idx = idx + 1
+  }
+  if !has_digit {
+    raise EngineError::InvalidCursor(
+      reason="decimal cursor value has no digits: '\{s}'",
+    )
+  }
+  if neg {
+    -acc
+  } else {
+    acc
+  }
+}
+
+///|
+fn parse_decimal_scale_strict(s : Double) -> Int32 raise EngineError {
+  if s.is_nan() || s.is_inf() || s < 0.0 || s > 100.0 || s.floor() != s {
+    raise EngineError::InvalidCursor(
+      reason="invalid decimal cursor scale: \{s}",
+    )
+  }
+  s.to_int()
+}
+
+///|
+fn validate_cursor_vector_text(s : String, dims : Int32) -> Bool {
+  if dims <= 0 {
+    return false
+  }
+  let j = @text.parse_json_strict(s) catch { _ => return false }
+  match j {
+    @json.Json::Array(arr) => {
+      if arr.length() != dims {
+        return false
+      }
+      for item in arr {
+        match item {
+          @json.Json::Number(f, ..) =>
+            if f.is_nan() || f.is_inf() {
+              return false
+            }
+          _ => return false
+        }
+      }
+      true
+    }
+    _ => false
+  }
+}
+
+///|
+fn string_contains_nul(s : String) -> Bool {
+  for ch in s {
+    if ch == '\u0000' {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn validate_cursor_value_matches_type(
+  val : @driver.SqlValue,
+  col_name : String,
+  value_type : @ontology.ColumnValueType,
+  nullable : Bool,
+) -> Unit raise EngineError {
+  match val {
+    @driver.SqlValue::Null =>
+      if !nullable {
+        raise EngineError::InvalidCursor(
+          reason="null cursor value not allowed for non-nullable column '\{col_name}'",
+        )
+      }
+    _ =>
+      match (value_type, val) {
+        (@ontology.ColumnValueType::Text, @driver.SqlValue::Text(s)) =>
+          if string_contains_nul(s) {
+            raise EngineError::InvalidCursor(
+              reason="NUL byte not allowed in text cursor value for column '\{col_name}'",
+            )
+          }
+        (
+          @ontology.ColumnValueType::Int64
+          | @ontology.ColumnValueType::TimestampMs,
+          @driver.SqlValue::Int(_),
+        ) => ()
+        (@ontology.ColumnValueType::Bool, @driver.SqlValue::Bool(_)) => ()
+        (@ontology.ColumnValueType::Decimal(..), @driver.SqlValue::Decimal(_)) =>
+          ()
+        (@ontology.ColumnValueType::Bytes, @driver.SqlValue::Bytes(_)) => ()
+        (@ontology.ColumnValueType::Json, @driver.SqlValue::Text(s)) => {
+          if string_contains_nul(s) {
+            raise EngineError::InvalidCursor(
+              reason="NUL byte not allowed in JSON cursor value for column '\{col_name}'",
+            )
+          }
+          let _ = @text.parse_json_strict(s) catch {
+            err =>
+              raise EngineError::InvalidCursor(
+                reason="invalid JSON cursor value for column '\{col_name}': \{err.to_string()}",
+              )
+          }
+        }
+        (@ontology.ColumnValueType::Vector(dims~), @driver.SqlValue::Text(s)) =>
+          if string_contains_nul(s) || !validate_cursor_vector_text(s, dims) {
+            raise EngineError::InvalidCursor(
+              reason="invalid vector(\{dims}) cursor value for column '\{col_name}'",
+            )
+          }
+        _ =>
+          raise EngineError::InvalidCursor(
+            reason="cursor value type mismatch for column '\{col_name}'",
+          )
+      }
+  }
+}
+
+///|
 fn cursor_json_to_sql_value(
   j : @json.Json,
 ) -> @driver.SqlValue raise EngineError {
@@ -52,7 +242,7 @@ fn cursor_json_to_sql_value(
         Some(@json.Json::String("int")) =>
           match obj.get("v") {
             Some(@json.Json::String(s)) =>
-              @driver.SqlValue::Int(parse_int64_simple(s))
+              @driver.SqlValue::Int(parse_int64_strict(s))
             _ =>
               raise EngineError::InvalidCursor(
                 reason="invalid int cursor value",
@@ -69,7 +259,14 @@ fn cursor_json_to_sql_value(
           }
         Some(@json.Json::String("float")) =>
           match obj.get("v") {
-            Some(@json.Json::Number(f, ..)) => @driver.SqlValue::Float(f)
+            Some(@json.Json::Number(f, ..)) =>
+              if f.is_nan() || f.is_inf() {
+                raise EngineError::InvalidCursor(
+                  reason="non-finite float cursor value",
+                )
+              } else {
+                @driver.SqlValue::Float(f)
+              }
             _ =>
               raise EngineError::InvalidCursor(
                 reason="invalid float cursor value",
@@ -77,11 +274,11 @@ fn cursor_json_to_sql_value(
           }
         Some(@json.Json::String("dec")) =>
           match (obj.get("u"), obj.get("s")) {
-            (Some(@json.Json::String(u)), Some(@json.Json::Number(s, ..))) =>
-              @driver.SqlValue::decimal_from_unscaled(
-                parse_decimal_bigint(u),
-                scale=s.to_int(),
-              )
+            (Some(@json.Json::String(u)), Some(@json.Json::Number(s, ..))) => {
+              let unscaled = parse_decimal_bigint_strict(u)
+              let scale = parse_decimal_scale_strict(s)
+              @driver.SqlValue::decimal_from_unscaled(unscaled, scale~)
+            }
             _ =>
               raise EngineError::InvalidCursor(
                 reason="invalid decimal cursor value",
@@ -453,6 +650,19 @@ fn Engine::compile_and_bind_query(
       )
     }
   }
+  // D-03: Nearest and GROUP BY / aggregate queries do not support keyset cursor pagination (sql_count == 0)
+  if input.cursor is Some(_) {
+    if q.nearest is Some(_) {
+      raise EngineError::InvalidCursor(
+        reason="Nearest query '\{query_name}' does not support keyset cursor pagination",
+      )
+    }
+    if q.group_by.length() > 0 || q.aggregates.length() > 0 {
+      raise EngineError::InvalidCursor(
+        reason="GROUP BY / aggregate query '\{query_name}' does not support keyset cursor pagination",
+      )
+    }
+  }
 
   // Q12: Validate optional runtime filters and caller-chosen sort columns BEFORE touching any
   // table row (`sql_count == 0`, zero existence oracle!).
@@ -536,36 +746,108 @@ fn Engine::compile_and_bind_query(
     None => ()
   }
 
-  // Derive static cursor null mask from decoded `KeysetCursor`
-  let eff_order_len = match order_by_override {
-    Some(ov) => {
-      let mut cnt : Int32 = 0
-      for ob in ov {
-        if ob.0 != "id" {
-          cnt = cnt + 1
-        }
+  // D-03: Mirror `query_sql.mbt` to compute `expected_anchor_only` & `expected_order_cols`,
+  // and strictly validate `cur.anchor_only`, column names/order, and 1-to-1 `SqlValue` types.
+  let mut override_has_personal = false
+  match order_by_override {
+    Some(ov) =>
+      match self.entity_map.get(q.entity) {
+        Some(spec) =>
+          for ob in ov {
+            for c in spec.columns() {
+              if c.name == ob.0 {
+                match c.sensitivity {
+                  @ontology.FieldSensitivity::Personal(..) =>
+                    override_has_personal = true
+                  @ontology.FieldSensitivity::Public
+                  | @ontology.FieldSensitivity::Secret => ()
+                }
+              }
+            }
+          }
+        None => ()
       }
-      cnt
+    None => ()
+  }
+  let expected_anchor_only = cqp.cursor_fallback_to_immutable_anchor ||
+    override_has_personal
+  let base_order = match order_by_override {
+    Some(ov) => ov
+    None => cqp.effective_order_by
+  }
+  let expected_order_cols : Array[String] = []
+  if !expected_anchor_only {
+    for ob in base_order {
+      if ob.0 != "id" {
+        expected_order_cols.push(ob.0)
+      }
     }
-    None => cqp.effective_order_by.length()
   }
   let cursor_null_mask : ReadOnlyArray[Bool]? = match input.cursor {
     None => None
-    Some(cur) =>
-      if cqp.cursor_fallback_to_immutable_anchor || cur.anchor_only {
-        Some(ReadOnlyArray::from_array([]))
-      } else {
-        if cur.values.length() != eff_order_len {
+    Some(cur) => {
+      if string_contains_nul(cur.anchor_id) {
+        raise EngineError::InvalidCursor(
+          reason="NUL byte not allowed in cursor anchor_id",
+        )
+      }
+      if cur.anchor_only != expected_anchor_only {
+        raise EngineError::InvalidCursor(
+          reason="cursor anchor_only (\{cur.anchor_only}) does not match query '\{query_name}' expected anchor_only (\{expected_anchor_only})",
+        )
+      }
+      if expected_anchor_only {
+        let valid_anchor_vals = cur.values.length() == 0 ||
+          (
+            cur.values.length() == 1 &&
+            cur.values[0].0 == "_erased" &&
+            cur.values[0].1 is @driver.SqlValue::Bool(_)
+          )
+        if !valid_anchor_vals {
           raise EngineError::InvalidCursor(
-            reason="cursor has \{cur.values.length()} sort values, expected \{eff_order_len} for query '\{query_name}'",
+            reason="invalid anchor_only cursor values shape for query '\{query_name}'",
           )
         }
+        Some(ReadOnlyArray::from_array([]))
+      } else {
+        if cur.values.length() != expected_order_cols.length() {
+          raise EngineError::InvalidCursor(
+            reason="cursor has \{cur.values.length()} sort values, expected \{expected_order_cols.length()} for query '\{query_name}'",
+          )
+        }
+        let col_meta : Map[String, (@ontology.ColumnValueType, Bool)] = Map([])
+        col_meta["_version"] = (@ontology.ColumnValueType::Int64, false)
+        match self.entity_map.get(q.entity) {
+          Some(spec) =>
+            for c in spec.columns() {
+              col_meta[c.name] = (c.value_type, c.nullable)
+            }
+          None => ()
+        }
         let mask : Array[Bool] = []
-        for i = 0; i < eff_order_len; i = i + 1 {
-          mask.push(cur.values[i].1 == @driver.SqlValue::Null)
+        for i = 0; i < expected_order_cols.length(); i = i + 1 {
+          let exp_col = expected_order_cols[i]
+          let (act_col, act_val) = cur.values[i]
+          if act_col != exp_col {
+            raise EngineError::InvalidCursor(
+              reason="cursor column at index \{i} is '\{act_col}', expected '\{exp_col}' for query '\{query_name}'",
+            )
+          }
+          match col_meta.get(exp_col) {
+            Some((cty, nullable)) =>
+              validate_cursor_value_matches_type(
+                act_val, exp_col, cty, nullable,
+              )
+            None =>
+              raise EngineError::InvalidCursor(
+                reason="unknown sort column '\{exp_col}' in cursor for query '\{query_name}'",
+              )
+          }
+          mask.push(act_val == @driver.SqlValue::Null)
         }
         Some(ReadOnlyArray::from_array(mask))
       }
+    }
   }
 
   let compiled = @sql_compiler.compile_read_query(

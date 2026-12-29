@@ -1812,10 +1812,13 @@ fn validate_and_compile_queries(
           Some(NearestExecutionMode::AuthorizedExact)
         } else if !has_row_excluding_policy &&
           !has_any_partial_hnsw &&
+          (!has_global_hnsw || matching_global_idx is Some(_)) &&
           q.filter is None &&
           q.joins.length() == 0 &&
+          q.rel_filters.length() == 0 &&
           ns.partition_literal is None {
-          // Case B1: Public table with zero excluding policies
+          // Case B1: Public table with zero excluding policies (zero declared HNSW synthesizes
+          // matching global HNSW; explicit mismatched-metric global HNSW falls back to Mode A)
           let idx_name = match matching_global_idx {
             Some(vi) => vi.name
             None => {
@@ -1836,7 +1839,8 @@ fn validate_and_compile_queries(
           matching_partial_idx is Some(pidx) &&
           ns.partition_literal is Some((pcol, plit)) &&
           q.filter is None &&
-          q.joins.length() == 0 {
+          q.joins.length() == 0 &&
+          q.rel_filters.length() == 0 {
           // Case B2: Exclusive per-partition partial HNSW with static literal partition predicate.
           // Verify every policy on `q.entity` is strictly partition-only on `pcol` (no extra hidden-column policy).
           let mut all_pol_partition_only = true
