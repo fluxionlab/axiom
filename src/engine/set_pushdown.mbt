@@ -6,11 +6,12 @@ priv struct ParamBinder {
   start_slot : Int32
   params : Array[@driver.SqlValue]
   slots : Map[String, String]
+  untyped_null_keys : Map[String, Int32]
 }
 
 ///|
 fn ParamBinder::new(start_slot : Int32) -> ParamBinder {
-  { start_slot, params: [], slots: Map([]), }
+  { start_slot, params: [], slots: Map([]), untyped_null_keys: Map([]), }
 }
 
 ///|
@@ -41,13 +42,30 @@ fn ParamBinder::bind_value(
   hint_ty~ : @ontology.ColumnValueType? = None,
 ) -> String {
   match self.slots.get(key) {
-    Some(existing) => existing
+    Some(existing) =>
+      if val.is_null() {
+        match (self.untyped_null_keys.get(key), hint_ty) {
+          (Some(slot), Some(ty)) => {
+            let pg_ty = @sql_compiler.pg_column_type(ty)
+            let expr = "($\{slot}::\{pg_ty})"
+            self.slots[key] = expr
+            self.untyped_null_keys.remove(key)
+            expr
+          }
+          _ => existing
+        }
+      } else {
+        existing
+      }
     None => {
       let slot = self.start_slot + self.params.length()
       let pg_ty = pg_type_for_sql_value(val, hint_ty)
       self.params.push(val)
       let expr = "($\{slot}::\{pg_ty})"
       self.slots[key] = expr
+      if val.is_null() && hint_ty is None {
+        self.untyped_null_keys[key] = slot
+      }
       expr
     }
   }
@@ -72,16 +90,129 @@ fn ParamBinder::bind_text_array(
 }
 
 ///|
+/// Infers the concrete `@ontology.ColumnValueType` of a sub-expression when statically or
+/// runtime-determinable, so untyped `SqlValue::Null` parameters in numeric expressions
+/// (e.g. `Add(Param("opt_n"), LitInt(5))`) bind with the sibling numeric type instead of
+/// falling back to `::text` (`R2-B-07`).
+fn infer_expr_val_type(
+  expr : @ontology.Expr,
+  col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
+  param_types : Map[String, @ontology.ColumnValueType],
+  input : DispatchInput,
+) -> @ontology.ColumnValueType? {
+  match expr {
+    @ontology.Expr::LitInt(_) | @ontology.Expr::NowMs =>
+      Some(@ontology.ColumnValueType::Int64)
+    @ontology.Expr::LitDecimal(scale~, ..) =>
+      Some(@ontology.ColumnValueType::Decimal(precision=38, scale~))
+    @ontology.Expr::LitString(_)
+    | @ontology.Expr::TargetPk
+    | @ontology.Expr::CausePk
+    | @ontology.Expr::CallerId => Some(@ontology.ColumnValueType::Text)
+    @ontology.Expr::LitBool(_) => Some(@ontology.ColumnValueType::Bool)
+    @ontology.Expr::LitNull
+    | @ontology.Expr::ArgField(_)
+    | @ontology.Expr::JoinCol(..) => None
+    @ontology.Expr::Param(name) =>
+      match param_types.get(name) {
+        Some(t) => Some(t)
+        None =>
+          match input.params.get(name) {
+            Some(@driver.SqlValue::Text(_)) =>
+              Some(@ontology.ColumnValueType::Text)
+            Some(@driver.SqlValue::Int(_)) =>
+              Some(@ontology.ColumnValueType::Int64)
+            Some(@driver.SqlValue::Bool(_)) =>
+              Some(@ontology.ColumnValueType::Bool)
+            Some(@driver.SqlValue::Decimal(d)) =>
+              Some(
+                @ontology.ColumnValueType::Decimal(precision=38, scale=d.scale),
+              )
+            Some(@driver.SqlValue::Bytes(_)) =>
+              Some(@ontology.ColumnValueType::Bytes)
+            _ => None
+          }
+      }
+    @ontology.Expr::TargetCol(entity~, col~)
+    | @ontology.Expr::CauseCol(entity~, col~)
+    | @ontology.Expr::EntityCol(entity~, col~, ..) =>
+      if col == "id" {
+        Some(@ontology.ColumnValueType::Text)
+      } else {
+        col_types.get(@ontology.ColRef::new(entity, col))
+      }
+    @ontology.Expr::Unary(op, inner) =>
+      match op {
+        @ontology.UnaryOp::Not
+        | @ontology.UnaryOp::IsNull
+        | @ontology.UnaryOp::IsNotNull => Some(@ontology.ColumnValueType::Bool)
+        @ontology.UnaryOp::Substring(..) =>
+          Some(@ontology.ColumnValueType::Text)
+        @ontology.UnaryOp::Neg | @ontology.UnaryOp::Abs =>
+          infer_expr_val_type(inner, col_types, param_types, input)
+      }
+    @ontology.Expr::Binary(op, lhs, rhs) =>
+      match op {
+        @ontology.BinaryOp::Eq
+        | @ontology.BinaryOp::Neq
+        | @ontology.BinaryOp::Lt
+        | @ontology.BinaryOp::Lte
+        | @ontology.BinaryOp::Gt
+        | @ontology.BinaryOp::Gte
+        | @ontology.BinaryOp::And
+        | @ontology.BinaryOp::Or => Some(@ontology.ColumnValueType::Bool)
+        @ontology.BinaryOp::Add
+        | @ontology.BinaryOp::Sub
+        | @ontology.BinaryOp::Mul
+        | @ontology.BinaryOp::Div
+        | @ontology.BinaryOp::Mod
+        | @ontology.BinaryOp::Min
+        | @ontology.BinaryOp::Max
+        | @ontology.BinaryOp::Coalesce => {
+          let lt = infer_expr_val_type(lhs, col_types, param_types, input)
+          let rt = infer_expr_val_type(rhs, col_types, param_types, input)
+          match (lt, rt) {
+            (Some(@ontology.ColumnValueType::Text), _)
+            | (_, Some(@ontology.ColumnValueType::Text)) if op ==
+              @ontology.BinaryOp::Add => Some(@ontology.ColumnValueType::Text)
+            (Some(@ontology.ColumnValueType::Decimal(..) as d), _)
+            | (_, Some(@ontology.ColumnValueType::Decimal(..) as d)) => Some(d)
+            (Some(t), _) => Some(t)
+            (None, Some(t)) => Some(t)
+            (None, None) => None
+          }
+        }
+      }
+    @ontology.Expr::IfElse(then_expr~, else_expr~, ..) =>
+      match infer_expr_val_type(then_expr, col_types, param_types, input) {
+        Some(t) => Some(t)
+        None => infer_expr_val_type(else_expr, col_types, param_types, input)
+      }
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) =>
+      match infer_expr_val_type(col_expr, col_types, param_types, input) {
+        Some(t) => Some(t)
+        None => infer_expr_val_type(fallback, col_types, param_types, input)
+      }
+  }
+}
+
+///|
 fn ParamBinder::bind_expr_params(
   self : ParamBinder,
   expr : @ontology.Expr,
   input : DispatchInput,
   param_types : Map[String, @ontology.ColumnValueType],
+  col_types~ : Map[@ontology.ColRef, @ontology.ColumnValueType] = Map([]),
+  inferred_ty~ : @ontology.ColumnValueType? = None,
 ) -> Unit {
   match expr {
     @ontology.Expr::Param(name) => {
       let val = input.params.get(name).unwrap_or(@driver.SqlValue::Null)
-      let _ = self.bind_value(name, val, hint_ty=param_types.get(name))
+      let hint_ty = match param_types.get(name) {
+        Some(t) => Some(t)
+        None => inferred_ty
+      }
+      let _ = self.bind_value(name, val, hint_ty~)
     }
     @ontology.Expr::CallerId => {
       let val = match input.caller_id {
@@ -102,21 +233,153 @@ fn ParamBinder::bind_expr_params(
       )
     }
     @ontology.Expr::EntityCol(row_id_expr~, ..) =>
-      self.bind_expr_params(row_id_expr, input, param_types)
-    @ontology.Expr::Unary(_, inner) =>
-      self.bind_expr_params(inner, input, param_types)
-    @ontology.Expr::Binary(_, lhs, rhs) => {
-      self.bind_expr_params(lhs, input, param_types)
-      self.bind_expr_params(rhs, input, param_types)
+      self.bind_expr_params(
+        row_id_expr,
+        input,
+        param_types,
+        col_types~,
+        inferred_ty=Some(@ontology.ColumnValueType::Text),
+      )
+    @ontology.Expr::Unary(op, inner) => {
+      let inner_ty = match op {
+        @ontology.UnaryOp::Not => Some(@ontology.ColumnValueType::Bool)
+        @ontology.UnaryOp::Substring(..) =>
+          Some(@ontology.ColumnValueType::Text)
+        @ontology.UnaryOp::Neg | @ontology.UnaryOp::Abs =>
+          match inferred_ty {
+            Some(t) => Some(t)
+            None => Some(@ontology.ColumnValueType::Int64)
+          }
+        @ontology.UnaryOp::IsNull | @ontology.UnaryOp::IsNotNull => None
+      }
+      self.bind_expr_params(
+        inner,
+        input,
+        param_types,
+        col_types~,
+        inferred_ty=inner_ty,
+      )
+    }
+    @ontology.Expr::Binary(op, lhs, rhs) => {
+      let lt = infer_expr_val_type(lhs, col_types, param_types, input)
+      let rt = infer_expr_val_type(rhs, col_types, param_types, input)
+      let (l_hint, r_hint) = match op {
+        @ontology.BinaryOp::And | @ontology.BinaryOp::Or =>
+          (
+            Some(@ontology.ColumnValueType::Bool),
+            Some(@ontology.ColumnValueType::Bool),
+          )
+        @ontology.BinaryOp::Sub
+        | @ontology.BinaryOp::Mul
+        | @ontology.BinaryOp::Div
+        | @ontology.BinaryOp::Mod => {
+          let fallback = match inferred_ty {
+            Some(t) => Some(t)
+            None => Some(@ontology.ColumnValueType::Int64)
+          }
+          (
+            match rt {
+              Some(t) => Some(t)
+              None => fallback
+            },
+            match lt {
+              Some(t) => Some(t)
+              None => fallback
+            },
+          )
+        }
+        @ontology.BinaryOp::Add
+        | @ontology.BinaryOp::Min
+        | @ontology.BinaryOp::Max
+        | @ontology.BinaryOp::Coalesce =>
+          (
+            match rt {
+              Some(t) => Some(t)
+              None => inferred_ty
+            },
+            match lt {
+              Some(t) => Some(t)
+              None => inferred_ty
+            },
+          )
+        @ontology.BinaryOp::Eq
+        | @ontology.BinaryOp::Neq
+        | @ontology.BinaryOp::Lt
+        | @ontology.BinaryOp::Lte
+        | @ontology.BinaryOp::Gt
+        | @ontology.BinaryOp::Gte => (rt, lt)
+      }
+      self.bind_expr_params(
+        lhs,
+        input,
+        param_types,
+        col_types~,
+        inferred_ty=l_hint,
+      )
+      self.bind_expr_params(
+        rhs,
+        input,
+        param_types,
+        col_types~,
+        inferred_ty=r_hint,
+      )
     }
     @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
-      self.bind_expr_params(cond, input, param_types)
-      self.bind_expr_params(then_expr, input, param_types)
-      self.bind_expr_params(else_expr, input, param_types)
+      let tt = infer_expr_val_type(then_expr, col_types, param_types, input)
+      let et = infer_expr_val_type(else_expr, col_types, param_types, input)
+      let t_hint = match inferred_ty {
+        Some(t) => Some(t)
+        None => et
+      }
+      let e_hint = match inferred_ty {
+        Some(t) => Some(t)
+        None => tt
+      }
+      self.bind_expr_params(
+        cond,
+        input,
+        param_types,
+        col_types~,
+        inferred_ty=Some(@ontology.ColumnValueType::Bool),
+      )
+      self.bind_expr_params(
+        then_expr,
+        input,
+        param_types,
+        col_types~,
+        inferred_ty=t_hint,
+      )
+      self.bind_expr_params(
+        else_expr,
+        input,
+        param_types,
+        col_types~,
+        inferred_ty=e_hint,
+      )
     }
     @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
-      self.bind_expr_params(col_expr, input, param_types)
-      self.bind_expr_params(fallback, input, param_types)
+      let ct = infer_expr_val_type(col_expr, col_types, param_types, input)
+      let ft = infer_expr_val_type(fallback, col_types, param_types, input)
+      self.bind_expr_params(
+        col_expr,
+        input,
+        param_types,
+        col_types~,
+        inferred_ty=match inferred_ty {
+          Some(t) => Some(t)
+          None => ft
+        },
+      )
+      self.bind_expr_params(
+        fallback,
+        input,
+        param_types,
+        col_types~,
+        inferred_ty=match inferred_ty {
+          Some(t) => Some(t)
+          None => ct
+        },
+      )
     }
     _ => ()
   }
@@ -128,6 +391,7 @@ fn ParamBinder::bind_stmt_params(
   stmt : @ontology.TransitionStmt,
   input : DispatchInput,
   param_types : Map[String, @ontology.ColumnValueType],
+  col_types~ : Map[@ontology.ColRef, @ontology.ColumnValueType] = Map([]),
   only_patch_cols~ : Map[String, Bool]? = None,
 ) -> Unit {
   match stmt {
@@ -141,22 +405,65 @@ fn ParamBinder::bind_stmt_params(
         if !include_col {
           continue
         }
+        let col_ty = col_types.get(@ontology.ColRef::new(p.entity(), p.col()))
         match p.kind() {
           @ontology.FieldPatchKind::Set(expr~, ..) =>
-            self.bind_expr_params(expr, input, param_types)
+            self.bind_expr_params(
+              expr,
+              input,
+              param_types,
+              col_types~,
+              inferred_ty=col_ty,
+            )
           @ontology.FieldPatchKind::AddDelta(delta~) =>
-            self.bind_expr_params(delta, input, param_types)
+            self.bind_expr_params(
+              delta,
+              input,
+              param_types,
+              col_types~,
+              inferred_ty=col_ty,
+            )
           @ontology.FieldPatchKind::SetState(..) => ()
         }
       }
     @ontology.TransitionStmt::Branch(cond~, then_branch~, else_branch~) => {
-      self.bind_expr_params(cond, input, param_types)
-      self.bind_stmt_params(then_branch, input, param_types, only_patch_cols~)
-      self.bind_stmt_params(else_branch, input, param_types, only_patch_cols~)
+      self.bind_expr_params(
+        cond,
+        input,
+        param_types,
+        col_types~,
+        inferred_ty=Some(@ontology.ColumnValueType::Bool),
+      )
+      self.bind_stmt_params(
+        then_branch,
+        input,
+        param_types,
+        col_types~,
+        only_patch_cols~,
+      )
+      self.bind_stmt_params(
+        else_branch,
+        input,
+        param_types,
+        col_types~,
+        only_patch_cols~,
+      )
     }
     @ontology.TransitionStmt::KeyOrBornBranch(on_existing~, on_born~) => {
-      self.bind_stmt_params(on_existing, input, param_types, only_patch_cols~)
-      self.bind_stmt_params(on_born, input, param_types, only_patch_cols~)
+      self.bind_stmt_params(
+        on_existing,
+        input,
+        param_types,
+        col_types~,
+        only_patch_cols~,
+      )
+      self.bind_stmt_params(
+        on_born,
+        input,
+        param_types,
+        col_types~,
+        only_patch_cols~,
+      )
     }
   }
 }
@@ -2255,55 +2562,111 @@ async fn Engine::execute_flat_entity_plans_in_tx(
           None => ()
         }
         // Optional deterministic multi-row `OrderedLateralLock` before set UPDATE (typed per ref_col!).
-        // When multiple FK branches target the same entity (e.g. `buyer_id` and `seller_id`
-        // disambiguated by `Check(buyer_id != seller_id)`), merge into ONE single ascending
-        // `ORDER BY "id" COLLATE "C" ASC FOR NO KEY UPDATE` lock query to guarantee global
-        // lock order across concurrent deactivations and `0 Seq Scan` via BitmapOr (D-06.2).
+        // Enforces global `"id" COLLATE "C" ASC FOR NO KEY UPDATE` lock order across `MatchUpFk`
+        // (including `parent_ref_col != "id"`), multi-cause `MatchByColEq(id, CausePkScalar)`,
+        // multi-key non-PK `MatchByColEq`, and multi-branch updates with `0 Seq Scan` (`R2-B-04`, `D-06.2`),
+        // while keeping single-row single-branch regular paths at 0 extra lock SQL!
         if lateral_locks.length() == 1 {
-          let llock = lateral_locks[0]
-          let _ = self.execute_ordered_lateral_lock_typed(
-            tx,
-            entity,
-            llock.1,
-            ref_col=llock.0,
-          )
+          match lateral_locks[0] {
+            ModeCLateralLockSpec::ByColValues(ref_col~, vals~, is_multi_key~) =>
+              if ref_col == "id" || !is_multi_key {
+                let _ = self.execute_ordered_lateral_lock_typed(
+                  tx,
+                  entity,
+                  vals,
+                  ref_col~,
+                )
+              } else {
+                let tbl_q = @sql_compiler.quote_pg_ident(entity)
+                let rcol_q = @sql_compiler.quote_pg_ident(ref_col)
+                let ref_ty = self.col_types
+                  .get(@ontology.ColRef::new(entity, ref_col))
+                  .unwrap_or(@ontology.ColumnValueType::Text)
+                let arr_ty = @sql_compiler.pg_array_type(ref_ty)
+                let lock_sql = "SELECT l.\"id\" FROM (SELECT t.\"id\" FROM \{tbl_q} AS t WHERE t.\{rcol_q} = ANY($1::\{arr_ty}) ORDER BY t.\"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE) AS l"
+                let _ = tx.query(lock_sql, [
+                  @driver.SqlValue::Text(
+                    encode_pg_sql_value_array(vals, ref_ty),
+                  ),
+                ]) catch {
+                  err => raise map_tx_error(err, tx, during_commit=false)
+                }
+                self.record_executed_op_tag(
+                  @sql_compiler.PlanOpTag::OrderedLateralLockTag,
+                )
+              }
+            ModeCLateralLockSpec::ByUpFk(
+              parent_ref_col~,
+              cause_ent~,
+              fk_col~,
+              cause_pks~,
+            ) => {
+              let tbl_q = @sql_compiler.quote_pg_ident(entity)
+              let pref_q = @sql_compiler.quote_pg_ident(parent_ref_col)
+              let ctbl_q = @sql_compiler.quote_pg_ident(cause_ent)
+              let cfk_q = @sql_compiler.quote_pg_ident(fk_col)
+              let lock_sql = "SELECT l.\"id\" FROM (SELECT t.\"id\" FROM \{tbl_q} AS t WHERE t.\{pref_q} = ANY(ARRAY(SELECT _c.\{cfk_q} FROM \{ctbl_q} AS _c WHERE _c.\"id\" = ANY($1::text[]) AND _c.\{cfk_q} IS NOT NULL)) ORDER BY t.\"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE) AS l"
+              let _ = tx.query(lock_sql, [
+                @driver.SqlValue::Text(encode_pg_text_array(cause_pks)),
+              ]) catch {
+                err => raise map_tx_error(err, tx, during_commit=false)
+              }
+              self.record_executed_op_tag(
+                @sql_compiler.PlanOpTag::OrderedLateralLockTag,
+              )
+            }
+          }
         } else if lateral_locks.length() > 1 {
           let tbl_q = @sql_compiler.quote_pg_ident(entity)
           let lock_conds : Array[String] = []
           let lock_params : Array[@driver.SqlValue] = []
           for llock in lateral_locks {
-            let ref_col = llock.0
-            let ref_ty = if ref_col == "id" {
-              @ontology.ColumnValueType::Text
-            } else {
-              self.col_types
-              .get(@ontology.ColRef::new(entity, ref_col))
-              .unwrap_or(@ontology.ColumnValueType::Text)
+            match llock {
+              ModeCLateralLockSpec::ByColValues(ref_col~, vals~, ..) => {
+                let ref_ty = if ref_col == "id" {
+                  @ontology.ColumnValueType::Text
+                } else {
+                  self.col_types
+                  .get(@ontology.ColRef::new(entity, ref_col))
+                  .unwrap_or(@ontology.ColumnValueType::Text)
+                }
+                let arr_ty = @sql_compiler.pg_array_type(ref_ty)
+                lock_params.push(
+                  @driver.SqlValue::Text(
+                    encode_pg_sql_value_array(vals, ref_ty),
+                  ),
+                )
+                let slot = lock_params.length()
+                let rcol_q = @sql_compiler.quote_pg_ident(ref_col)
+                lock_conds.push("t.\{rcol_q} = ANY($\{slot}::\{arr_ty})")
+              }
+              ModeCLateralLockSpec::ByUpFk(
+                parent_ref_col~,
+                cause_ent~,
+                fk_col~,
+                cause_pks~,
+              ) => {
+                let pref_q = @sql_compiler.quote_pg_ident(parent_ref_col)
+                let ctbl_q = @sql_compiler.quote_pg_ident(cause_ent)
+                let cfk_q = @sql_compiler.quote_pg_ident(fk_col)
+                lock_params.push(
+                  @driver.SqlValue::Text(encode_pg_text_array(cause_pks)),
+                )
+                let slot = lock_params.length()
+                lock_conds.push(
+                  "t.\{pref_q} = ANY(ARRAY(SELECT _c.\{cfk_q} FROM \{ctbl_q} AS _c WHERE _c.\"id\" = ANY($\{slot}::text[]) AND _c.\{cfk_q} IS NOT NULL))",
+                )
+              }
             }
-            let arr_ty = match ref_ty {
-              @ontology.ColumnValueType::Int64
-              | @ontology.ColumnValueType::TimestampMs => "bigint[]"
-              @ontology.ColumnValueType::Bool => "boolean[]"
-              @ontology.ColumnValueType::Decimal(..) => "numeric[]"
-              @ontology.ColumnValueType::Bytes => "bytea[]"
-              @ontology.ColumnValueType::Json => "jsonb[]"
-              _ => "text[]"
-            }
-            lock_params.push(
-              @driver.SqlValue::Text(encode_pg_sql_value_array(llock.1, ref_ty)),
-            )
-            let slot = lock_params.length()
-            let rcol_q = @sql_compiler.quote_pg_ident(ref_col)
-            lock_conds.push("\{rcol_q} = ANY($\{slot}::\{arr_ty})")
           }
           let cond_buf = StringBuilder()
           for ci = 0; ci < lock_conds.length(); ci = ci + 1 {
             if ci > 0 {
               cond_buf.write_string(" OR ")
             }
-            cond_buf.write_string(lock_conds[ci])
+            cond_buf.write_string("(\{lock_conds[ci]})")
           }
-          let merged_lock_sql = "SELECT \"id\" FROM \{tbl_q} WHERE \{cond_buf.to_string()} ORDER BY \"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE"
+          let merged_lock_sql = "SELECT l.\"id\" FROM (SELECT t.\"id\" FROM \{tbl_q} AS t WHERE \{cond_buf.to_string()} ORDER BY t.\"id\" COLLATE \"C\" ASC FOR NO KEY UPDATE) AS l"
           let _ = tx.query(merged_lock_sql, lock_params) catch {
             err => raise map_tx_error(err, tx, during_commit=false)
           }
@@ -2641,6 +3004,23 @@ async fn Engine::execute_flat_entity_plans_in_tx(
 }
 
 ///|
+
+///|
+priv enum ModeCLateralLockSpec {
+  ByColValues(
+    ref_col~ : String,
+    vals~ : Array[@driver.SqlValue],
+    is_multi_key~ : Bool,
+  )
+  ByUpFk(
+    parent_ref_col~ : String,
+    cause_ent~ : String,
+    fk_col~ : String,
+    cause_pks~ : Array[String],
+  )
+}
+
+///|
 priv enum FlatEntityExecPlan {
   Birth(
     entity~ : String,
@@ -2667,7 +3047,7 @@ priv enum FlatEntityExecPlan {
   Update(
     entity~ : String,
     anchor_sql_opt~ : (String, Array[@driver.SqlValue])?,
-    lateral_locks~ : Array[(String, Array[@driver.SqlValue])],
+    lateral_locks~ : Array[ModeCLateralLockSpec],
     sql~ : String,
     extra_params~ : Array[@driver.SqlValue],
     state_col_idx~ : Int32?,
@@ -3094,21 +3474,50 @@ fn prepare_flat_birth_plan(
         let row_ctx : EvalCtx = { ..ectx, own_pk: pk, }
         let row_vals : Map[String, @driver.SqlValue] = Map([])
         row_vals["id"] = @driver.SqlValue::Text(pk)
+        let poisoned_add : Map[String, Bool] = Map([])
         for p in patches {
           let target_div_scale = match
             engine.col_types.get(@ontology.ColRef::new(p.entity(), p.col())) {
             Some(@ontology.ColumnValueType::Decimal(scale~, ..)) => Some(scale)
             _ => None
           }
-          let v = match p.kind() {
-            @ontology.FieldPatchKind::Set(expr~, ..) =>
-              eval_expr_checked(empty_view, expr, row_ctx, target_div_scale~)
-            @ontology.FieldPatchKind::AddDelta(delta~) =>
-              eval_expr_checked(empty_view, delta, row_ctx, target_div_scale~)
-            @ontology.FieldPatchKind::SetState(state~) =>
-              @driver.SqlValue::Text(state)
+          match p.kind() {
+            @ontology.FieldPatchKind::Set(expr~, ..) => {
+              row_vals[p.col()] = eval_expr_checked(
+                empty_view,
+                expr,
+                row_ctx,
+                target_div_scale~,
+              )
+              poisoned_add.remove(p.col())
+            }
+            @ontology.FieldPatchKind::AddDelta(delta~) => {
+              let dv = eval_expr_checked(
+                empty_view,
+                delta,
+                row_ctx,
+                target_div_scale~,
+              )
+              let cur_v = row_vals
+                .get(p.col())
+                .unwrap_or(@driver.SqlValue::Null)
+              let (nv, np) = apply_add_delta_value(
+                cur_v,
+                dv,
+                poisoned_add.contains(p.col()),
+              )
+              row_vals[p.col()] = nv
+              if np {
+                poisoned_add[p.col()] = true
+              } else {
+                poisoned_add.remove(p.col())
+              }
+            }
+            @ontology.FieldPatchKind::SetState(state~) => {
+              row_vals[p.col()] = @driver.SqlValue::Text(state)
+              poisoned_add.remove(p.col())
+            }
           }
-          row_vals[p.col()] = v
         }
         born_ids.push(pk)
         for i = 0; i < k; i = i + 1 {
@@ -3424,9 +3833,10 @@ fn prepare_flat_update_plan(
     Array[@sql_compiler.SetBranchSpec],
     Array[String],
     String,
-    Array[(String, Array[@driver.SqlValue])],
+    Array[ModeCLateralLockSpec],
     Array[@driver.SqlValue],
     @sql_compiler.SetReachedSpec?,
+    String?,
     String?,
   )? {
     let binder = ParamBinder::new(start_slot)
@@ -3434,14 +3844,21 @@ fn prepare_flat_update_plan(
     let additive_branches : Array[@sql_compiler.SetBranchSpec] = []
     let pre_ctes : Array[String] = []
     let mut from_clause_sql = ""
-    let lateral_locks : Array[(String, Array[@driver.SqlValue])] = []
+    let lateral_locks : Array[ModeCLateralLockSpec] = []
     let mut reached_spec_opt : @sql_compiler.SetReachedSpec? = None
     let mut return_cause_pk_sql : String? = None
+    let mut extra_old_match_col : String? = None
 
     for idx = 0; idx < ads.length(); idx = idx + 1 {
       let ad = ads[idx]
       let d = ad.decl
-      binder.bind_stmt_params(d.body, input, param_types, only_patch_cols~)
+      binder.bind_stmt_params(
+        d.body,
+        input,
+        param_types,
+        col_types=engine.col_types,
+        only_patch_cols~,
+      )
 
       // Check `Expr::CausePk` closure across `d.body` and `extra_filter` (`DEF-C20-02`)
       let extra_uses_cpk = match d.match_spec {
@@ -3487,7 +3904,13 @@ fn prepare_flat_update_plan(
           if expr_uses_cause_col_or_arg(ef) {
             return None
           }
-          binder.bind_expr_params(ef, input, param_types)
+          binder.bind_expr_params(
+            ef,
+            input,
+            param_types,
+            col_types=engine.col_types,
+            inferred_ty=Some(@ontology.ColumnValueType::Bool),
+          )
         }
         _ => ()
       }
@@ -3509,6 +3932,15 @@ fn prepare_flat_update_plan(
             @driver.SqlValue::Text(const_pk),
             hint_ty=Some(@ontology.ColumnValueType::Text),
           )
+          if ads.length() > 1 {
+            lateral_locks.push(
+              ModeCLateralLockSpec::ByColValues(
+                ref_col="id",
+                vals=[@driver.SqlValue::Text(const_pk)],
+                is_multi_key=false,
+              ),
+            )
+          }
           if d.pure_add && d.cause_ent.length() > 0 {
             let mslot = binder.bind_value(
               "__mult_\{idx}",
@@ -3528,8 +3960,14 @@ fn prepare_flat_update_plan(
                 @driver.SqlValue::Text(c),
                 hint_ty=Some(@ontology.ColumnValueType::Text),
               )
-              if target_col != "id" {
-                lateral_locks.push((target_col, [@driver.SqlValue::Text(c)]))
+              if target_col != "id" || ads.length() > 1 {
+                lateral_locks.push(
+                  ModeCLateralLockSpec::ByColValues(
+                    ref_col=target_col,
+                    vals=[@driver.SqlValue::Text(c)],
+                    is_multi_key=false,
+                  ),
+                )
               }
               if d.pure_add && d.cause_ent.length() > 0 {
                 let mslot = binder.bind_value(
@@ -3553,11 +3991,23 @@ fn prepare_flat_update_plan(
                 None => col_ty_opt
               }
               let slot = binder.bind_value(pname, pval, hint_ty~)
-              if target_col != "id" {
+              if target_col != "id" || ads.length() > 1 {
                 if !pval.is_null() {
-                  lateral_locks.push((target_col, [pval]))
+                  lateral_locks.push(
+                    ModeCLateralLockSpec::ByColValues(
+                      ref_col=target_col,
+                      vals=[pval],
+                      is_multi_key=false,
+                    ),
+                  )
                 } else {
-                  lateral_locks.push((target_col, []))
+                  lateral_locks.push(
+                    ModeCLateralLockSpec::ByColValues(
+                      ref_col=target_col,
+                      vals=[],
+                      is_multi_key=false,
+                    ),
+                  )
                 }
               }
               if d.pure_add && d.cause_ent.length() > 0 {
@@ -3578,18 +4028,27 @@ fn prepare_flat_update_plan(
                 "__cause_pks_\{idx}",
                 ad.cause_pks,
               )
-              if target_col != "id" {
-                let cpk_vals : Array[@driver.SqlValue] = []
-                for cpk in ad.cause_pks {
-                  cpk_vals.push(@driver.SqlValue::Text(cpk))
-                }
-                lateral_locks.push((target_col, cpk_vals))
+              let cpk_vals : Array[@driver.SqlValue] = []
+              for cpk in ad.cause_pks {
+                cpk_vals.push(@driver.SqlValue::Text(cpk))
               }
+              lateral_locks.push(
+                ModeCLateralLockSpec::ByColValues(
+                  ref_col=target_col,
+                  vals=cpk_vals,
+                  is_multi_key=true,
+                ),
+              )
               match entity_non_derived_col_index(spec, target_col) {
                 Some(ci) => cause_pk_col_sql = "u._old_\{ci}::text"
                 None =>
                   if target_col == "id" {
                     cause_pk_col_sql = "u._row_id::text"
+                    // `R2-B-08`: Materialized derived column (e.g. `SameRowScalar`) matched by `CausePkScalar`
+                  } else if d.reached_state is Some(_) &&
+                    only_patch_cols is None {
+                    extra_old_match_col = Some(target_col)
+                    cause_pk_col_sql = "u._old_match_col::text"
                   }
               }
               "t.\{col_q} = ANY(\{arr_slot})"
@@ -3616,6 +4075,16 @@ fn prepare_flat_update_plan(
           let arr_slot = binder.bind_text_array(
             "__cause_pks_\{idx}",
             ad.cause_pks,
+          )
+          // `R2-B-04`: Pre-lock target rows in global `t."id" COLLATE "C" ASC FOR NO KEY UPDATE`
+          // order (0 Seq Scan, strictly constant O(1) SQL across M in {1, 20, 1000}).
+          lateral_locks.push(
+            ModeCLateralLockSpec::ByUpFk(
+              parent_ref_col~,
+              cause_ent=d.cause_ent,
+              fk_col~,
+              cause_pks=ad.cause_pks,
+            ),
           )
           let pref_q = @sql_compiler.quote_pg_ident(parent_ref_col)
           let cfk_q = @sql_compiler.quote_pg_ident(fk_col)
@@ -3722,6 +4191,7 @@ fn prepare_flat_update_plan(
         binder.params,
         reached_spec_opt,
         return_cause_pk_sql,
+        extra_old_match_col,
       ),
     )
   }
@@ -3735,6 +4205,7 @@ fn prepare_flat_update_plan(
     extra_params,
     reached_spec_opt,
     return_cause_pk_sql,
+    extra_old_match_col,
   ) = match build_update_branches_for_slot(3, None) {
     Some(res) => res
     None => return None
@@ -3757,6 +4228,7 @@ fn prepare_flat_update_plan(
           a_from_clause,
           _,
           a_params,
+          _,
           _,
           _,
         ),
@@ -3854,6 +4326,7 @@ fn prepare_flat_update_plan(
     return_cause_pk_sql~,
     return_old_watch_cols=ReadOnlyArray::from_array(return_old_watch_cols),
     ivm_has_old_watch_json=ivm_res.ivm_has_old_watch_json,
+    extra_old_match_col~,
   )
   let sql = match op {
     @sql_compiler.SqlPlanOp::SetUpdateWithChange(sql~, ..) => sql
@@ -4745,7 +5218,14 @@ fn compute_fold_entity_scopes(
                   let pval = input.params
                     .get(p)
                     .unwrap_or(@driver.SqlValue::Null)
-                  let slot = b.bind_value(p, pval, hint_ty=param_types.get(p))
+                  let hint_ty = match param_types.get(p) {
+                    Some(t) => Some(t)
+                    None =>
+                      engine.col_types.get(
+                        @ontology.ColRef::new(ent, target_col),
+                      )
+                  }
+                  let slot = b.bind_value(p, pval, hint_ty~)
                   add_where(ent, "\{col_q} = \{slot}")
                 }
                 @ontology.ScalarRef::CausePkScalar => {

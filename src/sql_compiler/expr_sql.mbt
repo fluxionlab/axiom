@@ -1,14 +1,29 @@
 ///|
+fn slot_is_pg_text(slot_opt : String?) -> Bool {
+  match slot_opt {
+    Some(s) =>
+      (s.contains("::text") || s.contains("::TEXT")) &&
+      !s.contains("::text[]") &&
+      !s.contains("::TEXT[]")
+    None => false
+  }
+}
+
+///|
 /// Infers whether a closed `Expr` evaluates to text (used to emit `||` vs `+` for `BinaryOp::Add`).
 fn expr_is_text(
   expr : @ontology.Expr,
   col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
+  param_slots : Map[String, String],
 ) -> Bool {
   match expr {
     @ontology.Expr::LitString(_)
     | @ontology.Expr::TargetPk
     | @ontology.Expr::CausePk
     | @ontology.Expr::CallerId => true
+    @ontology.Expr::Param(name) => slot_is_pg_text(param_slots.get(name))
+    @ontology.Expr::ArgField(name) =>
+      slot_is_pg_text(param_slots.get("arg:\{name}"))
     @ontology.Expr::TargetCol(entity~, col~)
     | @ontology.Expr::CauseCol(entity~, col~)
     | @ontology.Expr::EntityCol(entity~, col~, ..) =>
@@ -22,13 +37,17 @@ fn expr_is_text(
       }
     @ontology.Expr::Unary(@ontology.UnaryOp::Substring(..), _) => true
     @ontology.Expr::Binary(@ontology.BinaryOp::Add, l, r) =>
-      expr_is_text(l, col_types) || expr_is_text(r, col_types)
+      expr_is_text(l, col_types, param_slots) ||
+      expr_is_text(r, col_types, param_slots)
     @ontology.Expr::Binary(@ontology.BinaryOp::Coalesce, l, r) =>
-      expr_is_text(l, col_types) || expr_is_text(r, col_types)
+      expr_is_text(l, col_types, param_slots) ||
+      expr_is_text(r, col_types, param_slots)
     @ontology.Expr::IfElse(then_expr~, else_expr~, ..) =>
-      expr_is_text(then_expr, col_types) || expr_is_text(else_expr, col_types)
+      expr_is_text(then_expr, col_types, param_slots) ||
+      expr_is_text(else_expr, col_types, param_slots)
     @ontology.Expr::VisibleOr(col_expr~, fallback~) =>
-      expr_is_text(col_expr, col_types) || expr_is_text(fallback, col_types)
+      expr_is_text(col_expr, col_types, param_slots) ||
+      expr_is_text(fallback, col_types, param_slots)
     _ => false
   }
 }
@@ -381,7 +400,8 @@ pub fn compile_expr_sql(
       )
       match op {
         @ontology.BinaryOp::Add =>
-          if expr_is_text(lhs, col_types) || expr_is_text(rhs, col_types) {
+          if expr_is_text(lhs, col_types, param_slots) ||
+            expr_is_text(rhs, col_types, param_slots) {
             "((\{l})::text || (\{r})::text)"
           } else {
             "((\{l}) + (\{r}))"

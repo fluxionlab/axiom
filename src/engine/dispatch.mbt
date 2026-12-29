@@ -3053,7 +3053,12 @@ fn try_compile_war_sibling_cte_layer(
     let branches : Array[@sql_compiler.SetBranchSpec] = []
     let add_branches : Array[@sql_compiler.SetBranchSpec] = []
     for d in by_ent[ent] {
-      binder.bind_stmt_params(d.body, input, param_types)
+      binder.bind_stmt_params(
+        d.body,
+        input,
+        param_types,
+        col_types=engine.col_types,
+      )
       if stmt_uses_cause_pk(d.body) {
         let _ = binder.bind_value(
           "__cause_pk",
@@ -3145,11 +3150,18 @@ fn compile_simple_stmt_to_split_branches(
     @ontology.TransitionStmt::Refuse(..)
     | @ontology.TransitionStmt::KeyOrBornBranch(..) => None
     @ontology.TransitionStmt::Patch(patches) => {
-      let set_assigns : Array[(String, String)] = []
-      let add_assigns : Array[(String, String)] = []
+      let col_order : Array[String] = []
+      let col_seen : Map[String, Bool] = Map([])
+      let set_base : Map[String, String] = Map([])
+      let add_deltas : Map[String, Array[String]] = Map([])
       for p in patches {
+        let col = p.col()
+        if !col_seen.contains(col) {
+          col_seen[col] = true
+          col_order.push(col)
+        }
         let target_div_scale = match
-          col_types.get(@ontology.ColRef::new(p.entity(), p.col())) {
+          col_types.get(@ontology.ColRef::new(p.entity(), col)) {
           Some(@ontology.ColumnValueType::Decimal(scale~, ..)) => Some(scale)
           _ => None
         }
@@ -3163,7 +3175,8 @@ fn compile_simple_stmt_to_split_branches(
               param_slots~,
               target_div_scale~,
             )
-            set_assigns.push((p.col(), rhs))
+            set_base[col] = rhs
+            add_deltas.remove(col)
           }
           @ontology.FieldPatchKind::AddDelta(delta~) => {
             let d = @sql_compiler.compile_expr_sql(
@@ -3174,14 +3187,53 @@ fn compile_simple_stmt_to_split_branches(
               param_slots~,
               target_div_scale~,
             )
-            let scaled = match mult_sql {
-              Some(ms) => "((\{d}) * (\{ms}))"
-              None => d
+            match add_deltas.get(col) {
+              Some(ds) => ds.push(d)
+              None => add_deltas[col] = [d]
             }
-            add_assigns.push((p.col(), scaled))
           }
-          @ontology.FieldPatchKind::SetState(state~) =>
-            set_assigns.push((p.col(), @sql_compiler.quote_pg_literal(state)))
+          @ontology.FieldPatchKind::SetState(state~) => {
+            set_base[col] = @sql_compiler.quote_pg_literal(state)
+            add_deltas.remove(col)
+          }
+        }
+      }
+      let set_assigns : Array[(String, String)] = []
+      let add_assigns : Array[(String, String)] = []
+      for col in col_order {
+        match (set_base.get(col), add_deltas.get(col)) {
+          (Some(base), None) => set_assigns.push((col, base))
+          (Some(base), Some(ds)) => {
+            let expr_buf = StringBuilder()
+            expr_buf.write_string("(COALESCE((\{base}), 0)")
+            for d in ds {
+              expr_buf.write_string(" + (\{d})")
+            }
+            expr_buf.write_string(")")
+            set_assigns.push((col, expr_buf.to_string()))
+          }
+          (None, Some(ds)) => {
+            let sum_sql = if ds.length() == 1 {
+              ds[0]
+            } else {
+              let sbuf = StringBuilder()
+              sbuf.write_string("(")
+              for i = 0; i < ds.length(); i = i + 1 {
+                if i > 0 {
+                  sbuf.write_string(" + ")
+                }
+                sbuf.write_string("(\{ds[i]})")
+              }
+              sbuf.write_string(")")
+              sbuf.to_string()
+            }
+            let scaled = match mult_sql {
+              Some(ms) => "((\{sum_sql}) * (\{ms}))"
+              None => sum_sql
+            }
+            add_assigns.push((col, scaled))
+          }
+          (None, None) => ()
         }
       }
       let set_out : Array[@sql_compiler.SetBranchSpec] = []
@@ -3315,11 +3367,17 @@ async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
       _ => return false
     }
   }
-  let fold_active_decls : Array[ActiveLayerDecl] = []
+  // `R2-B-03`: Pre-lock scope MUST union `fold_decls` AND `set_decls` so Statement 1
+  // locks ALL rows touched by Mode B in ONE ascending `"id" COLLATE "C" ASC FOR NO KEY UPDATE`
+  // query (zero extra SQL), and any higher-rank `EntityCol` in `set_decls` falls back to Mode D.
+  let all_active_decls : Array[ActiveLayerDecl] = []
   for fd in fold_decls {
-    fold_active_decls.push({ decl: fd, cause_pks: [], })
+    all_active_decls.push({ decl: fd, cause_pks: [], })
   }
-  let needed_ents = compute_needed_fold_entities(self, fold_active_decls)
+  for sd in set_decls {
+    all_active_decls.push({ decl: sd, cause_pks: [], })
+  }
+  let needed_ents = compute_needed_fold_entities(self, all_active_decls)
   let lock_ord : Map[String, Int32] = Map([])
   for pair in self.plan.table_write_graph().entity_lock_order {
     lock_ord[pair.0] = pair.1
@@ -3355,7 +3413,12 @@ async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
       stmt_uses_cause_col_or_arg(sd.body) {
       return false
     }
-    set_binder.bind_stmt_params(sd.body, input, param_types)
+    set_binder.bind_stmt_params(
+      sd.body,
+      input,
+      param_types,
+      col_types=self.col_types,
+    )
     if stmt_uses_cause_pk(sd.body) {
       let _ = set_binder.bind_value(
         "__cause_pk",
@@ -3383,7 +3446,13 @@ async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
             if expr_uses_cause_col_or_arg(ef) {
               return false
             }
-            set_binder.bind_expr_params(ef, input, param_types)
+            set_binder.bind_expr_params(
+              ef,
+              input,
+              param_types,
+              col_types=self.col_types,
+              inferred_ty=Some(@ontology.ColumnValueType::Bool),
+            )
             if expr_uses_cause_pk(ef) {
               let _ = set_binder.bind_value(
                 "__cause_pk",
@@ -3442,16 +3511,16 @@ async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
   }
 
   // Statement 1: Indexed locked `s0` snapshot via Mode D's unified scope/snapshot loader
-  // (loads all cross-entity and cross-row `EntityCol` dependencies, sets `s0.scoped_entities`,
-  // enforces mechanical static-vs-runtime `F_0` lock-footprint inclusion (`D-03.4`),
-  // and keeps single-entity Mode B at the exact same 1-statement `O(1)` SQL count, `B-02`).
+  // covering BOTH `fold_decls` AND `set_decls` (`R2-B-03`) in ONE ascending
+  // `"id" COLLATE "C" ASC FOR NO KEY UPDATE` statement, enforcing mechanical static-vs-runtime
+  // `F_0` lock-footprint inclusion (`D-03.4`), while keeping single-entity Mode B at `O(1)` SQL.
   let scopes = compute_fold_entity_scopes(
-    self, fold_active_decls, needed_ents, input, param_types,
+    self, all_active_decls, needed_ents, input, param_types,
   )
   verify_runtime_layer_lock_footprint(
     0,
     Some(lp),
-    fold_active_decls,
+    all_active_decls,
     needed_ents,
     scopes,
   )
@@ -4286,6 +4355,7 @@ async fn Engine::execute_dispatch_body_in_tx(
                             Some(pk) => { ..base_ectx, own_pk: pk, }
                             None => base_ectx
                           }
+                          let poisoned_add : Map[String, Bool] = Map([])
                           for p in ps {
                             let target_div_scale = match
                               self.col_types.get(
@@ -4306,19 +4376,36 @@ async fn Engine::execute_dispatch_body_in_tx(
                                     row_ectx,
                                     target_div_scale~,
                                   )
+                                  poisoned_add.remove(p.col())
                                 }
                               @ontology.FieldPatchKind::AddDelta(delta~) =>
                                 if born_pk_opt is Some(_) ||
                                   !expr_uses_target_pk(delta) {
-                                  vals[p.col()] = eval_expr_checked(
+                                  let dv = eval_expr_checked(
                                     pre_empty_view,
                                     delta,
                                     row_ectx,
                                     target_div_scale~,
                                   )
+                                  let cur_v = vals
+                                    .get(p.col())
+                                    .unwrap_or(@driver.SqlValue::Null)
+                                  let (nv, np) = apply_add_delta_value(
+                                    cur_v,
+                                    dv,
+                                    poisoned_add.contains(p.col()),
+                                  )
+                                  vals[p.col()] = nv
+                                  if np {
+                                    poisoned_add[p.col()] = true
+                                  } else {
+                                    poisoned_add.remove(p.col())
+                                  }
                                 }
-                              @ontology.FieldPatchKind::SetState(state~) =>
+                              @ontology.FieldPatchKind::SetState(state~) => {
                                 vals[p.col()] = @driver.SqlValue::Text(state)
+                                poisoned_add.remove(p.col())
+                              }
                             }
                           }
                           for nd in nat_defs {
@@ -4835,14 +4922,26 @@ async fn Engine::execute_dispatch_body_in_tx(
             | @ontology.PolicyExpr::DenyAll
             | @ontology.PolicyExpr::OnlyToExclude => ()
             @ontology.PolicyExpr::Predicate(expr) =>
-              binder.bind_expr_params(expr, input, param_types)
+              binder.bind_expr_params(
+                expr,
+                input,
+                param_types,
+                col_types=self.col_types,
+                inferred_ty=Some(@ontology.ColumnValueType::Bool),
+              )
             @ontology.PolicyExpr::OnlyBy(col~) => {
               let v = input.params.get(col).unwrap_or(@driver.SqlValue::Null)
               let _ = binder.bind_value(col, v, hint_ty=param_types.get(col))
             }
             @ontology.PolicyExpr::IsLive(subject_expr~, ..)
             | @ontology.PolicyExpr::IsLiveEntity(subject_expr~, ..) =>
-              binder.bind_expr_params(subject_expr, input, param_types)
+              binder.bind_expr_params(
+                subject_expr,
+                input,
+                param_types,
+                col_types=self.col_types,
+                inferred_ty=Some(@ontology.ColumnValueType::Text),
+              )
             @ontology.PolicyExpr::And(a, b) | @ontology.PolicyExpr::Or(a, b) => {
               bind_outcome_policy_params(a)
               bind_outcome_policy_params(b)
@@ -5237,7 +5336,13 @@ async fn Engine::enforce_caller_policy_in_tx(
       @ontology.PolicyExpr::AllowAll => "TRUE"
       @ontology.PolicyExpr::DenyAll => "FALSE"
       @ontology.PolicyExpr::Predicate(expr) => {
-        binder.bind_expr_params(expr, input, param_types)
+        binder.bind_expr_params(
+          expr,
+          input,
+          param_types,
+          col_types=self.col_types,
+          inferred_ty=Some(@ontology.ColumnValueType::Bool),
+        )
         @sql_compiler.compile_expr_sql(
           expr,
           table_alias~,
@@ -5265,7 +5370,13 @@ async fn Engine::enforce_caller_policy_in_tx(
         "EXISTS (SELECT 1 FROM \{tbl} AS _hp WHERE (\{inner}) IS TRUE)"
       }
       @ontology.PolicyExpr::IsLive(subject_expr~, ..) => {
-        binder.bind_expr_params(subject_expr, input, param_types)
+        binder.bind_expr_params(
+          subject_expr,
+          input,
+          param_types,
+          col_types=self.col_types,
+          inferred_ty=Some(@ontology.ColumnValueType::Text),
+        )
         let s = @sql_compiler.compile_expr_sql(
           subject_expr,
           table_alias~,
@@ -5299,7 +5410,13 @@ async fn Engine::enforce_caller_policy_in_tx(
         live_col~,
         live_states~,
       ) => {
-        binder.bind_expr_params(subject_expr, input, param_types)
+        binder.bind_expr_params(
+          subject_expr,
+          input,
+          param_types,
+          col_types=self.col_types,
+          inferred_ty=Some(@ontology.ColumnValueType::Text),
+        )
         let s = @sql_compiler.compile_expr_sql(
           subject_expr,
           table_alias~,

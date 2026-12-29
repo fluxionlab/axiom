@@ -5,11 +5,17 @@ priv struct MemState {
   tables : Map[String, Map[String, Map[String, @driver.SqlValue]]]
   scoped_entities : Map[String, Bool]
   s0_ref : MemState?
+  null_poisoned_add_cols : Map[(String, String, String), Bool]
 }
 
 ///|
 fn MemState::new() -> MemState {
-  { tables: Map([]), scoped_entities: Map([]), s0_ref: None, }
+  {
+    tables: Map([]),
+    scoped_entities: Map([]),
+    s0_ref: None,
+    null_poisoned_add_cols: Map([]),
+  }
 }
 
 ///|
@@ -30,11 +36,20 @@ fn MemState::clone(self : MemState) -> MemState {
   for k, v in self.scoped_entities {
     scoped_copy[k] = v
   }
+  let poisoned_copy : Map[(String, String, String), Bool] = Map([])
+  for k, v in self.null_poisoned_add_cols {
+    poisoned_copy[k] = v
+  }
   let orig_s0 : MemState? = match self.s0_ref {
     Some(r) => Some(r)
     None => Some(self)
   }
-  { tables: out, scoped_entities: scoped_copy, s0_ref: orig_s0, }
+  {
+    tables: out,
+    scoped_entities: scoped_copy,
+    s0_ref: orig_s0,
+    null_poisoned_add_cols: poisoned_copy,
+  }
 }
 
 ///|
@@ -1397,6 +1412,8 @@ fn eval_binary_op(
           Some(a.compare(b))
         (@driver.SqlValue::Text(a), @driver.SqlValue::Text(b)) =>
           Some(a.lexical_compare(b))
+        (@driver.SqlValue::Bool(a), @driver.SqlValue::Bool(b)) =>
+          Some(if a == b { 0 } else if !a && b { -1 } else { 1 })
         _ =>
           match (sql_value_as_decimal_pair(lv), sql_value_as_decimal_pair(rv)) {
             (Some((ua, sa)), Some((ub, sb))) =>
@@ -1418,12 +1435,20 @@ fn eval_binary_op(
           )
       }
     }
-    @ontology.BinaryOp::Min =>
+    @ontology.BinaryOp::Min => {
+      if lv.is_null() {
+        return rv
+      }
+      if rv.is_null() {
+        return lv
+      }
       match (lv, rv) {
         (@driver.SqlValue::Int(a), @driver.SqlValue::Int(b)) =>
           @driver.SqlValue::Int(if a < b { a } else { b })
         (@driver.SqlValue::Text(a), @driver.SqlValue::Text(b)) =>
           @driver.SqlValue::Text(if a.lexical_compare(b) <= 0 { a } else { b })
+        (@driver.SqlValue::Bool(a), @driver.SqlValue::Bool(b)) =>
+          @driver.SqlValue::Bool(a && b)
         _ =>
           match (sql_value_as_decimal_pair(lv), sql_value_as_decimal_pair(rv)) {
             (Some((ua, sa)), Some((ub, sb))) =>
@@ -1435,12 +1460,21 @@ fn eval_binary_op(
             _ => @driver.SqlValue::Null
           }
       }
-    @ontology.BinaryOp::Max =>
+    }
+    @ontology.BinaryOp::Max => {
+      if lv.is_null() {
+        return rv
+      }
+      if rv.is_null() {
+        return lv
+      }
       match (lv, rv) {
         (@driver.SqlValue::Int(a), @driver.SqlValue::Int(b)) =>
           @driver.SqlValue::Int(if a > b { a } else { b })
         (@driver.SqlValue::Text(a), @driver.SqlValue::Text(b)) =>
           @driver.SqlValue::Text(if a.lexical_compare(b) >= 0 { a } else { b })
+        (@driver.SqlValue::Bool(a), @driver.SqlValue::Bool(b)) =>
+          @driver.SqlValue::Bool(a || b)
         _ =>
           match (sql_value_as_decimal_pair(lv), sql_value_as_decimal_pair(rv)) {
             (Some((ua, sa)), Some((ub, sb))) =>
@@ -1452,6 +1486,7 @@ fn eval_binary_op(
             _ => @driver.SqlValue::Null
           }
       }
+    }
     _ => @driver.SqlValue::Null
   }
 }

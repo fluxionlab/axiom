@@ -473,6 +473,7 @@ pub fn compile_set_update_with_change_op(
   return_old_watch_cols~ : ReadOnlyArray[(String, Int32)] = ReadOnlyArray::from_array([],
   ),
   ivm_has_old_watch_json~ : Bool = false,
+  extra_old_match_col~ : String? = None,
 ) -> SqlPlanOp {
   let cols = non_derived_columns(spec)
   let tbl = quote_pg_ident(spec.name())
@@ -545,7 +546,11 @@ pub fn compile_set_update_with_change_op(
       wrote_any = true
     }
   }
-  buf.write_string(" RETURNING \{ret_upd})")
+  let extra_ret = match extra_old_match_col {
+    Some(mcol) => ", OLD.\{quote_pg_ident(mcol)}::text AS _old_match_col"
+    None => ""
+  }
+  buf.write_string(" RETURNING \{ret_upd}\{extra_ret})")
   if spec.record_changes() && vals_upd.length() > 0 {
     buf.write_string(
       ", chg AS (INSERT INTO \"_Change_\" (\"tx_id\", \"layer\", \"entity\", \"row_id\", \"col_name\", \"old_val\", \"new_val\") SELECT $1::bigint, $2::integer, \{ent_lit}, u._row_id, c.col_name, c.old_val, c.new_val FROM upd AS u CROSS JOIN LATERAL (VALUES \{vals_upd}) AS c(col_name, old_val, new_val) WHERE c.old_val IS DISTINCT FROM c.new_val)",

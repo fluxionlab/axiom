@@ -2659,3 +2659,59 @@ test "hardening_def_c2_02 sql_compiler: compile_plan emits additive sum SQL for 
   }
   assert_true(found_a)
 }
+
+///|
+test "phase3_r2_b07_expr_is_text_param_slots: Param/ArgField ::text uses || while ::text[] and ::bigint stay +" {
+  let col_types : Map[@ontology.ColRef, @ontology.ColumnValueType] = Map([])
+  // Scalar ::text param -> ||
+  let slots_txt : Map[String, String] = Map([
+    ("p1", "($1::text)"),
+    ("p2", "$2::text"),
+    ("arg:a1", "($3::text)"),
+    ("arr", "$4::text[]"),
+    ("num", "($5::bigint)"),
+  ])
+  let s_pp = @sql_compiler.compile_expr_sql(
+    @ontology.Expr::Binary(
+      @ontology.BinaryOp::Add,
+      @ontology.Expr::Param("p1"),
+      @ontology.Expr::Param("p2"),
+    ),
+    col_types~,
+    param_slots=slots_txt,
+  )
+  assert_true(s_pp.contains("||"))
+  let s_arg = @sql_compiler.compile_expr_sql(
+    @ontology.Expr::Binary(
+      @ontology.BinaryOp::Add,
+      @ontology.Expr::ArgField("a1"),
+      @ontology.Expr::LitInt(1L),
+    ),
+    col_types~,
+    param_slots=slots_txt,
+  )
+  assert_true(s_arg.contains("||"))
+  // ::text[] MUST NOT trigger text concatenation
+  let s_arr = @sql_compiler.compile_expr_sql(
+    @ontology.Expr::Binary(
+      @ontology.BinaryOp::Add,
+      @ontology.Expr::Param("arr"),
+      @ontology.Expr::LitInt(1L),
+    ),
+    col_types~,
+    param_slots=slots_txt,
+  )
+  assert_false(s_arr.contains("||"))
+  // ::bigint stays numeric +
+  let s_num = @sql_compiler.compile_expr_sql(
+    @ontology.Expr::Binary(
+      @ontology.BinaryOp::Add,
+      @ontology.Expr::Param("num"),
+      @ontology.Expr::LitInt(5L),
+    ),
+    col_types~,
+    param_slots=slots_txt,
+  )
+  assert_false(s_num.contains("||"))
+  assert_true(s_num.contains(" + "))
+}

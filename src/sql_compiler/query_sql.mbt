@@ -427,6 +427,7 @@ fn expr_is_text_with_joins(
   expr : @ontology.Expr,
   col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
   join_entities : Map[String, String],
+  param_slots : Map[String, String],
 ) -> Bool {
   match expr {
     @ontology.Expr::JoinCol(join_alias~, col~) =>
@@ -442,7 +443,17 @@ fn expr_is_text_with_joins(
           None => false
         }
       }
-    _ => expr_is_text(expr, col_types)
+    @ontology.Expr::Binary(@ontology.BinaryOp::Add, l, r)
+    | @ontology.Expr::Binary(@ontology.BinaryOp::Coalesce, l, r) =>
+      expr_is_text_with_joins(l, col_types, join_entities, param_slots) ||
+      expr_is_text_with_joins(r, col_types, join_entities, param_slots)
+    @ontology.Expr::IfElse(then_expr~, else_expr~, ..) =>
+      expr_is_text_with_joins(then_expr, col_types, join_entities, param_slots) ||
+      expr_is_text_with_joins(else_expr, col_types, join_entities, param_slots)
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) =>
+      expr_is_text_with_joins(col_expr, col_types, join_entities, param_slots) ||
+      expr_is_text_with_joins(fallback, col_types, join_entities, param_slots)
+    _ => expr_is_text(expr, col_types, param_slots)
   }
 }
 
@@ -659,8 +670,8 @@ fn compile_query_predicate_sql(
           }
           let is_txt = is_ord &&
             (
-              expr_is_text_with_joins(l, col_types, join_entities) ||
-              expr_is_text_with_joins(r, col_types, join_entities)
+              expr_is_text_with_joins(l, col_types, join_entities, param_slots) ||
+              expr_is_text_with_joins(r, col_types, join_entities, param_slots)
             )
           let cmp_op = match op {
             @ontology.BinaryOp::Eq => "="

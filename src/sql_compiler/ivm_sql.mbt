@@ -2780,11 +2780,18 @@ fn compile_plan_time_stmt_to_split_branches(
 ) -> Unit {
   match stmt {
     @ontology.TransitionStmt::Patch(patches) => {
-      let set_assigns : Array[(String, String)] = []
-      let add_assigns : Array[(String, String)] = []
+      let col_order : Array[String] = []
+      let col_seen : Map[String, Bool] = Map([])
+      let set_base : Map[String, String] = Map([])
+      let add_deltas : Map[String, Array[String]] = Map([])
       for p in patches {
+        let col = p.col()
+        if !col_seen.contains(col) {
+          col_seen[col] = true
+          col_order.push(col)
+        }
         let target_div_scale = match
-          col_types.get(@ontology.ColRef::new(p.entity(), p.col())) {
+          col_types.get(@ontology.ColRef::new(p.entity(), col)) {
           Some(@ontology.ColumnValueType::Decimal(scale~, ..)) => Some(scale)
           _ => None
         }
@@ -2798,7 +2805,8 @@ fn compile_plan_time_stmt_to_split_branches(
               param_slots~,
               target_div_scale~,
             )
-            set_assigns.push((p.col(), rhs))
+            set_base[col] = rhs
+            add_deltas.remove(col)
           }
           @ontology.FieldPatchKind::AddDelta(delta~) => {
             let d = compile_expr_sql(
@@ -2809,10 +2817,49 @@ fn compile_plan_time_stmt_to_split_branches(
               param_slots~,
               target_div_scale~,
             )
-            add_assigns.push((p.col(), d))
+            match add_deltas.get(col) {
+              Some(ds) => ds.push(d)
+              None => add_deltas[col] = [d]
+            }
           }
-          @ontology.FieldPatchKind::SetState(state~) =>
-            set_assigns.push((p.col(), quote_pg_literal(state)))
+          @ontology.FieldPatchKind::SetState(state~) => {
+            set_base[col] = quote_pg_literal(state)
+            add_deltas.remove(col)
+          }
+        }
+      }
+      let set_assigns : Array[(String, String)] = []
+      let add_assigns : Array[(String, String)] = []
+      for col in col_order {
+        match (set_base.get(col), add_deltas.get(col)) {
+          (Some(base), None) => set_assigns.push((col, base))
+          (Some(base), Some(ds)) => {
+            let expr_buf = StringBuilder()
+            expr_buf.write_string("(COALESCE((\{base}), 0)")
+            for d in ds {
+              expr_buf.write_string(" + (\{d})")
+            }
+            expr_buf.write_string(")")
+            set_assigns.push((col, expr_buf.to_string()))
+          }
+          (None, Some(ds)) => {
+            let sum_sql = if ds.length() == 1 {
+              ds[0]
+            } else {
+              let sbuf = StringBuilder()
+              sbuf.write_string("(")
+              for i = 0; i < ds.length(); i = i + 1 {
+                if i > 0 {
+                  sbuf.write_string(" + ")
+                }
+                sbuf.write_string("(\{ds[i]})")
+              }
+              sbuf.write_string(")")
+              sbuf.to_string()
+            }
+            add_assigns.push((col, sum_sql))
+          }
+          (None, None) => ()
         }
       }
       if set_assigns.length() > 0 || add_assigns.length() == 0 {

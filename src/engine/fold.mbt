@@ -1002,6 +1002,37 @@ fn compute_executed_pushed_cells(
 }
 
 ///|
+/// Commutative `AddDelta` accumulator matching PostgreSQL Mode C SQL
+/// `COALESCE(t."col", 0) + d1 + d2 + ...` (`R2-B-05`):
+/// - Unpoisoned `cur_v == Null` (initial `s0` NULL or after `SetVal(Null)`) starts at `0`,
+///   so `AddDelta(dv)` yields `dv` (or `Null` + poisoned if `dv` is `Null`).
+/// - Once poisoned by any `AddDelta(Null)` in the layer, subsequent `AddDelta` operations
+///   stay `Null` regardless of application order (cleared only by an explicit `SetVal`).
+fn apply_add_delta_value(
+  cur_v : @driver.SqlValue,
+  dv : @driver.SqlValue,
+  is_poisoned : Bool,
+) -> (@driver.SqlValue, Bool) {
+  if is_poisoned {
+    return (@driver.SqlValue::Null, true)
+  }
+  match (cur_v, dv) {
+    (_, @driver.SqlValue::Null) => (@driver.SqlValue::Null, true)
+    (@driver.SqlValue::Null, _) => (dv, false)
+    (@driver.SqlValue::Int(a), @driver.SqlValue::Int(b)) =>
+      (@driver.SqlValue::Int(a + b), false)
+    _ =>
+      match (sql_value_as_decimal_pair(cur_v), sql_value_as_decimal_pair(dv)) {
+        (Some((ua, sa)), Some((ub, sb))) => {
+          let (u, s) = decimal_add(ua, sa, ub, sb)
+          (@driver.SqlValue::decimal_from_unscaled(u, scale=s), false)
+        }
+        _ => (dv, false)
+      }
+  }
+}
+
+///|
 /// Applies a validated patch to `st`, enforcing target ownership, pure birth PK uniqueness,
 /// `from_states` / `valid_from_states`, `fact_init_cols` immutability on existing rows,
 /// `pure_add`, and `to_states`, returning `true` iff this patch genuinely entered `reached_state`.
@@ -1115,25 +1146,22 @@ fn apply_validated_effect(
           }
         }
         row[col] = v
+        st.null_poisoned_add_cols.remove((decl.target_ent, target_pk, col))
       }
       PatchOpVal::AddVal(dv) => {
-        let cur_v = row.get(col).unwrap_or(@driver.SqlValue::Int(0L))
-        let next_v = match (cur_v, dv) {
-          (_, @driver.SqlValue::Null) => @driver.SqlValue::Null
-          (@driver.SqlValue::Null, _) => dv
-          (@driver.SqlValue::Int(a), @driver.SqlValue::Int(b)) =>
-            @driver.SqlValue::Int(a + b)
-          _ =>
-            match
-              (sql_value_as_decimal_pair(cur_v), sql_value_as_decimal_pair(dv)) {
-              (Some((ua, sa)), Some((ub, sb))) => {
-                let (u, s) = decimal_add(ua, sa, ub, sb)
-                @driver.SqlValue::decimal_from_unscaled(u, scale=s)
-              }
-              _ => dv
-            }
-        }
+        let pkey = (decl.target_ent, target_pk, col)
+        let cur_v = row.get(col).unwrap_or(@driver.SqlValue::Null)
+        let (next_v, next_poison) = apply_add_delta_value(
+          cur_v,
+          dv,
+          st.null_poisoned_add_cols.contains(pkey),
+        )
         row[col] = next_v
+        if next_poison {
+          st.null_poisoned_add_cols[pkey] = true
+        } else {
+          st.null_poisoned_add_cols.remove(pkey)
+        }
       }
     }
   }
