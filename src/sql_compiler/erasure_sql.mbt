@@ -44,15 +44,11 @@ pub fn compile_subject_erased_guard_check_op(entity : String) -> SqlPlanOp {
 }
 
 ///|
-/// Collects all columns of `spec` participating in `UniqueCols`, `SymmetricUnique`,
-/// `KeyedProjection` natural keys (`_kp_nat_key`), or `NeqCols` / `col_a <> col_b` checks
-/// so `NOT NULL` `Personal` anonymization generates per-`(t."id", col_name)` unique values (`C-07`),
-/// AND runs deterministic BFS 2-coloring scoped to `target_personal_cols` (`R2-C-05`, `L-02`) to
-/// generate conflict-free SQL expressions for non-null `Personal Bool` columns under `NeqCols`.
-fn collect_erasure_unique_and_bool_coloring(
+/// Single-source collector of uniqueness-sensitive columns and undirected `NeqCols` /
+/// `TargetCol <> TargetCol` / `Not(Eq(...))` edges for one entity (`C-07`, `R2-C-05`, `DEF-C4-01`).
+fn collect_entity_erasure_unique_and_neq_edges(
   spec : @ontology.EntitySpec,
-  target_personal_cols : ReadOnlyArray[String],
-) -> (Map[String, Bool], Map[String, String]) {
+) -> (Map[String, Bool], Array[(String, String)]) {
   let needs_unique : Map[String, Bool] = Map([])
   let neq_edges : Array[(String, String)] = []
   for uq in spec.uniques() {
@@ -158,6 +154,22 @@ fn collect_erasure_unique_and_bool_coloring(
       @ontology.CheckConstraint::Predicate(expr~, ..) => scan_neq_expr(expr)
     }
   }
+  (needs_unique, neq_edges)
+}
+
+///|
+/// Collects all columns of `spec` participating in `UniqueCols`, `SymmetricUnique`,
+/// `KeyedProjection` natural keys (`_kp_nat_key`), or `NeqCols` / `col_a <> col_b` checks
+/// so `NOT NULL` `Personal` anonymization generates per-`(t."id", col_name)` unique values (`C-07`),
+/// AND runs deterministic BFS 2-coloring scoped to `target_personal_cols` (`R2-C-05`, `L-02`) to
+/// generate conflict-free SQL expressions for non-null `Personal Bool` columns under `NeqCols`.
+fn collect_erasure_unique_and_bool_coloring(
+  spec : @ontology.EntitySpec,
+  target_personal_cols : ReadOnlyArray[String],
+) -> (Map[String, Bool], Map[String, String]) {
+  let (needs_unique, neq_edges) = collect_entity_erasure_unique_and_neq_edges(
+    spec,
+  )
 
   // Deterministic BFS 2-coloring scoped strictly to `target_personal_cols` (`R2-C-05`, `L-02`)
   let bool_anon_sql : Map[String, String] = Map([])
@@ -576,7 +588,13 @@ fn append_conditional_derived_acc_resets(
 
 ///|
 /// Computes per-column connected-component touching path indices on the joint non-null
-/// `Personal Bool` `NeqCols` graph for `targets` (`R3-C-05`).
+/// `Personal Bool` `NeqCols` graph for `targets` (`R3-C-05`, `DEF-C4-01`):
+/// - Connected components are computed strictly over non-null erased `Personal Bool` vertices
+///   (never bridging two separate non-null components through a nullable `Personal Bool` vertex);
+/// - For each non-null component `C`, `comp_paths` includes every path owning a vertex `u in C`
+///   PLUS every path owning a directly adjacent nullable erased `Personal Bool` neighbor of `u`,
+///   so cross-path `(nullable=true, nullable=false)` self-trade rows fold to deterministic constants
+///   as soon as the component's own paths and its direct nullable erased neighbor paths all match.
 fn compute_multi_path_bool_component_paths(
   spec : @ontology.EntitySpec,
   targets : ReadOnlyArray[@plan.SubjectErasureTarget],
@@ -588,16 +606,19 @@ fn compute_multi_path_bool_component_paths(
   let owner_idx : Map[String, Int32] = Map([])
   let erased_nonnull_bools : Array[String] = []
   let erased_nonnull_set : Map[String, Bool] = Map([])
+  let erased_nullable_bool_set : Map[String, Bool] = Map([])
   for ti = 0; ti < targets.length(); ti = ti + 1 {
     for cname in targets[ti].personal_cols {
       owner_idx[cname] = ti
       match col_by_name.get(cname) {
         Some(cdecl) =>
-          if !cdecl.nullable &&
-            cdecl.value_type == @ontology.ColumnValueType::Bool &&
-            !erased_nonnull_set.contains(cname) {
-            erased_nonnull_set[cname] = true
-            erased_nonnull_bools.push(cname)
+          if cdecl.value_type == @ontology.ColumnValueType::Bool {
+            if cdecl.nullable {
+              erased_nullable_bool_set[cname] = true
+            } else if !erased_nonnull_set.contains(cname) {
+              erased_nonnull_set[cname] = true
+              erased_nonnull_bools.push(cname)
+            }
           }
         None => ()
       }
@@ -608,84 +629,34 @@ fn compute_multi_path_bool_component_paths(
   }
   erased_nonnull_bools.sort_by(String::lexical_compare)
   let adj : Map[String, Array[String]] = Map([])
+  let nullable_erased_adj : Map[String, Array[String]] = Map([])
   for b in erased_nonnull_bools {
     adj[b] = []
+    nullable_erased_adj[b] = []
   }
-  fn add_neq_edge(ca : String, cb : String) -> Unit {
-    if ca != cb &&
-      erased_nonnull_set.contains(ca) &&
-      erased_nonnull_set.contains(cb) {
+  let (_, neq_edges) = collect_entity_erasure_unique_and_neq_edges(spec)
+  for edge in neq_edges {
+    let (ca, cb) = edge
+    if ca == cb {
+      continue
+    }
+    let a_nn = erased_nonnull_set.contains(ca)
+    let b_nn = erased_nonnull_set.contains(cb)
+    if a_nn && b_nn {
       if !adj[ca].contains(cb) {
         adj[ca].push(cb)
       }
       if !adj[cb].contains(ca) {
         adj[cb].push(ca)
       }
-    }
-  }
-  fn scan_expr(expr : @ontology.Expr) -> Unit {
-    match expr {
-      @ontology.Expr::Binary(@ontology.BinaryOp::Neq, lhs, rhs) =>
-        match (lhs, rhs) {
-          (
-            @ontology.Expr::TargetCol(col=ca, ..),
-            @ontology.Expr::TargetCol(col=cb, ..),
-          ) => add_neq_edge(ca, cb)
-          _ => {
-            scan_expr(lhs)
-            scan_expr(rhs)
-          }
-        }
-      @ontology.Expr::Unary(
-        @ontology.UnaryOp::Not,
-        @ontology.Expr::Binary(@ontology.BinaryOp::Eq, lhs, rhs),
-      ) =>
-        match (lhs, rhs) {
-          (
-            @ontology.Expr::TargetCol(col=ca, ..),
-            @ontology.Expr::TargetCol(col=cb, ..),
-          ) => add_neq_edge(ca, cb)
-          _ => {
-            scan_expr(lhs)
-            scan_expr(rhs)
-          }
-        }
-      @ontology.Expr::Binary(_, lhs, rhs) => {
-        scan_expr(lhs)
-        scan_expr(rhs)
+    } else if a_nn && erased_nullable_bool_set.contains(cb) {
+      if !nullable_erased_adj[ca].contains(cb) {
+        nullable_erased_adj[ca].push(cb)
       }
-      @ontology.Expr::Unary(_, inner) => scan_expr(inner)
-      @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
-        scan_expr(cond)
-        scan_expr(then_expr)
-        scan_expr(else_expr)
+    } else if b_nn && erased_nullable_bool_set.contains(ca) {
+      if !nullable_erased_adj[cb].contains(ca) {
+        nullable_erased_adj[cb].push(ca)
       }
-      @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
-        scan_expr(col_expr)
-        scan_expr(fallback)
-      }
-      @ontology.Expr::RoundDiv(lhs~, rhs~, ..) => {
-        scan_expr(lhs)
-        scan_expr(rhs)
-      }
-      @ontology.Expr::JsonObject(fields~) =>
-        for kv in fields {
-          scan_expr(kv.1)
-        }
-      @ontology.Expr::InParam(expr~, ..)
-      | @ontology.Expr::NotInParam(expr~, ..) => scan_expr(expr)
-      @ontology.Expr::StartsWith(expr~, prefix~) => {
-        scan_expr(expr)
-        scan_expr(prefix)
-      }
-      _ => ()
-    }
-  }
-  for chk in spec.checks() {
-    match chk {
-      @ontology.CheckConstraint::NeqCols(col_a~, col_b~, ..) =>
-        add_neq_edge(col_a, col_b)
-      @ontology.CheckConstraint::Predicate(expr~, ..) => scan_expr(expr)
     }
   }
   let visited : Map[String, Bool] = Map([])
@@ -700,17 +671,25 @@ fn compute_multi_path_bool_component_paths(
     let comp_nodes : Array[String] = []
     let comp_paths : Array[Int32] = []
     let path_seen : Map[Int32, Bool] = Map([])
+    fn add_path(ti : Int32) -> Unit {
+      if !path_seen.contains(ti) {
+        path_seen[ti] = true
+        comp_paths.push(ti)
+      }
+    }
     while head < queue.length() {
       let u = queue[head]
       head = head + 1
       comp_nodes.push(u)
       match owner_idx.get(u) {
-        Some(ti) =>
-          if !path_seen.contains(ti) {
-            path_seen[ti] = true
-            comp_paths.push(ti)
-          }
+        Some(ti) => add_path(ti)
         None => ()
+      }
+      for nb in nullable_erased_adj[u] {
+        match owner_idx.get(nb) {
+          Some(tj) => add_path(tj)
+          None => ()
+        }
       }
       for w in adj[u] {
         if !visited.contains(w) {

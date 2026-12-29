@@ -848,3 +848,220 @@ async test "phase4_r3_c05_pg: merged atomic multi-path erasure destroys self-tra
     @driver.DatabaseDriver::rollback(pg, gtx)
   })
 }
+
+///|
+priv enum P4C05NbUser {
+  Witness
+}
+
+///|
+priv enum P4C05NbDeal {
+  Witness
+}
+
+///|
+async test "phase4_r3_c05_pg_def_c4_01: cross-path nullable+non-null NeqCols/Predicate self-trade & 3-path (u1, u1, u2) partial self-trade destroy bits with 0 Seq Scan" {
+  let (auth_u, ent_u, (u_em, _u_st)) = @ontology.define_entity(
+    P4C05NbUser::Witness,
+    "p4c05_nb_user",
+    fn(m) {
+      let em = m.registered_personal_string(
+        "email",
+        subject_entity="p4c05_nb_user",
+        subject_path=["id"],
+      )
+      let st = m.state_col("state", states=["active"], initial_states=["active"])
+      (em, st)
+    },
+  )
+  let (auth_d, _ent_d, (d_b, d_s, d_a, d_bf, d_sf, d_af)) = @ontology.define_entity(
+    P4C05NbDeal::Witness,
+    "p4c05_nb_deal",
+    fn(m) {
+      let b = m.fact_ref(ent_u, "buyer_id")
+      let s = m.fact_ref(ent_u, "seller_id")
+      let a = m.fact_ref(ent_u, "arbiter_id")
+      // Nullable buyer_flag bridges two distinct non-null Bool columns (seller_flag on seller_id, arbiter_flag on arbiter_id)
+      let bf = m.registered_personal_bool(
+        "buyer_flag",
+        subject_entity="p4c05_nb_user",
+        subject_path=["buyer_id"],
+        nullable=true,
+      )
+      let sf = m.registered_personal_bool(
+        "seller_flag",
+        subject_entity="p4c05_nb_user",
+        subject_path=["seller_id"],
+        nullable=false,
+      )
+      let af = m.registered_personal_bool(
+        "arbiter_flag",
+        subject_entity="p4c05_nb_user",
+        subject_path=["arbiter_id"],
+        nullable=false,
+      )
+      (b, s, a, bf, sf, af)
+    },
+  )
+  let _ = (u_em, d_b, d_s, d_a, d_bf, d_sf, d_af)
+
+  // Cover BOTH CheckConstraint::NeqCols AND CheckConstraint::Predicate (`Not(Eq(...))`)
+  let plan = @plan.compile_modules([
+    @ontology.SchemaModule::new("m_p4c05_nb_pg", entities=[
+      auth_u.build_spec(),
+      auth_d.build_spec(checks=[
+        @ontology.CheckConstraint::NeqCols(
+          name="chk_p4c05_nb_bs",
+          col_a="buyer_flag",
+          col_b="seller_flag",
+        ),
+        @ontology.CheckConstraint::Predicate(
+          name="chk_p4c05_nb_ba_pred",
+          expr=@ontology.Expr::Unary(
+            @ontology.UnaryOp::Not,
+            @ontology.Expr::Binary(
+              @ontology.BinaryOp::Eq,
+              @ontology.Expr::TargetCol(
+                entity="p4c05_nb_deal",
+                col="buyer_flag",
+              ),
+              @ontology.Expr::TargetCol(
+                entity="p4c05_nb_deal",
+                col="arbiter_flag",
+              ),
+            ),
+          ),
+        ),
+      ]),
+    ]),
+  ])
+
+  @driver.with_isolated_pg_db("p4_r3_c05_def_c4_01", async fn(pg) {
+    let eng = @engine.Engine::open(pg, plan)
+
+    p4s21_exec(
+      pg,
+      "INSERT INTO \"p4c05_nb_user\" (\"id\", \"email\", \"state\") VALUES ('u1', 'u1@test', 'active'), ('u2', 'u2@test', 'active')",
+      [],
+    )
+    // Rows covering:
+    // 1. 2-of-3 partial self-trade (u1, u1, u2) orientation (TRUE, FALSE, FALSE) -> buyer=NULL, seller=FALSE, arbiter=FALSE (u2 preserved)
+    // 2. 2-of-3 partial self-trade (u1, u1, u2) orientation (FALSE, TRUE, TRUE)  -> buyer=NULL, seller=FALSE (bit destroyed!), arbiter=TRUE (u2 preserved!)
+    // 3. 3-of-3 full self-trade (u1, u1, u1) orientation (FALSE, TRUE, TRUE)     -> buyer=NULL, seller=FALSE, arbiter=FALSE (both Predicate & NeqCols bits destroyed!)
+    // 4. 2-of-3 Predicate partial self-trade (u1, u2, u1) orientation (FALSE, TRUE, TRUE) -> buyer=NULL, seller=TRUE (u2 preserved), arbiter=FALSE (Predicate bit destroyed!)
+    // 5. Non-self-trade (u2, u1, u2) orientation (FALSE, TRUE, TRUE)             -> buyer=FALSE (u2 preserved), seller=TRUE (NOT FALSE), arbiter=TRUE (u2 preserved)
+    // 6. Non-self-trade (u1, u2, u2) orientation (TRUE, FALSE, FALSE)            -> buyer=NULL, seller=FALSE (u2 preserved), arbiter=FALSE (u2 preserved)
+    p4s21_exec(
+      pg,
+      "INSERT INTO \"p4c05_nb_deal\" (\"id\", \"buyer_id\", \"seller_id\", \"arbiter_id\", \"buyer_flag\", \"seller_flag\", \"arbiter_flag\") VALUES " +
+      "('r1_part_tf', 'u1', 'u1', 'u2', TRUE, FALSE, FALSE), " +
+      "('r2_part_ft', 'u1', 'u1', 'u2', FALSE, TRUE, TRUE), " +
+      "('r3_full_ft', 'u1', 'u1', 'u1', FALSE, TRUE, TRUE), " +
+      "('r4_pred_ft', 'u1', 'u2', 'u1', FALSE, TRUE, TRUE), " +
+      "('r5_cpty_s',  'u2', 'u1', 'u2', FALSE, TRUE, TRUE), " +
+      "('r6_cpty_b',  'u1', 'u2', 'u2', TRUE, FALSE, FALSE)",
+      [],
+    )
+
+    let erase_res = eng.erase_subject(
+      subject_entity="p4c05_nb_user",
+      subject_id="u1",
+      now_ms=2000L,
+    )
+    assert_true(erase_res.subject_found)
+    assert_eq(erase_res.business_tables_erased, 2)
+
+    let rows = p4s21_query(
+      pg,
+      "SELECT \"id\", \"buyer_flag\", \"seller_flag\", \"arbiter_flag\", \"_version\" FROM \"p4c05_nb_deal\" ORDER BY \"id\" COLLATE \"C\" ASC",
+      [],
+    )
+    assert_eq(rows.length(), 6)
+
+    // r1_part_tf: (u1, u1, u2) (T, F, F) -> (NULL, FALSE, FALSE), _version=2
+    assert_eq(rows[0].get_at(0), Some(@driver.SqlValue::Text("r1_part_tf")))
+    assert_eq(rows[0].get_at(1), Some(@driver.SqlValue::Null))
+    assert_eq(rows[0].get_at(2), Some(@driver.SqlValue::Bool(false)))
+    assert_eq(rows[0].get_at(3), Some(@driver.SqlValue::Bool(false)))
+    assert_eq(rows[0].get_at(4), Some(@driver.SqlValue::Int(2L)))
+
+    // r2_part_ft: (u1, u1, u2) (F, T, T) -> (NULL, FALSE [bit destroyed!], TRUE [u2 preserved!]), _version=2
+    assert_eq(rows[1].get_at(0), Some(@driver.SqlValue::Text("r2_part_ft")))
+    assert_eq(rows[1].get_at(1), Some(@driver.SqlValue::Null))
+    assert_eq(rows[1].get_at(2), Some(@driver.SqlValue::Bool(false)))
+    assert_eq(rows[1].get_at(3), Some(@driver.SqlValue::Bool(true)))
+    assert_eq(rows[1].get_at(4), Some(@driver.SqlValue::Int(2L)))
+
+    // r3_full_ft: (u1, u1, u1) (F, T, T) -> (NULL, FALSE, FALSE), _version=2
+    assert_eq(rows[2].get_at(0), Some(@driver.SqlValue::Text("r3_full_ft")))
+    assert_eq(rows[2].get_at(1), Some(@driver.SqlValue::Null))
+    assert_eq(rows[2].get_at(2), Some(@driver.SqlValue::Bool(false)))
+    assert_eq(rows[2].get_at(3), Some(@driver.SqlValue::Bool(false)))
+    assert_eq(rows[2].get_at(4), Some(@driver.SqlValue::Int(2L)))
+
+    // r4_pred_ft: (u1, u2, u1) (F, T, T) -> (NULL, TRUE [u2 preserved!], FALSE [Predicate bit destroyed!]), _version=2
+    assert_eq(rows[3].get_at(0), Some(@driver.SqlValue::Text("r4_pred_ft")))
+    assert_eq(rows[3].get_at(1), Some(@driver.SqlValue::Null))
+    assert_eq(rows[3].get_at(2), Some(@driver.SqlValue::Bool(true)))
+    assert_eq(rows[3].get_at(3), Some(@driver.SqlValue::Bool(false)))
+    assert_eq(rows[3].get_at(4), Some(@driver.SqlValue::Int(2L)))
+
+    // r5_cpty_s: (u2, u1, u2) (F, T, T) -> (FALSE [u2 preserved], TRUE [NOT u2's FALSE], TRUE [u2 preserved]), _version=2
+    assert_eq(rows[4].get_at(0), Some(@driver.SqlValue::Text("r5_cpty_s")))
+    assert_eq(rows[4].get_at(1), Some(@driver.SqlValue::Bool(false)))
+    assert_eq(rows[4].get_at(2), Some(@driver.SqlValue::Bool(true)))
+    assert_eq(rows[4].get_at(3), Some(@driver.SqlValue::Bool(true)))
+    assert_eq(rows[4].get_at(4), Some(@driver.SqlValue::Int(2L)))
+
+    // r6_cpty_b: (u1, u2, u2) (T, F, F) -> (NULL, FALSE [u2 preserved], FALSE [u2 preserved]), _version=2
+    assert_eq(rows[5].get_at(0), Some(@driver.SqlValue::Text("r6_cpty_b")))
+    assert_eq(rows[5].get_at(1), Some(@driver.SqlValue::Null))
+    assert_eq(rows[5].get_at(2), Some(@driver.SqlValue::Bool(false)))
+    assert_eq(rows[5].get_at(3), Some(@driver.SqlValue::Bool(false)))
+    assert_eq(rows[5].get_at(4), Some(@driver.SqlValue::Int(2L)))
+
+    // 5,000-row EXPLAIN (COSTS OFF) under force_generic_plan: 0 Seq Scan on business table!
+    p4s21_exec(
+      pg,
+      "INSERT INTO \"p4c05_nb_user\" (\"id\", \"email\", \"state\") SELECT 'bg_u_' || lpad(g::text, 5, '0'), 'e_' || g::text, 'active' FROM generate_series(1, 5000) AS g",
+      [],
+    )
+    p4s21_exec(
+      pg,
+      "INSERT INTO \"p4c05_nb_deal\" (\"id\", \"buyer_id\", \"seller_id\", \"arbiter_id\", \"buyer_flag\", \"seller_flag\", \"arbiter_flag\") SELECT 'bg_d_' || lpad(g::text, 5, '0'), 'bg_u_' || lpad(g::text, 5, '0'), 'bg_u_' || lpad(((g % 5000) + 1)::text, 5, '0'), 'bg_u_' || lpad((((g + 1) % 5000) + 1)::text, 5, '0'), TRUE, FALSE, FALSE FROM generate_series(1, 5000) AS g",
+      [],
+    )
+    p4s21_exec(pg, "ANALYZE", [])
+    let erase_ops = eng.compile_erase_subject_sql("p4c05_nb_user")
+    let gtx = @driver.DatabaseDriver::begin_transaction(
+      pg,
+      @driver.IsolationLevel::ReadCommitted,
+    )
+    let _ = gtx.execute("SET LOCAL plan_cache_mode = force_generic_plan", [])
+    for op in erase_ops {
+      match op {
+        @sql_compiler.SqlPlanOp::SubjectEraseTable(entity="p4c05_nb_deal", sql~) => {
+          let ex_rows = gtx.query("EXPLAIN (COSTS OFF) " + sql, [
+            @driver.SqlValue::Text("bg_u_00001"),
+          ])
+          let pbuf = StringBuilder()
+          for r in ex_rows {
+            match r.get_at(0) {
+              Some(@driver.SqlValue::Text(line)) =>
+                pbuf.write_string(line + "\n")
+              _ => ()
+            }
+          }
+          let plan_text = pbuf.to_string()
+          if plan_text.contains("Seq Scan") {
+            fail(
+              "Seq Scan detected in EXPLAIN on p4c05_nb_deal!\nSQL: \{sql}\nPLAN:\n\{plan_text}",
+            )
+          }
+        }
+        _ => ()
+      }
+    }
+    @driver.DatabaseDriver::rollback(pg, gtx)
+  })
+}
