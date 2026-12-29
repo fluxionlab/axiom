@@ -1354,14 +1354,13 @@ pub fn compile_modules(
 
   // Pass 4: Per-interaction abstract layer simulation, dual-window SCC saturation, & collision/order checks.
   let interaction_layer_plans : Array[Array[CompiledLayerPlan]] = []
-  let interaction_layer_decls : Array[Array[Array[NormDecl]]] = []
   let interaction_checks_visited : Array[Int32] = []
   let interaction_touched : Array[Array[String]] = []
   let interaction_reachable_rules : Array[Array[NormDecl]] = []
   let mut total_checks = 0
 
   for i_idx = 0; i_idx < ctx.all_interactions.length(); i_idx = i_idx + 1 {
-    let (lplans, visited, touched, reach_rules, ldecls) = simulate_interaction_layers(
+    let (lplans, visited, touched, reach_rules, _ldecls) = simulate_interaction_layers(
       ctx,
       interaction_norm_actions[i_idx],
       norm_rules,
@@ -1370,7 +1369,6 @@ pub fn compile_modules(
       closure_map,
     )
     interaction_layer_plans.push(lplans)
-    interaction_layer_decls.push(ldecls)
     interaction_checks_visited.push(visited)
     interaction_touched.push(touched)
     interaction_reachable_rules.push(reach_rules)
@@ -1379,14 +1377,13 @@ pub fn compile_modules(
 
   // Pass 4b: Simulate synthetic timer target actions through the exact same layered collision/SCC checker.
   let timer_syn_layers : Map[String, Array[CompiledLayerPlan]] = Map([])
-  let timer_syn_layer_decls : Map[String, Array[Array[NormDecl]]] = Map([])
   let timer_syn_checks : Map[String, Int32] = Map([])
   let timer_syn_touched : Map[String, Array[String]] = Map([])
   let timer_syn_reach : Map[String, Array[NormDecl]] = Map([])
   for tt in timer_targets {
     match tt.synthetic {
       Some((_, norm_act)) => {
-        let (lplans, visited, touched, reach_rules, ldecls) = simulate_interaction_layers(
+        let (lplans, visited, touched, reach_rules, _ldecls) = simulate_interaction_layers(
           ctx,
           [norm_act],
           norm_rules,
@@ -1395,7 +1392,6 @@ pub fn compile_modules(
           closure_map,
         )
         timer_syn_layers[tt.timer_name] = lplans
-        timer_syn_layer_decls[tt.timer_name] = ldecls
         timer_syn_checks[tt.timer_name] = visited
         timer_syn_touched[tt.timer_name] = touched
         timer_syn_reach[tt.timer_name] = reach_rules
@@ -1434,7 +1430,8 @@ pub fn compile_modules(
     extra_serializable_decls=extra_ser_decls,
   )
 
-  // Pass 6: Table-level lock/write graph `G_tbl` & SCC advisory gates (`D-03`, `N-04`).
+  // Pass 6: Table-level lock/write graph `G_tbl` & SCC advisory gates (`D-03`, `N-04`, `D-03.4`).
+  // Consumes `CompiledLayerPlan.lock_footprint` directly as the single source of truth.
   let inter_caller_locked : Array[Array[String]] = []
   let inter_lock_specs : Array[InteractionLockSpec] = []
   let inter_idx_by_name : Map[String, Int32] = Map([])
@@ -1450,18 +1447,24 @@ pub fn compile_modules(
       []
     }
     inter_caller_locked.push(cp_locked)
+    let fps : Array[ReadOnlyArray[String]] = []
+    for lp in interaction_layer_plans[i_idx] {
+      fps.push(lp.lock_footprint)
+    }
     inter_lock_specs.push({
       caller_locked_ents: cp_locked,
-      layer_decls: interaction_layer_decls[i_idx],
+      layer_footprints: fps,
     })
   }
   for tt in timer_targets {
     match tt.synthetic {
-      Some(_) =>
-        inter_lock_specs.push({
-          caller_locked_ents: [],
-          layer_decls: timer_syn_layer_decls.get(tt.timer_name).unwrap_or([]),
-        })
+      Some(_) => {
+        let fps : Array[ReadOnlyArray[String]] = []
+        for lp in timer_syn_layers.get(tt.timer_name).unwrap_or([]) {
+          fps.push(lp.lock_footprint)
+        }
+        inter_lock_specs.push({ caller_locked_ents: [], layer_footprints: fps, })
+      }
       None => ()
     }
   }
@@ -1476,27 +1479,26 @@ pub fn compile_modules(
   for tt in timer_targets {
     match timer_by_name.get(tt.timer_name) {
       Some(tm) => {
-        let l0_decls = match tt.synthetic {
+        let l0_fp : ReadOnlyArray[String] = match tt.synthetic {
           Some(_) => {
-            let lds = timer_syn_layer_decls.get(tt.timer_name).unwrap_or([])
-            if lds.length() > 0 {
-              lds[0]
+            let lps = timer_syn_layers.get(tt.timer_name).unwrap_or([])
+            if lps.length() > 0 {
+              lps[0].lock_footprint
             } else {
-              []
+              ReadOnlyArray::from_array([])
             }
           }
           None =>
             match tt.existing_inter_idx {
               Some(i_idx) =>
-                if interaction_layer_decls[i_idx].length() > 0 {
-                  interaction_layer_decls[i_idx][0]
+                if interaction_layer_plans[i_idx].length() > 0 {
+                  interaction_layer_plans[i_idx][0].lock_footprint
                 } else {
-                  []
+                  ReadOnlyArray::from_array([])
                 }
-              None => []
+              None => ReadOnlyArray::from_array([])
             }
         }
-        let l0_fp = compute_layer_lock_footprint(ctx, closure_map, l0_decls)
         for e in l0_fp {
           if e != tm.host_entity {
             host_prelock_edges.push((tm.host_entity, e))
@@ -1517,12 +1519,8 @@ pub fn compile_modules(
         Some(nm) =>
           match inter_idx_by_name.get(nm) {
             Some(i_idx) =>
-              if interaction_layer_decls[i_idx].length() > 0 {
-                let l0_fp = compute_layer_lock_footprint(
-                  ctx,
-                  closure_map,
-                  interaction_layer_decls[i_idx][0],
-                )
+              if interaction_layer_plans[i_idx].length() > 0 {
+                let l0_fp = interaction_layer_plans[i_idx][0].lock_footprint
                 for e in l0_fp {
                   if e != ep.host_entity {
                     host_prelock_edges.push((ep.host_entity, e))
@@ -1537,16 +1535,15 @@ pub fn compile_modules(
   }
 
   let (table_write_graph, _, self_reverse_loop) = build_table_write_graph(
-    ctx, closure_map, norm_rules, inter_lock_specs, host_prelock_edges,
+    ctx, norm_rules, inter_lock_specs, host_prelock_edges,
   )
 
   let compiled_interactions : Array[CompiledInteractionPlan] = []
   for i_idx = 0; i_idx < ctx.all_interactions.length(); i_idx = i_idx + 1 {
     let inter = ctx.all_interactions[i_idx]
     let locked_reads : Array[String] = inter_caller_locked[i_idx].copy()
-    for ldecls in interaction_layer_decls[i_idx] {
-      let lfp = compute_layer_lock_footprint(ctx, closure_map, ldecls)
-      for e in lfp {
+    for lp in interaction_layer_plans[i_idx] {
+      for e in lp.lock_footprint {
         if !locked_reads.contains(e) {
           locked_reads.push(e)
         }
@@ -1578,9 +1575,8 @@ pub fn compile_modules(
       Some((syn_inter, _)) => {
         let touched = timer_syn_touched.get(tt.timer_name).unwrap_or([])
         let timer_reads : Array[String] = []
-        for ldecls in timer_syn_layer_decls.get(tt.timer_name).unwrap_or([]) {
-          let lfp = compute_layer_lock_footprint(ctx, closure_map, ldecls)
-          for e in lfp {
+        for lp in timer_syn_layers.get(tt.timer_name).unwrap_or([]) {
+          for e in lp.lock_footprint {
             if !timer_reads.contains(e) {
               timer_reads.push(e)
             }

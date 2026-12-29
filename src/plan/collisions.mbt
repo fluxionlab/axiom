@@ -255,13 +255,22 @@ fn check_abstract_layer(
   let m = expanded.length()
   let active_names_seen : Map[String, Bool] = Map([])
   let active_names : Array[String] = []
+  let unique_uid_seen : Map[String, Bool] = Map([])
+  let unique_decls : Array[NormDecl] = []
   for item in active_decls {
     if !active_names_seen.contains(item.decl.name) {
       active_names_seen[item.decl.name] = true
       active_names.push(item.decl.name)
     }
+    if !unique_uid_seen.contains(item.decl.uid) {
+      unique_uid_seen[item.decl.uid] = true
+      unique_decls.push(item.decl)
+    }
   }
   active_names.sort()
+  let lock_footprint = ReadOnlyArray::from_array(
+    compute_layer_lock_footprint(ctx, closure_map, unique_decls),
+  )
 
   let (has_war_cycle, war_order) = compute_layer_war_order(active_decls)
 
@@ -279,6 +288,7 @@ fn check_abstract_layer(
       mixed_fold_set_entities: ReadOnlyArray::from_array([]),
       has_cross_table_war_cycle: has_war_cycle,
       war_entity_order: ReadOnlyArray::from_array(war_order),
+      lock_footprint,
     }
   }
 
@@ -634,6 +644,7 @@ fn check_abstract_layer(
     mixed_fold_set_entities: ReadOnlyArray::from_array(mixed_entities),
     has_cross_table_war_cycle: has_war_cycle,
     war_entity_order: ReadOnlyArray::from_array(war_order),
+    lock_footprint,
   }
 }
 

@@ -27,6 +27,62 @@ fn encode_pg_text_array(vals : Array[String]) -> String {
 }
 
 ///|
+/// Strict decoder for PG text array literals produced by `encode_pg_text_array` (`{}` or
+/// `{"elem1","elem2",...}` with `\"` / `\\` escapes). Returns `None` on any malformed token
+/// so mechanical lock-footprint verification fails closed.
+fn decode_pg_text_array(raw : String) -> Array[String]? {
+  let n = raw.length()
+  if n < 2 || raw.code_unit_at(0) != '{' || raw.code_unit_at(n - 1) != '}' {
+    return None
+  }
+  if n == 2 {
+    return Some([])
+  }
+  let out : Array[String] = []
+  let mut i = 1
+  while i < n - 1 {
+    if raw.code_unit_at(i) != '"' {
+      return None
+    }
+    i = i + 1
+    let buf = StringBuilder()
+    let mut closed = false
+    while i < n - 1 {
+      let cu = raw.code_unit_at(i)
+      if cu == '\\' {
+        if i + 1 >= n - 1 {
+          return None
+        }
+        let nxt = raw.code_unit_at(i + 1)
+        buf.write_char(Int32::unsafe_to_char(nxt.to_int()))
+        i = i + 2
+      } else if cu == '"' {
+        closed = true
+        i = i + 1
+        break
+      } else {
+        buf.write_char(Int32::unsafe_to_char(cu.to_int()))
+        i = i + 1
+      }
+    }
+    if !closed {
+      return None
+    }
+    out.push(buf.to_string())
+    if i < n - 1 {
+      if raw.code_unit_at(i) != ',' {
+        return None
+      }
+      i = i + 1
+      if i >= n - 1 {
+        return None
+      }
+    }
+  }
+  Some(out)
+}
+
+///|
 fn encode_pg_int64_array(vals : Array[Int64]) -> String {
   let buf = StringBuilder()
   buf.write_char('{')

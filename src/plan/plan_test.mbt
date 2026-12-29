@@ -8097,3 +8097,200 @@ test "plan: DEF-C4-01 Mode D backward derived source lock footprint in G_tbl & r
     0,
   )
 }
+
+///|
+priv enum C5PKpQ1 {
+  Witness
+}
+
+///|
+priv enum C5PKpQ2 {
+  Witness
+}
+
+///|
+priv enum C5PKpS1 {
+  Witness
+}
+
+///|
+priv enum C5PKpS2 {
+  Witness
+}
+
+///|
+priv enum C5PKpHost {
+  Witness
+}
+
+///|
+priv enum C5PKpCaller {
+  Witness
+}
+
+///|
+test "def_c5_01: CompiledLayerPlan.lock_footprint exposes F_k and closes KeyedProjection source derived columns" {
+  // KP_Host derives from S1 (primary) and S2 (extra_source); S1 has Extremum on Q1, S2 has Lookup on Q2.
+  // Reading KP_Host in Layer 0 MUST include Q1 and Q2 in CompiledLayerPlan.lock_footprint (D-03.4).
+  let (as1, es1, (s1_k, s1_ext)) = @ontology.define_entity(
+    C5PKpS1::Witness,
+    "c5p_s1",
+    fn(m) { (m.fact_string("k"), m.derived_int("ext_v", nullable=true)) },
+  )
+  let (aq1, _eq1, (q1_s1, q1_v)) = @ontology.define_entity(
+    C5PKpQ1::Witness,
+    "c5p_q1",
+    fn(m) { (m.fact_ref(es1, "s1_id"), m.registered_int("v")) },
+  )
+  let (aq2, eq2, q2_v) = @ontology.define_entity(C5PKpQ2::Witness, "c5p_q2", fn(
+    m,
+  ) {
+    m.registered_int("v")
+  })
+  let (as2, _es2, (s2_k, s2_q2, s2_lkp)) = @ontology.define_entity(
+    C5PKpS2::Witness,
+    "c5p_s2",
+    fn(m) {
+      (
+        m.fact_string("k"),
+        m.fact_ref(eq2, "q2_id"),
+        m.derived_int("lkp_v", nullable=true),
+      )
+    },
+  )
+  let (akh, _ekh, (_kh_k, kh_tot)) = @ontology.define_entity(
+    C5PKpHost::Witness,
+    "c5p_kph",
+    fn(m) { (m.fact_string("k"), m.derived_int("tot")) },
+  )
+  let (ac, _ec, c_out) = @ontology.define_entity(
+    C5PKpCaller::Witness,
+    "c5p_caller",
+    fn(m) { m.registered_int("out") },
+  )
+  let _ = (q1_s1, q1_v, q2_v, s1_k, s2_k, s2_q2)
+  let t_read_kp = ac.export_transition(
+    "t_read_kp",
+    body=@ontology.patch_stmt([
+      @ontology.patch_set(
+        ac,
+        c_out,
+        @ontology.Expr::Binary(
+          @ontology.BinaryOp::Coalesce,
+          @ontology.Expr::EntityCol(
+            entity="c5p_kph",
+            row_id_expr=@ontology.Expr::LitString("kp1"),
+            col="tot",
+          ),
+          @ontology.Expr::LitInt(0L),
+        ),
+      ),
+    ]),
+  )
+  let plan = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "m_c5_kp_src_derived_fp",
+      entities=[
+        aq1.build_spec(),
+        aq2.build_spec(),
+        as1.build_spec(derived=[
+          as1.define_derived(
+            s1_ext,
+            @ontology.DerivedDef::Extremum(
+              source_entity="c5p_q1",
+              group_by_fks=ReadOnlyArray::from_array([
+                @ontology.FkPair::new("s1_id"),
+              ]),
+              kind=@ontology.ExtremumKind::Latest,
+              order_col="v",
+              value_col="v",
+              filter=None,
+            ),
+          ),
+        ]),
+        as2.build_spec(derived=[
+          as2.define_derived(
+            s2_lkp,
+            @ontology.DerivedDef::Lookup(
+              pointer_fk=@ontology.FkPair::new("q2_id"),
+              target_entity="c5p_q2",
+              target_col="v",
+            ),
+          ),
+        ]),
+        akh.build_spec(
+          uniques=[
+            @ontology.UniqueConstraint::UniqueCols(
+              name="uq_c5p_kph_k",
+              cols=ReadOnlyArray::from_array(["k"]),
+            ),
+          ],
+          derived=[
+            akh.define_derived(
+              kh_tot,
+              @ontology.DerivedDef::keyed_projection(
+                source_entity="c5p_s1",
+                key_cols=ReadOnlyArray::from_array(["k"]),
+                value_expr=@ontology.Expr::Binary(
+                  @ontology.BinaryOp::Coalesce,
+                  @ontology.field_expr(s1_ext),
+                  @ontology.Expr::LitInt(0L),
+                ),
+                reducer=Some(
+                  @ontology.ProjectionReducer::Sum(
+                    @ontology.Expr::Binary(
+                      @ontology.BinaryOp::Coalesce,
+                      @ontology.field_expr(s1_ext),
+                      @ontology.Expr::LitInt(0L),
+                    ),
+                  ),
+                ),
+                extra_sources=ReadOnlyArray::from_array([
+                  @ontology.KeyedProjectionSource::new(
+                    source_entity="c5p_s2",
+                    key_cols=ReadOnlyArray::from_array(["k"]),
+                    value_expr=@ontology.Expr::Binary(
+                      @ontology.BinaryOp::Coalesce,
+                      @ontology.field_expr(s2_lkp),
+                      @ontology.Expr::LitInt(0L),
+                    ),
+                    reducer=Some(
+                      @ontology.ProjectionReducer::Sum(
+                        @ontology.Expr::Binary(
+                          @ontology.BinaryOp::Coalesce,
+                          @ontology.field_expr(s2_lkp),
+                          @ontology.Expr::LitInt(0L),
+                        ),
+                      ),
+                    ),
+                  ),
+                ]),
+              ),
+            ),
+          ],
+        ),
+        ac.build_spec(),
+      ],
+      interactions=[
+        @ontology.InteractionDecl::new("read_kp", actions=[
+          @ontology.bind_action(
+            "act_read_kp",
+            t_read_kp,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="c1"),
+          ),
+        ]),
+      ],
+    ),
+  ])
+  let lp0 = plan.interaction("read_kp").unwrap().layers[0]
+  let fp_set : Map[String, Bool] = Map([])
+  for e in lp0.lock_footprint {
+    fp_set[e] = true
+  }
+  assert_true(fp_set.contains("c5p_caller"))
+  assert_true(fp_set.contains("c5p_kph"))
+  assert_true(fp_set.contains("c5p_s1"))
+  assert_true(fp_set.contains("c5p_s2"))
+  assert_true(fp_set.contains("c5p_q1"))
+  assert_true(fp_set.contains("c5p_q2"))
+}

@@ -3443,9 +3443,17 @@ async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
 
   // Statement 1: Indexed locked `s0` snapshot via Mode D's unified scope/snapshot loader
   // (loads all cross-entity and cross-row `EntityCol` dependencies, sets `s0.scoped_entities`,
+  // enforces mechanical static-vs-runtime `F_0` lock-footprint inclusion (`D-03.4`),
   // and keeps single-entity Mode B at the exact same 1-statement `O(1)` SQL count, `B-02`).
   let scopes = compute_fold_entity_scopes(
     self, fold_active_decls, needed_ents, input, param_types,
+  )
+  verify_runtime_layer_lock_footprint(
+    0,
+    Some(lp),
+    fold_active_decls,
+    needed_ents,
+    scopes,
   )
   let s0 = self.load_s0_snapshot_in_tx(tx, needed_ents, scopes~)
 
@@ -4057,6 +4065,13 @@ async fn Engine::execute_dispatch_body_in_tx(
           if layer_fold_refusals.length() > 0 || c_plans.length() == 0 {
             continue
           }
+          let mc_lock_ord : Map[String, Int32] = Map([])
+          for pair in self.plan.table_write_graph().entity_lock_order {
+            mc_lock_ord[pair.0] = pair.1
+          }
+          verify_runtime_mode_c_lock_footprint(
+            layer, lp_opt, c_plans, mc_lock_ord,
+          )
           for ep in c_plans {
             match ep {
               FlatEntityExecPlan::Birth(entity~, ..)
@@ -4338,6 +4353,9 @@ async fn Engine::execute_dispatch_body_in_tx(
           }
           let fold_scopes = compute_fold_entity_scopes(
             self, mode_d_decls, needed_ents, input, param_types,
+          )
+          verify_runtime_layer_lock_footprint(
+            layer, lp_opt, mode_d_decls, needed_ents, fold_scopes,
           )
           let s0 = self.load_s0_snapshot_in_tx(
             tx,

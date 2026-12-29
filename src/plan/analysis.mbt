@@ -7,7 +7,7 @@
 ///   (covers both regular interactions and synthetic `TimerDecl` interactions per `N-04`).
 priv struct InteractionLockSpec {
   caller_locked_ents : Array[String]
-  layer_decls : Array[Array[NormDecl]]
+  layer_footprints : Array[ReadOnlyArray[String]]
 }
 
 ///|
@@ -302,10 +302,32 @@ fn compute_layer_lock_footprint(
             fp[source_entity] = true
             changed = true
           }
+          match ctx.entities.get(source_entity) {
+            Some(sp) =>
+              for dd in sp.derived() {
+                let sub = @ontology.ColRef::new(dd.entity(), dd.col())
+                if !read_derived_cols.contains(sub) {
+                  read_derived_cols[sub] = true
+                  changed = true
+                }
+              }
+            None => ()
+          }
           for es in extra_sources {
             if !fp.contains(es.source_entity) {
               fp[es.source_entity] = true
               changed = true
+            }
+            match ctx.entities.get(es.source_entity) {
+              Some(sp) =>
+                for dd in sp.derived() {
+                  let sub = @ontology.ColRef::new(dd.entity(), dd.col())
+                  if !read_derived_cols.contains(sub) {
+                    read_derived_cols[sub] = true
+                    changed = true
+                  }
+                }
+              None => ()
             }
           }
         }
@@ -331,7 +353,6 @@ fn compute_layer_lock_footprint(
 /// interactions, `D-03`, `N-04`, `DEF-C4-01`).
 fn build_table_write_graph(
   ctx : CompileCtx,
-  closure_map : Map[@ontology.ColRef, Array[@ontology.ColRef]],
   rule_decls : Array[NormDecl],
   inter_lock_specs : Array[InteractionLockSpec],
   host_prelock_edges : Array[(String, String)],
@@ -400,30 +421,27 @@ fn build_table_write_graph(
     }
   }
 
-  // Static per-interaction lock acquisition precedence edges (`D-03`, `N-04`, `DEF-C4-01`):
+  // Static per-interaction lock acquisition precedence edges (`D-03`, `N-04`, `DEF-C4-01`, `D-03.4`):
   //   1. Cross-layer precedence: for every pair of layers `k < k'`, every entity in layer `k`'s
-  //      unified lock footprint `F_k` (writes ∪ forward IVM/Lookup ∪ `EntityCol` ∪ Mode D
-  //      backward derived source closure) precedes every distinct entity in `F_{k'}`.
+  //      single-source-of-truth `CompiledLayerPlan.lock_footprint` `F_k` precedes every distinct
+  //      entity in `F_{k'}`.
   //   2. Step 1c `caller_policy` precedence: every entity locked by `OrderedLateralLock` in
   //      Step 1c precedes every distinct entity in the interaction's full layer footprint.
   for spec in inter_lock_specs {
-    let layer_fps : Array[Array[String]] = []
     let full_fp_seen : Map[String, Bool] = Map([])
     let full_fp : Array[String] = []
-    for ldecls in spec.layer_decls {
-      let fp_list = compute_layer_lock_footprint(ctx, closure_map, ldecls)
+    for fp_list in spec.layer_footprints {
       for e in fp_list {
         if !full_fp_seen.contains(e) {
           full_fp_seen[e] = true
           full_fp.push(e)
         }
       }
-      layer_fps.push(fp_list)
     }
-    for k = 0; k < layer_fps.length(); k = k + 1 {
-      for kp = k + 1; kp < layer_fps.length(); kp = kp + 1 {
-        for u in layer_fps[k] {
-          for v in layer_fps[kp] {
+    for k = 0; k < spec.layer_footprints.length(); k = k + 1 {
+      for kp = k + 1; kp < spec.layer_footprints.length(); kp = kp + 1 {
+        for u in spec.layer_footprints[k] {
+          for v in spec.layer_footprints[kp] {
             if u != v {
               add_edge(u, v)
             }

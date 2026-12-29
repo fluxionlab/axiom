@@ -3967,11 +3967,35 @@ fn compute_needed_fold_entities(
       }
     }
   }
-  // Re-run forward closure after adding birth `"id"` columns
+  // Re-run forward closure after adding birth `"id"` columns & KeyedProjection sources
+  let written_ents : Map[String, Bool] = Map([])
+  for ad in active_decls {
+    written_ents[ad.decl.target_ent] = true
+  }
   for wc, _ in written_cols {
     for dcr in engine.plan.derived_graph().closure_of(wc) {
       needed[dcr.entity] = true
       read_derived_cols[dcr] = true
+    }
+  }
+  for col_ref, def in engine.derived_defs {
+    match def {
+      @ontology.DerivedDef::KeyedProjection(source_entity~, extra_sources~, ..) => {
+        let mut src_written = written_ents.contains(source_entity)
+        if !src_written {
+          for es in extra_sources {
+            if written_ents.contains(es.source_entity) {
+              src_written = true
+              break
+            }
+          }
+        }
+        if src_written {
+          needed[col_ref.entity] = true
+          read_derived_cols[col_ref] = true
+        }
+      }
+      _ => ()
     }
   }
 
@@ -4036,10 +4060,32 @@ fn compute_needed_fold_entities(
             needed[source_entity] = true
             changed = true
           }
+          match engine.entity_map.get(source_entity) {
+            Some(sp) =>
+              for dd in sp.derived() {
+                let sub = @ontology.ColRef::new(dd.entity(), dd.col())
+                if !read_derived_cols.contains(sub) {
+                  read_derived_cols[sub] = true
+                  changed = true
+                }
+              }
+            None => ()
+          }
           for es in extra_sources {
             if !needed.contains(es.source_entity) {
               needed[es.source_entity] = true
               changed = true
+            }
+            match engine.entity_map.get(es.source_entity) {
+              Some(sp) =>
+                for dd in sp.derived() {
+                  let sub = @ontology.ColRef::new(dd.entity(), dd.col())
+                  if !read_derived_cols.contains(sub) {
+                    read_derived_cols[sub] = true
+                    changed = true
+                  }
+                }
+              None => ()
             }
           }
         }
@@ -4221,70 +4267,180 @@ fn compute_fold_entity_scopes(
     }
     true
   }
-  let full_load_ents : Map[String, Bool] = Map([])
-  for ent in needed_ents {
-    match engine.entity_map.get(ent) {
-      Some(sp) =>
-        for dd in sp.derived() {
-          match dd.def() {
-            @ontology.DerivedDef::GroupAggregate(
-              source_entity~,
-              group_by_fks~,
-              agg~,
-              filter~,
-            ) =>
-              if !can_delta_scope_group_agg(
-                  ent,
-                  dd.col(),
-                  source_entity,
-                  group_by_fks,
-                  agg,
-                  filter,
-                ) {
-                full_load_ents[source_entity] = true
-                full_load_ents[ent] = true
-              }
-            @ontology.DerivedDef::Extremum(source_entity~, ..) => {
-              full_load_ents[source_entity] = true
-              full_load_ents[ent] = true
-            }
-            @ontology.DerivedDef::Lookup(target_entity~, ..) => {
-              full_load_ents[target_entity] = true
-              full_load_ents[ent] = true
-            }
-            @ontology.DerivedDef::KeyedProjection(
-              source_entity~,
-              value_expr~,
-              reducer~,
-              filter~,
-              extra_sources~,
-              ..
-            ) =>
-              if !can_delta_scope_kp(
-                  ent, source_entity, value_expr, reducer, filter, extra_sources,
-                ) {
-                full_load_ents[source_entity] = true
-                for es in extra_sources {
-                  full_load_ents[es.source_entity] = true
-                }
-                full_load_ents[ent] = true
-              }
-            _ => ()
+  // Compute the exact set of derived columns actually ACTIVE in this layer (`D-03.4`, `DEF-C5-01`):
+  //   - `forward_derived_cols`: derived columns dirty/pushed by writes in `active_decls`
+  //     (requires full-loading BOTH source and host when non-delta-scoped so `compute_pushed_cells`
+  //     & IVM recomputation see all matching host/source rows).
+  //   - `active_derived_cols`: `forward_derived_cols` ∪ derived columns read by `active_decls`
+  //     ∪ derived columns on born target entities, closed backward transitively over `DerivedDef`.
+  //     Read-only derived columns ONLY need their `source_entity` / `target_entity` full-loaded
+  //     (NEVER forcing an otherwise read-only `cause_ent` host into `full_load_ents`!).
+  let scope_written_ents : Map[String, Bool] = Map([])
+  let scope_written_cols : Map[@ontology.ColRef, Bool] = Map([])
+  let forward_derived_cols : Map[@ontology.ColRef, Bool] = Map([])
+  let active_derived_cols : Map[@ontology.ColRef, Bool] = Map([])
+
+  for ad in active_decls {
+    let d = ad.decl
+    scope_written_ents[d.target_ent] = true
+    for wc, _ in d.w_cols {
+      scope_written_cols[wc] = true
+    }
+    for fc, _ in d.fact_init_cols {
+      scope_written_cols[fc] = true
+    }
+    if d.pure_born || d.key_or_born {
+      scope_written_cols[@ontology.ColRef::new(d.target_ent, "id")] = true
+      match engine.entity_map.get(d.target_ent) {
+        Some(sp) =>
+          for dd in sp.derived() {
+            active_derived_cols[@ontology.ColRef::new(dd.entity(), dd.col())] = true
+          }
+        None => ()
+      }
+    }
+    for rc, _ in d.r_cols {
+      if engine.derived_defs.contains(rc) {
+        active_derived_cols[rc] = true
+      }
+    }
+    match d.order {
+      Some(@ontology.OrderSpec::TargetColOrder(col~)) => {
+        let cr = @ontology.ColRef::new(d.target_ent, col)
+        if engine.derived_defs.contains(cr) {
+          active_derived_cols[cr] = true
+        }
+      }
+      Some(@ontology.OrderSpec::CauseColOrder(col~)) =>
+        if d.cause_ent.length() > 0 {
+          let cr = @ontology.ColRef::new(d.cause_ent, col)
+          if engine.derived_defs.contains(cr) {
+            active_derived_cols[cr] = true
           }
         }
-      None => ()
+      _ => ()
     }
   }
-  for cr, ddef in engine.derived_defs {
+  for wc, _ in scope_written_cols {
+    for dcr in engine.plan.derived_graph().closure_of(wc) {
+      forward_derived_cols[dcr] = true
+      active_derived_cols[dcr] = true
+    }
+  }
+  for col_ref, ddef in engine.derived_defs {
     match ddef {
-      @ontology.DerivedDef::GroupAggregate(
-        source_entity~,
-        group_by_fks~,
-        agg~,
-        filter~,
+      @ontology.DerivedDef::KeyedProjection(source_entity~, extra_sources~, ..) => {
+        let mut src_written = scope_written_ents.contains(source_entity)
+        if !src_written {
+          for es in extra_sources {
+            if scope_written_ents.contains(es.source_entity) {
+              src_written = true
+              break
+            }
+          }
+        }
+        if src_written {
+          forward_derived_cols[col_ref] = true
+          active_derived_cols[col_ref] = true
+          for dcr in engine.plan.derived_graph().closure_of(col_ref) {
+            forward_derived_cols[dcr] = true
+            active_derived_cols[dcr] = true
+          }
+        }
+      }
+      _ => ()
+    }
+  }
+  let mut active_changed = true
+  while active_changed {
+    active_changed = false
+    for cr, _ in active_derived_cols {
+      match engine.derived_defs.get(cr) {
+        Some(
+          @ontology.DerivedDef::GroupAggregate(source_entity~, ..)
+          | @ontology.DerivedDef::Extremum(source_entity~, ..),
+        ) =>
+          match engine.entity_map.get(source_entity) {
+            Some(sp) =>
+              for dd in sp.derived() {
+                let sub = @ontology.ColRef::new(dd.entity(), dd.col())
+                if !active_derived_cols.contains(sub) {
+                  active_derived_cols[sub] = true
+                  active_changed = true
+                }
+              }
+            None => ()
+          }
+        Some(@ontology.DerivedDef::Lookup(target_entity~, target_col~, ..)) => {
+          let tcr = @ontology.ColRef::new(target_entity, target_col)
+          if engine.derived_defs.contains(tcr) &&
+            !active_derived_cols.contains(tcr) {
+            active_derived_cols[tcr] = true
+            active_changed = true
+          }
+        }
+        Some(@ontology.DerivedDef::SameRowScalar(..)) =>
+          match engine.entity_map.get(cr.entity) {
+            Some(sp) =>
+              for dd in sp.derived() {
+                let sub = @ontology.ColRef::new(dd.entity(), dd.col())
+                if !active_derived_cols.contains(sub) {
+                  active_derived_cols[sub] = true
+                  active_changed = true
+                }
+              }
+            None => ()
+          }
+        Some(
+          @ontology.DerivedDef::KeyedProjection(
+            source_entity~,
+            extra_sources~,
+            ..
+          ),
+        ) => {
+          match engine.entity_map.get(source_entity) {
+            Some(sp) =>
+              for dd in sp.derived() {
+                let sub = @ontology.ColRef::new(dd.entity(), dd.col())
+                if !active_derived_cols.contains(sub) {
+                  active_derived_cols[sub] = true
+                  active_changed = true
+                }
+              }
+            None => ()
+          }
+          for es in extra_sources {
+            match engine.entity_map.get(es.source_entity) {
+              Some(sp) =>
+                for dd in sp.derived() {
+                  let sub = @ontology.ColRef::new(dd.entity(), dd.col())
+                  if !active_derived_cols.contains(sub) {
+                    active_derived_cols[sub] = true
+                    active_changed = true
+                  }
+                }
+              None => ()
+            }
+          }
+        }
+        None => ()
+      }
+    }
+  }
+
+  let full_load_ents : Map[String, Bool] = Map([])
+  for cr, _ in active_derived_cols {
+    let is_fwd = forward_derived_cols.contains(cr)
+    match engine.derived_defs.get(cr) {
+      Some(
+        @ontology.DerivedDef::GroupAggregate(
+          source_entity~,
+          group_by_fks~,
+          agg~,
+          filter~,
+        ),
       ) =>
-        if needed_ents.contains(source_entity) &&
-          !can_delta_scope_group_agg(
+        if !can_delta_scope_group_agg(
             cr.entity,
             cr.col,
             source_entity,
@@ -4293,37 +4449,33 @@ fn compute_fold_entity_scopes(
             filter,
           ) {
           full_load_ents[source_entity] = true
-          full_load_ents[cr.entity] = true
-        }
-      @ontology.DerivedDef::Extremum(source_entity~, ..) =>
-        if needed_ents.contains(source_entity) {
-          full_load_ents[source_entity] = true
-          full_load_ents[cr.entity] = true
-        }
-      @ontology.DerivedDef::Lookup(target_entity~, ..) =>
-        if needed_ents.contains(target_entity) {
-          full_load_ents[target_entity] = true
-          full_load_ents[cr.entity] = true
-        }
-      @ontology.DerivedDef::KeyedProjection(
-        source_entity~,
-        value_expr~,
-        reducer~,
-        filter~,
-        extra_sources~,
-        ..
-      ) => {
-        let mut hit = needed_ents.contains(source_entity)
-        if !hit {
-          for es in extra_sources {
-            if needed_ents.contains(es.source_entity) {
-              hit = true
-              break
-            }
+          if is_fwd {
+            full_load_ents[cr.entity] = true
           }
         }
-        if hit &&
-          !can_delta_scope_kp(
+      Some(@ontology.DerivedDef::Extremum(source_entity~, ..)) => {
+        full_load_ents[source_entity] = true
+        if is_fwd {
+          full_load_ents[cr.entity] = true
+        }
+      }
+      Some(@ontology.DerivedDef::Lookup(target_entity~, ..)) => {
+        full_load_ents[target_entity] = true
+        if is_fwd {
+          full_load_ents[cr.entity] = true
+        }
+      }
+      Some(
+        @ontology.DerivedDef::KeyedProjection(
+          source_entity~,
+          value_expr~,
+          reducer~,
+          filter~,
+          extra_sources~,
+          ..
+        ),
+      ) =>
+        if !can_delta_scope_kp(
             cr.entity,
             source_entity,
             value_expr,
@@ -4335,10 +4487,11 @@ fn compute_fold_entity_scopes(
           for es in extra_sources {
             full_load_ents[es.source_entity] = true
           }
-          full_load_ents[cr.entity] = true
+          if is_fwd {
+            full_load_ents[cr.entity] = true
+          }
         }
-      }
-      _ => ()
+      Some(@ontology.DerivedDef::SameRowScalar(..)) | None => ()
     }
   }
 
@@ -5044,4 +5197,148 @@ fn compute_fold_entity_scopes(
     scopes[ent] = (wbuf.to_string(), params)
   }
   scopes
+}
+
+///|
+/// Mechanical fail-closed static-vs-runtime lock footprint inclusion invariant (`D-03.4`):
+/// Before Mode B or Mode D executes `load_s0_snapshot_in_tx`, verifies that every entity `E`
+/// about to acquire a PostgreSQL `FOR NO KEY UPDATE` row lock satisfies EITHER:
+///   (a) `E ∈ F_k` (static `CompiledLayerPlan.lock_footprint` used by `G_tbl` & SCC gates), OR
+///   (b) `layer >= 1`, `E` is a read-only `cause_ent` of `active_decls`, AND `scopes[E]` is
+///       strictly `WHERE "id" = ANY($1::text[])` with `params == [pks]` where every `pk` is in
+///       `ad.cause_pks` (rows already exclusively locked by Layer `layer - 1`).
+/// Any drift immediately fails closed with `EngineError::SafetyViolation("LOCK_FOOTPRINT_VIOLATION", ...)`.
+fn verify_runtime_layer_lock_footprint(
+  layer : Int32,
+  lp_opt : @plan.CompiledLayerPlan?,
+  active_decls : Array[ActiveLayerDecl],
+  needed_ents : Array[String],
+  scopes : Map[String, (String, Array[@driver.SqlValue])],
+) -> Unit raise EngineError {
+  if needed_ents.length() == 0 {
+    return
+  }
+  let lp = match lp_opt {
+    Some(p) => p
+    None =>
+      raise EngineError::SafetyViolation(
+        kind="LOCK_FOOTPRINT_VIOLATION",
+        detail="layer \{layer} missing CompiledLayerPlan for \{needed_ents.length()} needed entities",
+      )
+  }
+  let static_fp : Map[String, Bool] = Map([])
+  for e in lp.lock_footprint {
+    static_fp[e] = true
+  }
+  let allowed_cause_pks : Map[String, Map[String, Bool]] = Map([])
+  if layer >= 1 {
+    for ad in active_decls {
+      if ad.decl.cause_ent.length() > 0 {
+        let pk_set = match allowed_cause_pks.get(ad.decl.cause_ent) {
+          Some(m) => m
+          None => {
+            let m : Map[String, Bool] = Map([])
+            allowed_cause_pks[ad.decl.cause_ent] = m
+            m
+          }
+        }
+        for cpk in ad.cause_pks {
+          pk_set[cpk] = true
+        }
+      }
+    }
+  }
+  for ent in needed_ents {
+    if static_fp.contains(ent) {
+      continue
+    }
+    if layer == 0 {
+      raise EngineError::SafetyViolation(
+        kind="LOCK_FOOTPRINT_VIOLATION",
+        detail="layer 0 entity '\{ent}' is not in static lock_footprint F_0",
+      )
+    }
+    let allowed_pks = match allowed_cause_pks.get(ent) {
+      Some(m) => m
+      None =>
+        raise EngineError::SafetyViolation(
+          kind="LOCK_FOOTPRINT_VIOLATION",
+          detail="layer \{layer} entity '\{ent}' is neither in static lock_footprint F_\{layer} nor an active cause_ent",
+        )
+    }
+    let (where_sql, params) = match scopes.get(ent) {
+      Some(sc) => sc
+      None =>
+        raise EngineError::SafetyViolation(
+          kind="LOCK_FOOTPRINT_VIOLATION",
+          detail="layer \{layer} read-only cause_ent '\{ent}' (not in F_\{layer}) attempted full-table FOR NO KEY UPDATE",
+        )
+    }
+    if where_sql != "\"id\" = ANY($1::text[])" || params.length() != 1 {
+      raise EngineError::SafetyViolation(
+        kind="LOCK_FOOTPRINT_VIOLATION",
+        detail="layer \{layer} read-only cause_ent '\{ent}' (not in F_\{layer}) attempted non-cause_pks scope '\{where_sql}' (params=\{params.length()})",
+      )
+    }
+    let pks = match params[0] {
+      @driver.SqlValue::Text(arr_str) =>
+        match decode_pg_text_array(arr_str) {
+          Some(xs) => xs
+          None =>
+            raise EngineError::SafetyViolation(
+              kind="LOCK_FOOTPRINT_VIOLATION",
+              detail="layer \{layer} read-only cause_ent '\{ent}' has malformed PG text array parameter '\{arr_str}'",
+            )
+        }
+      _ =>
+        raise EngineError::SafetyViolation(
+          kind="LOCK_FOOTPRINT_VIOLATION",
+          detail="layer \{layer} read-only cause_ent '\{ent}' has non-Text array parameter",
+        )
+    }
+    for pk in pks {
+      if !allowed_pks.contains(pk) {
+        raise EngineError::SafetyViolation(
+          kind="LOCK_FOOTPRINT_VIOLATION",
+          detail="layer \{layer} read-only cause_ent '\{ent}' attempted to lock pk '\{pk}' outside Layer \{layer - 1} cause_pks",
+        )
+      }
+    }
+  }
+}
+
+///|
+/// Mechanical fail-closed static-vs-runtime lock footprint check for Mode C flat entity plans (`D-03.4`).
+fn verify_runtime_mode_c_lock_footprint(
+  layer : Int32,
+  lp_opt : @plan.CompiledLayerPlan?,
+  c_plans : Array[FlatEntityExecPlan],
+  lock_ord : Map[String, Int32],
+) -> Unit raise EngineError {
+  if c_plans.length() == 0 {
+    return
+  }
+  let lp = match lp_opt {
+    Some(p) => p
+    None =>
+      raise EngineError::SafetyViolation(
+        kind="LOCK_FOOTPRINT_VIOLATION",
+        detail="layer \{layer} Mode C missing CompiledLayerPlan",
+      )
+  }
+  let static_fp : Map[String, Bool] = Map([])
+  for e in lp.lock_footprint {
+    static_fp[e] = true
+  }
+  for ep in c_plans {
+    let c_fp = flat_plan_lock_footprint(ep, lock_ord)
+    for ent, _ in c_fp {
+      if !static_fp.contains(ent) {
+        raise EngineError::SafetyViolation(
+          kind="LOCK_FOOTPRINT_VIOLATION",
+          detail="layer \{layer} Mode C locked entity '\{ent}' not in static lock_footprint F_\{layer}",
+        )
+      }
+    }
+  }
 }

@@ -164,6 +164,7 @@ pub(all) struct CompiledLayerPlan {
   mixed_fold_set_entities : ReadOnlyArray[String]
   has_cross_table_war_cycle : Bool
   war_entity_order : ReadOnlyArray[String]
+  lock_footprint : ReadOnlyArray[String]
 }
 
 ///|
