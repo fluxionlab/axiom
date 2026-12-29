@@ -5106,42 +5106,33 @@ async fn Engine::enforce_caller_policy_in_tx(
         }
       }
     }
-    // Also mark explicit `EntityCol` read entities of reachable actions/rules so Mode B/D
-    // `load_s0_snapshot_in_tx` (`FOR NO KEY UPDATE`) never triggers an in-tx lock upgrade.
+    // Also invoke the exact runtime `compute_needed_fold_entities` over all reachable actions
+    // and cascade rules (single source of truth with Mode B/D `load_s0_snapshot_in_tx`,
+    // covering backward derived source closures for `Extremum`, `KeyedProjection` +
+    // `extra_sources`, `GroupAggregate`, `Lookup`, `SameRowScalar`, and `EntityCol` reads)
+    // so Step 1c never acquires `FOR SHARE` on an entity later locked `FOR NO KEY UPDATE` (`DEF-C4-01`).
     let active_decl_names : Map[String, Bool] = Map([])
     for lp in compiled_inter.layers {
       for nm in lp.active_decl_names {
         active_decl_names[nm] = true
       }
     }
-    fn mark_decl_entity_col_reads(d : RuntimeDecl) -> Unit {
-      stmt_collect_entities(d.body, write_targets)
-      match d.match_spec {
-        @ontology.MatchSpec::MatchByColEq(extra_filter=Some(ef), ..) =>
-          expr_collect_entities(ef, write_targets)
-        @ontology.MatchSpec::MatchBorn(id_expr~)
-        | @ontology.MatchSpec::MatchKeyOrBorn(id_expr~) =>
-          expr_collect_entities(id_expr, write_targets)
-        _ => ()
-      }
-      match d.order {
-        Some(@ontology.OrderSpec::ArgOrder(expr~)) =>
-          expr_collect_entities(expr, write_targets)
-        _ => ()
+    let reachable_ads : Array[ActiveLayerDecl] = []
+    for rd in root_decls {
+      reachable_ads.push({ decl: rd, cause_pks: [], })
+    }
+    for r in rule_decls {
+      if active_decl_names.contains(r.name) {
+        reachable_ads.push({ decl: r, cause_pks: [], })
       }
     }
-    for rd in root_decls {
-      mark_decl_entity_col_reads(rd)
+    for ne in compute_needed_fold_entities(self, reachable_ads) {
+      write_targets[ne] = true
     }
     for act in inter_decl.actions {
       match act.param_expr() {
         Some(pe) => expr_collect_entities(pe, write_targets)
         None => ()
-      }
-    }
-    for r in rule_decls {
-      if active_decl_names.contains(r.name) {
-        mark_decl_entity_col_reads(r)
       }
     }
     for cr in self.plan.cascade_rules() {

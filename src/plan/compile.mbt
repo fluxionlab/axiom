@@ -1467,7 +1467,7 @@ pub fn compile_modules(
   }
 
   // Host row is locked BEFORE Layer 0 executes in `fire_due_timer` & `settle_external_process`,
-  // so `host_entity` precedes any Layer 0 `EntityCol` read entity.
+  // so `host_entity` precedes every distinct entity in Layer 0's lock footprint (`DEF-C4-01`).
   let host_prelock_edges : Array[(String, String)] = []
   let timer_by_name : Map[String, @ontology.TimerDecl] = Map([])
   for tm in all_timers {
@@ -1496,11 +1496,10 @@ pub fn compile_modules(
               None => []
             }
         }
-        for d in l0_decls {
-          for re in d.entity_col_read_ents {
-            if re != tm.host_entity {
-              host_prelock_edges.push((tm.host_entity, re))
-            }
+        let l0_fp = compute_layer_lock_footprint(ctx, closure_map, l0_decls)
+        for e in l0_fp {
+          if e != tm.host_entity {
+            host_prelock_edges.push((tm.host_entity, e))
           }
         }
       }
@@ -1519,11 +1518,14 @@ pub fn compile_modules(
           match inter_idx_by_name.get(nm) {
             Some(i_idx) =>
               if interaction_layer_decls[i_idx].length() > 0 {
-                for d in interaction_layer_decls[i_idx][0] {
-                  for re in d.entity_col_read_ents {
-                    if re != ep.host_entity {
-                      host_prelock_edges.push((ep.host_entity, re))
-                    }
+                let l0_fp = compute_layer_lock_footprint(
+                  ctx,
+                  closure_map,
+                  interaction_layer_decls[i_idx][0],
+                )
+                for e in l0_fp {
+                  if e != ep.host_entity {
+                    host_prelock_edges.push((ep.host_entity, e))
                   }
                 }
               }
@@ -1535,7 +1537,7 @@ pub fn compile_modules(
   }
 
   let (table_write_graph, _, self_reverse_loop) = build_table_write_graph(
-    ctx, norm_rules, inter_lock_specs, host_prelock_edges,
+    ctx, closure_map, norm_rules, inter_lock_specs, host_prelock_edges,
   )
 
   let compiled_interactions : Array[CompiledInteractionPlan] = []
@@ -1543,11 +1545,10 @@ pub fn compile_modules(
     let inter = ctx.all_interactions[i_idx]
     let locked_reads : Array[String] = inter_caller_locked[i_idx].copy()
     for ldecls in interaction_layer_decls[i_idx] {
-      for d in ldecls {
-        for re in d.entity_col_read_ents {
-          if !locked_reads.contains(re) {
-            locked_reads.push(re)
-          }
+      let lfp = compute_layer_lock_footprint(ctx, closure_map, ldecls)
+      for e in lfp {
+        if !locked_reads.contains(e) {
+          locked_reads.push(e)
         }
       }
     }
@@ -1578,11 +1579,10 @@ pub fn compile_modules(
         let touched = timer_syn_touched.get(tt.timer_name).unwrap_or([])
         let timer_reads : Array[String] = []
         for ldecls in timer_syn_layer_decls.get(tt.timer_name).unwrap_or([]) {
-          for d in ldecls {
-            for re in d.entity_col_read_ents {
-              if !timer_reads.contains(re) {
-                timer_reads.push(re)
-              }
+          let lfp = compute_layer_lock_footprint(ctx, closure_map, ldecls)
+          for e in lfp {
+            if !timer_reads.contains(e) {
+              timer_reads.push(e)
             }
           }
         }

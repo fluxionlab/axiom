@@ -1228,3 +1228,1383 @@ async test "hardening_b06_3: synthetic TimerDecl cross-layer IVM lock-order inve
     assert_eq(deact_row_int(agg_row, "step_sum"), 11L)
   })
 }
+
+///|
+priv enum C4P {
+  Witness
+}
+
+///|
+priv enum C4A {
+  Witness
+}
+
+///|
+priv enum C4H {
+  Witness
+}
+
+///|
+priv enum C4B {
+  Witness
+}
+
+///|
+priv enum C4KpS1 {
+  Witness
+}
+
+///|
+priv enum C4KpS2 {
+  Witness
+}
+
+///|
+priv enum C4KpHost {
+  Witness
+}
+
+///|
+priv enum C4TH {
+  Witness
+}
+
+///|
+priv enum C4TB {
+  Witness
+}
+
+///|
+async test "hardening_b06_4: DEF-C4-01 cross-layer IVM -> Mode D backward Extremum source lock-order inversion yields 0 deadlocks" {
+  @driver.with_isolated_pg_db("hard_b06_4", max_connections=6, async fn(
+    pg_raw,
+  ) {
+    let pg : &@driver.DatabaseDriver = pg_raw
+    let (auth_p, ent_p, (p_acnt, p_bsum, p_active)) = @ontology.define_entity(
+      C4P::Witness,
+      "c4_p",
+      fn(m) {
+        (
+          m.derived_int("a_cnt"),
+          m.derived_int("b_sum"),
+          m.registered_bool("active"),
+        )
+      },
+    )
+    let (auth_a, ent_a, (a_p, a_st)) = @ontology.define_entity(
+      C4A::Witness,
+      "c4_a",
+      fn(m) {
+        (
+          m.fact_ref(ent_p, "p_id"),
+          m.state_col("state", states=["open", "closed"], initial_states=[
+            "open",
+          ]),
+        )
+      },
+    )
+    let (auth_h, ent_h, (h_a, h_bmax, h_seen, h_st)) = @ontology.define_entity(
+      C4H::Witness,
+      "c4_h",
+      fn(m) {
+        (
+          m.fact_ref(ent_a, "a_id"),
+          m.derived_int("b_max", nullable=true),
+          m.registered_int("seen_max"),
+          m.state_col("state", states=["open", "done"], initial_states=["open"]),
+        )
+      },
+    )
+    let (auth_b, _ent_b, (b_h, b_p, b_val, b_active)) = @ontology.define_entity(
+      C4B::Witness,
+      "c4_b",
+      fn(m) {
+        (
+          m.fact_ref(ent_h, "h_id"),
+          m.fact_ref(ent_p, "p_id"),
+          m.registered_int("val"),
+          m.registered_bool("active"),
+        )
+      },
+    )
+
+    let b_p_tr = auth_p.export_birth(
+      "b_p",
+      body=@ontology.patch_stmt([
+        @ontology.birth_set(auth_p, p_active, @ontology.Expr::LitBool(true)),
+      ]),
+    )
+    let b_a_tr = auth_a.export_birth(
+      "b_a",
+      body=@ontology.patch_stmt([
+        @ontology.birth_set(auth_a, a_p, @ontology.Expr::Param("p_id")),
+        @ontology.birth_state(auth_a, a_st, "open"),
+      ]),
+    )
+    let t_a_close = auth_a.export_transition(
+      "t_a_close",
+      from_states=Some(["open"]),
+      body=@ontology.patch_stmt([@ontology.patch_state(auth_a, a_st, "closed")]),
+    )
+    let b_h_tr = auth_h.export_birth(
+      "b_h",
+      body=@ontology.patch_stmt([
+        @ontology.birth_set(auth_h, h_a, @ontology.Expr::Param("a_id")),
+        @ontology.birth_set(auth_h, h_seen, @ontology.Expr::LitInt(0L)),
+        @ontology.birth_state(auth_h, h_st, "open"),
+      ]),
+    )
+    // Mode D forced via Refuse branch reading derived Extremum `c4_h.b_max`!
+    let t_h_snap = auth_h.export_transition(
+      "t_h_snap",
+      from_states=Some(["open"]),
+      body=@ontology.TransitionStmt::Branch(
+        cond=@ontology.Expr::Binary(
+          @ontology.BinaryOp::Lt,
+          @ontology.Expr::Binary(
+            @ontology.BinaryOp::Coalesce,
+            @ontology.field_expr(h_bmax),
+            @ontology.Expr::LitInt(0L),
+          ),
+          @ontology.Expr::LitInt(0L),
+        ),
+        then_branch=@ontology.TransitionStmt::Refuse(
+          code="NEG_MAX",
+          branch_ordinal=0,
+        ),
+        else_branch=@ontology.patch_stmt([
+          @ontology.patch_set(
+            auth_h,
+            h_seen,
+            @ontology.Expr::Binary(
+              @ontology.BinaryOp::Coalesce,
+              @ontology.field_expr(h_bmax),
+              @ontology.Expr::LitInt(0L),
+            ),
+          ),
+          @ontology.patch_state(auth_h, h_st, "done"),
+        ]),
+      ),
+    )
+    let b_b_tr = auth_b.export_birth(
+      "b_b",
+      body=@ontology.patch_stmt([
+        @ontology.birth_set(auth_b, b_h, @ontology.Expr::Param("h_id")),
+        @ontology.birth_set(auth_b, b_p, @ontology.Expr::Param("p_id")),
+        @ontology.birth_set(auth_b, b_val, @ontology.Expr::LitInt(10L)),
+        @ontology.birth_set(auth_b, b_active, @ontology.Expr::LitBool(true)),
+      ]),
+    )
+    let t_b_bump = auth_b.export_transition(
+      "t_b_bump",
+      body=@ontology.patch_stmt([
+        @ontology.patch_add(auth_b, b_val, @ontology.Expr::LitInt(5L)),
+      ]),
+    )
+
+    let plan = @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "hard_b06_4",
+        entities=[
+          auth_p.build_spec(derived=[
+            auth_p.define_derived(
+              p_acnt,
+              @ontology.DerivedDef::GroupAggregate(
+                source_entity="c4_a",
+                group_by_fks=ReadOnlyArray::from_array([
+                  @ontology.FkPair::new("p_id"),
+                ]),
+                agg=@ontology.AggOp::Count,
+                filter=Some(
+                  @ontology.Expr::Binary(
+                    @ontology.BinaryOp::Eq,
+                    @ontology.field_expr(a_st),
+                    @ontology.Expr::LitString("closed"),
+                  ),
+                ),
+              ),
+            ),
+            auth_p.define_derived(
+              p_bsum,
+              @ontology.DerivedDef::GroupAggregate(
+                source_entity="c4_b",
+                group_by_fks=ReadOnlyArray::from_array([
+                  @ontology.FkPair::new("p_id"),
+                ]),
+                agg=@ontology.AggOp::Sum(@ontology.field_expr(b_val)),
+                filter=None,
+              ),
+            ),
+          ]),
+          auth_a.build_spec(),
+          auth_h.build_spec(derived=[
+            auth_h.define_derived(
+              h_bmax,
+              @ontology.DerivedDef::Extremum(
+                source_entity="c4_b",
+                group_by_fks=ReadOnlyArray::from_array([
+                  @ontology.FkPair::new("h_id"),
+                ]),
+                kind=@ontology.ExtremumKind::Latest,
+                order_col="val",
+                value_col="val",
+                filter=None,
+              ),
+            ),
+          ]),
+          auth_b.build_spec(),
+        ],
+        interactions=[
+          @ontology.InteractionDecl::new(
+            "seed",
+            params=[
+              deact_param("p_id", @ontology.ColumnValueType::Text),
+              deact_param("a_id", @ontology.ColumnValueType::Text),
+              deact_param("h_id", @ontology.ColumnValueType::Text),
+              deact_param("b_id", @ontology.ColumnValueType::Text),
+            ],
+            actions=[
+              @ontology.bind_birth_action(
+                "mk_p",
+                b_p_tr,
+                id_expr=@ontology.Expr::Param("p_id"),
+              ),
+              @ontology.bind_birth_action(
+                "mk_a",
+                b_a_tr,
+                id_expr=@ontology.Expr::Param("a_id"),
+              ),
+              @ontology.bind_birth_action(
+                "mk_h",
+                b_h_tr,
+                id_expr=@ontology.Expr::Param("h_id"),
+              ),
+              @ontology.bind_birth_action(
+                "mk_b",
+                b_b_tr,
+                id_expr=@ontology.Expr::Param("b_id"),
+              ),
+            ],
+          ),
+          @ontology.InteractionDecl::new(
+            "close_a",
+            params=[deact_param("a_id", @ontology.ColumnValueType::Text)],
+            actions=[
+              @ontology.bind_action(
+                "do_close_a",
+                t_a_close,
+                match_spec=@ontology.MatchSpec::MatchByColEq(
+                  target_col="id",
+                  scalar=@ontology.ScalarRef::ParamScalar("a_id"),
+                  extra_filter=None,
+                ),
+              ),
+            ],
+          ),
+          @ontology.InteractionDecl::new(
+            "bump_b",
+            params=[deact_param("b_id", @ontology.ColumnValueType::Text)],
+            actions=[
+              @ontology.bind_action(
+                "do_bump_b",
+                t_b_bump,
+                match_spec=@ontology.MatchSpec::MatchByColEq(
+                  target_col="id",
+                  scalar=@ontology.ScalarRef::ParamScalar("b_id"),
+                  extra_filter=None,
+                ),
+              ),
+            ],
+          ),
+        ],
+        cascade_rules=[
+          @ontology.bind_transition_on_enter(
+            "r_a_to_h",
+            ent_a,
+            cause_state="closed",
+            t_h_snap,
+            match_spec=@ontology.MatchSpec::MatchByColEq(
+              target_col="a_id",
+              scalar=@ontology.ScalarRef::CausePkScalar,
+              extra_filter=None,
+            ),
+          ),
+        ],
+      ),
+    ])
+
+    let eng = @engine.Engine::open(pg, plan, max_retries=8)
+    let _ = eng.dispatch(
+      "seed",
+      input=@engine.DispatchInput::new(
+        params=Map([
+          ("p_id", @driver.SqlValue::Text("p1")),
+          ("a_id", @driver.SqlValue::Text("a1")),
+          ("h_id", @driver.SqlValue::Text("h1")),
+          ("b_id", @driver.SqlValue::Text("b1")),
+        ]),
+      ),
+    )
+
+    let delay_drv : B06DelayDriver = {
+      inner: pg,
+      trigger_substr: "UPDATE \"c4_p\"",
+      sleep_sec: "0.14",
+      tx_fired: Map([]),
+    }
+    let eng_close = @engine.Engine::new(
+      (delay_drv : &@driver.DatabaseDriver),
+      plan,
+      max_retries=8,
+    )
+    let eng_bump = @engine.Engine::new(pg, plan, max_retries=8)
+
+    let dl_before = c46_pg_deadlocks(pg)
+    let mut err1 : String? = None
+    let mut err2 : String? = None
+    @async.with_task_group(fn(group) {
+      group.spawn_bg(async fn() {
+        let r : Result[@engine.DispatchResult, @engine.EngineError] = Ok(
+          eng_close.dispatch(
+            "close_a",
+            input=@engine.DispatchInput::new(
+              params=Map([("a_id", @driver.SqlValue::Text("a1"))]),
+            ),
+          ),
+        ) catch {
+          e => Err(e)
+        }
+        match r {
+          Ok(_) => ()
+          Err(e) => err1 = Some(Show::to_string(e))
+        }
+      })
+      group.spawn_bg(async fn() {
+        let _ = pg.query("SELECT pg_sleep(0.03)", [])
+        let r : Result[@engine.DispatchResult, @engine.EngineError] = Ok(
+          eng_bump.dispatch(
+            "bump_b",
+            input=@engine.DispatchInput::new(
+              params=Map([("b_id", @driver.SqlValue::Text("b1"))]),
+            ),
+          ),
+        ) catch {
+          e => Err(e)
+        }
+        match r {
+          Ok(_) => ()
+          Err(e) => err2 = Some(Show::to_string(e))
+        }
+      })
+    })
+    let dl_delta = c46_pg_deadlocks(pg) - dl_before
+    if err1 is Some(e) {
+      fail("DEF-C4-01 close_a failed (deadlocks_delta=\{dl_delta}): \{e}")
+    }
+    if err2 is Some(e) {
+      fail("DEF-C4-01 bump_b failed (deadlocks_delta=\{dl_delta}): \{e}")
+    }
+    assert_eq(dl_delta, 0L)
+    let p_row = deact_find_row(eng.read_table("c4_p"), "p1")
+    assert_eq(deact_row_int(p_row, "a_cnt"), 1L)
+    assert_eq(deact_row_int(p_row, "b_sum"), 15L)
+  })
+}
+
+///|
+async test "hardening_b06_5: DEF-C4-01 Step 1c caller_policy -> Mode D backward Extremum source lock-order inversion AND FOR SHARE -> FOR NO KEY UPDATE lock-upgrade yield 0 deadlocks" {
+  @driver.with_isolated_pg_db("hard_b06_5", max_connections=6, async fn(
+    pg_raw,
+  ) {
+    let pg : &@driver.DatabaseDriver = pg_raw
+    let (auth_p, ent_p, (p_bsum, p_active)) = @ontology.define_entity(
+      C4P::Witness,
+      "c4_5p",
+      fn(m) { (m.derived_int("b_sum"), m.registered_bool("active")) },
+    )
+    let (auth_h, ent_h, (h_bmax, h_seen)) = @ontology.define_entity(
+      C4H::Witness,
+      "c4_5h",
+      fn(m) {
+        (m.derived_int("b_max", nullable=true), m.registered_int("seen"))
+      },
+    )
+    let (auth_b, _ent_b, (b_h, b_p, b_val, b_active)) = @ontology.define_entity(
+      C4B::Witness,
+      "c4_5b",
+      fn(m) {
+        (
+          m.fact_ref(ent_h, "h_id"),
+          m.fact_ref(ent_p, "p_id"),
+          m.registered_int("val"),
+          m.registered_bool("active"),
+        )
+      },
+    )
+
+    let b_p_tr = auth_p.export_birth(
+      "b_p",
+      body=@ontology.patch_stmt([
+        @ontology.birth_set(auth_p, p_active, @ontology.Expr::LitBool(true)),
+      ]),
+    )
+    let b_h_tr = auth_h.export_birth(
+      "b_h",
+      body=@ontology.patch_stmt([
+        @ontology.birth_set(auth_h, h_seen, @ontology.Expr::LitInt(0L)),
+      ]),
+    )
+    let b_b_tr = auth_b.export_birth(
+      "b_b",
+      body=@ontology.patch_stmt([
+        @ontology.birth_set(auth_b, b_h, @ontology.Expr::Param("h_id")),
+        @ontology.birth_set(auth_b, b_p, @ontology.Expr::Param("p_id")),
+        @ontology.birth_set(auth_b, b_val, @ontology.Expr::LitInt(10L)),
+        @ontology.birth_set(auth_b, b_active, @ontology.Expr::LitBool(true)),
+      ]),
+    )
+    let t_h_snap = auth_h.export_transition(
+      "t_h_snap",
+      body=@ontology.TransitionStmt::Branch(
+        cond=@ontology.Expr::Binary(
+          @ontology.BinaryOp::Lt,
+          @ontology.Expr::Binary(
+            @ontology.BinaryOp::Coalesce,
+            @ontology.field_expr(h_bmax),
+            @ontology.Expr::LitInt(0L),
+          ),
+          @ontology.Expr::LitInt(0L),
+        ),
+        then_branch=@ontology.TransitionStmt::Refuse(
+          code="NEG_MAX",
+          branch_ordinal=0,
+        ),
+        else_branch=@ontology.patch_stmt([
+          @ontology.patch_set(
+            auth_h,
+            h_seen,
+            @ontology.Expr::Binary(
+              @ontology.BinaryOp::Coalesce,
+              @ontology.field_expr(h_bmax),
+              @ontology.Expr::LitInt(0L),
+            ),
+          ),
+        ]),
+      ),
+    )
+    let t_b_bump = auth_b.export_transition(
+      "t_b_bump",
+      body=@ontology.patch_stmt([
+        @ontology.patch_add(auth_b, b_val, @ontology.Expr::LitInt(5L)),
+      ]),
+    )
+
+    let pol_p = @ontology.PolicyExpr::Predicate(
+      @ontology.Expr::Binary(
+        @ontology.BinaryOp::Eq,
+        @ontology.Expr::EntityCol(
+          entity="c4_5p",
+          row_id_expr=@ontology.Expr::Param("p_id"),
+          col="active",
+        ),
+        @ontology.Expr::LitBool(true),
+      ),
+    )
+    let pol_b = @ontology.PolicyExpr::Predicate(
+      @ontology.Expr::Binary(
+        @ontology.BinaryOp::Eq,
+        @ontology.Expr::EntityCol(
+          entity="c4_5b",
+          row_id_expr=@ontology.Expr::Param("b_id"),
+          col="active",
+        ),
+        @ontology.Expr::LitBool(true),
+      ),
+    )
+
+    let plan = @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "hard_b06_5",
+        entities=[
+          auth_p.build_spec(derived=[
+            auth_p.define_derived(
+              p_bsum,
+              @ontology.DerivedDef::GroupAggregate(
+                source_entity="c4_5b",
+                group_by_fks=ReadOnlyArray::from_array([
+                  @ontology.FkPair::new("p_id"),
+                ]),
+                agg=@ontology.AggOp::Sum(@ontology.field_expr(b_val)),
+                filter=None,
+              ),
+            ),
+          ]),
+          auth_h.build_spec(derived=[
+            auth_h.define_derived(
+              h_bmax,
+              @ontology.DerivedDef::Extremum(
+                source_entity="c4_5b",
+                group_by_fks=ReadOnlyArray::from_array([
+                  @ontology.FkPair::new("h_id"),
+                ]),
+                kind=@ontology.ExtremumKind::Latest,
+                order_col="val",
+                value_col="val",
+                filter=None,
+              ),
+            ),
+          ]),
+          auth_b.build_spec(),
+        ],
+        interactions=[
+          @ontology.InteractionDecl::new(
+            "seed",
+            params=[
+              deact_param("p_id", @ontology.ColumnValueType::Text),
+              deact_param("h_id", @ontology.ColumnValueType::Text),
+              deact_param("b_id", @ontology.ColumnValueType::Text),
+            ],
+            actions=[
+              @ontology.bind_birth_action(
+                "mk_p",
+                b_p_tr,
+                id_expr=@ontology.Expr::Param("p_id"),
+              ),
+              @ontology.bind_birth_action(
+                "mk_h",
+                b_h_tr,
+                id_expr=@ontology.Expr::Param("h_id"),
+              ),
+              @ontology.bind_birth_action(
+                "mk_b",
+                b_b_tr,
+                id_expr=@ontology.Expr::Param("b_id"),
+              ),
+            ],
+          ),
+          @ontology.InteractionDecl::new(
+            "add_h",
+            params=[deact_param("h_id", @ontology.ColumnValueType::Text)],
+            actions=[
+              @ontology.bind_birth_action(
+                "mk_h2",
+                b_h_tr,
+                id_expr=@ontology.Expr::Param("h_id"),
+              ),
+            ],
+          ),
+          @ontology.InteractionDecl::new(
+            "check_h_via_p",
+            params=[
+              deact_param("p_id", @ontology.ColumnValueType::Text),
+              deact_param("h_id", @ontology.ColumnValueType::Text),
+            ],
+            reverify_caller_in_tx=true,
+            caller_policy=Some(pol_p),
+            actions=[
+              @ontology.bind_action(
+                "do_snap_p",
+                t_h_snap,
+                match_spec=@ontology.MatchSpec::MatchByColEq(
+                  target_col="id",
+                  scalar=@ontology.ScalarRef::ParamScalar("h_id"),
+                  extra_filter=None,
+                ),
+              ),
+            ],
+          ),
+          @ontology.InteractionDecl::new(
+            "check_h_via_b",
+            params=[
+              deact_param("b_id", @ontology.ColumnValueType::Text),
+              deact_param("h_id", @ontology.ColumnValueType::Text),
+            ],
+            reverify_caller_in_tx=true,
+            caller_policy=Some(pol_b),
+            actions=[
+              @ontology.bind_action(
+                "do_snap_b",
+                t_h_snap,
+                match_spec=@ontology.MatchSpec::MatchByColEq(
+                  target_col="id",
+                  scalar=@ontology.ScalarRef::ParamScalar("h_id"),
+                  extra_filter=None,
+                ),
+              ),
+            ],
+          ),
+          @ontology.InteractionDecl::new(
+            "bump_b",
+            params=[deact_param("b_id", @ontology.ColumnValueType::Text)],
+            actions=[
+              @ontology.bind_action(
+                "do_bump_b",
+                t_b_bump,
+                match_spec=@ontology.MatchSpec::MatchByColEq(
+                  target_col="id",
+                  scalar=@ontology.ScalarRef::ParamScalar("b_id"),
+                  extra_filter=None,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ])
+
+    let cap_drv : DeactLiveCaptureDriver = {
+      inner: pg,
+      captured: [],
+      tx_map: Map([]),
+    }
+    let eng_cap = @engine.Engine::open(
+      (cap_drv : &@driver.DatabaseDriver),
+      plan,
+      max_retries=8,
+    )
+    let _ = eng_cap.dispatch(
+      "seed",
+      input=@engine.DispatchInput::new(
+        params=Map([
+          ("p_id", @driver.SqlValue::Text("p1")),
+          ("h_id", @driver.SqlValue::Text("h1")),
+          ("b_id", @driver.SqlValue::Text("b1")),
+        ]),
+      ),
+    )
+    let _ = eng_cap.dispatch(
+      "add_h",
+      input=@engine.DispatchInput::new(
+        params=Map([("h_id", @driver.SqlValue::Text("h2"))]),
+      ),
+    )
+
+    // 5A: Step 1c `caller_policy` locks `c4_5p` -> Mode D backward locks `c4_5b` vs `bump_b` (`c4_5b -> c4_5p`)
+    let delay_5a : B06DelayDriver = {
+      inner: pg,
+      trigger_substr: "CROSS JOIN LATERAL",
+      sleep_sec: "0.14",
+      tx_fired: Map([]),
+    }
+    let eng_5a = @engine.Engine::new(
+      (delay_5a : &@driver.DatabaseDriver),
+      plan,
+      max_retries=8,
+    )
+    let eng_plain = @engine.Engine::new(pg, plan, max_retries=8)
+    let dl_before_5a = c46_pg_deadlocks(pg)
+    let mut e5a_1 : String? = None
+    let mut e5a_2 : String? = None
+    @async.with_task_group(fn(group) {
+      group.spawn_bg(async fn() {
+        let r : Result[@engine.DispatchResult, @engine.EngineError] = Ok(
+          eng_5a.dispatch(
+            "check_h_via_p",
+            input=@engine.DispatchInput::new(
+              params=Map([
+                ("p_id", @driver.SqlValue::Text("p1")),
+                ("h_id", @driver.SqlValue::Text("h1")),
+              ]),
+              caller_id=Some("u1"),
+            ),
+          ),
+        ) catch {
+          e => Err(e)
+        }
+        match r {
+          Ok(_) => ()
+          Err(e) => e5a_1 = Some(Show::to_string(e))
+        }
+      })
+      group.spawn_bg(async fn() {
+        let _ = pg.query("SELECT pg_sleep(0.03)", [])
+        let r : Result[@engine.DispatchResult, @engine.EngineError] = Ok(
+          eng_plain.dispatch(
+            "bump_b",
+            input=@engine.DispatchInput::new(
+              params=Map([("b_id", @driver.SqlValue::Text("b1"))]),
+            ),
+          ),
+        ) catch {
+          e => Err(e)
+        }
+        match r {
+          Ok(_) => ()
+          Err(e) => e5a_2 = Some(Show::to_string(e))
+        }
+      })
+    })
+    let dl_delta_5a = c46_pg_deadlocks(pg) - dl_before_5a
+    if e5a_1 is Some(e) {
+      fail(
+        "DEF-C4-01 5A check_h_via_p failed (deadlocks_delta=\{dl_delta_5a}): \{e}",
+      )
+    }
+    if e5a_2 is Some(e) {
+      fail("DEF-C4-01 5A bump_b failed (deadlocks_delta=\{dl_delta_5a}): \{e}")
+    }
+
+    // 5B: Two concurrent `check_h_via_b` on same `b1` (Step 1c locks `c4_5b` -> Mode D backward locks `c4_5b`)
+    let delay_5b_1 : B06DelayDriver = {
+      inner: pg,
+      trigger_substr: "CROSS JOIN LATERAL",
+      sleep_sec: "0.14",
+      tx_fired: Map([]),
+    }
+    let delay_5b_2 : B06DelayDriver = {
+      inner: pg,
+      trigger_substr: "CROSS JOIN LATERAL",
+      sleep_sec: "0.14",
+      tx_fired: Map([]),
+    }
+    let eng_5b1 = @engine.Engine::new(
+      (delay_5b_1 : &@driver.DatabaseDriver),
+      plan,
+      max_retries=8,
+    )
+    let eng_5b2 = @engine.Engine::new(
+      (delay_5b_2 : &@driver.DatabaseDriver),
+      plan,
+      max_retries=8,
+    )
+    let dl_before_5b = c46_pg_deadlocks(pg)
+    let mut e5b_1 : String? = None
+    let mut e5b_2 : String? = None
+    @async.with_task_group(fn(group) {
+      group.spawn_bg(async fn() {
+        let r : Result[@engine.DispatchResult, @engine.EngineError] = Ok(
+          eng_5b1.dispatch(
+            "check_h_via_b",
+            input=@engine.DispatchInput::new(
+              params=Map([
+                ("b_id", @driver.SqlValue::Text("b1")),
+                ("h_id", @driver.SqlValue::Text("h1")),
+              ]),
+              caller_id=Some("u1"),
+            ),
+          ),
+        ) catch {
+          e => Err(e)
+        }
+        match r {
+          Ok(_) => ()
+          Err(e) => e5b_1 = Some(Show::to_string(e))
+        }
+      })
+      group.spawn_bg(async fn() {
+        let r : Result[@engine.DispatchResult, @engine.EngineError] = Ok(
+          eng_5b2.dispatch(
+            "check_h_via_b",
+            input=@engine.DispatchInput::new(
+              params=Map([
+                ("b_id", @driver.SqlValue::Text("b1")),
+                ("h_id", @driver.SqlValue::Text("h2")),
+              ]),
+              caller_id=Some("u2"),
+            ),
+          ),
+        ) catch {
+          e => Err(e)
+        }
+        match r {
+          Ok(_) => ()
+          Err(e) => e5b_2 = Some(Show::to_string(e))
+        }
+      })
+    })
+    let dl_delta_5b = c46_pg_deadlocks(pg) - dl_before_5b
+    if e5b_1 is Some(e) {
+      fail(
+        "DEF-C4-01 5B check_h_via_b#1 failed (deadlocks_delta=\{dl_delta_5b}): \{e}",
+      )
+    }
+    if e5b_2 is Some(e) {
+      fail(
+        "DEF-C4-01 5B check_h_via_b#2 failed (deadlocks_delta=\{dl_delta_5b}): \{e}",
+      )
+    }
+    assert_eq((dl_delta_5a, dl_delta_5b), (0L, 0L))
+
+    // Verify Step 1c locks `c4_5b` directly with `FOR NO KEY UPDATE` (NOT `FOR SHARE`)
+    cap_drv.captured.clear()
+    let _ = eng_cap.dispatch(
+      "check_h_via_b",
+      input=@engine.DispatchInput::new(
+        params=Map([
+          ("b_id", @driver.SqlValue::Text("b1")),
+          ("h_id", @driver.SqlValue::Text("h1")),
+        ]),
+        caller_id=Some("u3"),
+      ),
+    )
+    let mut saw_b_nokey = false
+    for entry in cap_drv.captured {
+      if entry.0.contains("CROSS JOIN LATERAL") &&
+        entry.0.contains("\"c4_5b\"") &&
+        entry.0.contains("FOR NO KEY UPDATE") {
+        saw_b_nokey = true
+      }
+    }
+    assert_true(saw_b_nokey)
+  })
+}
+
+///|
+async test "hardening_b06_6: DEF-C4-01 sibling KeyedProjection extra_sources Step 1c upgrade AND TimerDecl host pre-lock -> Mode D backward source inversion yield 0 deadlocks" {
+  @driver.with_isolated_pg_db("hard_b06_6", max_connections=6, async fn(
+    pg_raw,
+  ) {
+    let pg : &@driver.DatabaseDriver = pg_raw
+
+    // --- Part 6A: KeyedProjection sibling `extra_sources` Step 1c lock-upgrade ---
+    let (auth_s1, _ent_s1, (s1_k, s1_v)) = @ontology.define_entity(
+      C4KpS1::Witness,
+      "c4_kps1",
+      fn(m) { (m.fact_string("k"), m.registered_int("v1")) },
+    )
+    let (auth_s2, _ent_s2, (s2_k, s2_v, s2_active)) = @ontology.define_entity(
+      C4KpS2::Witness,
+      "c4_kps2",
+      fn(m) {
+        (
+          m.fact_string("k"),
+          m.registered_int("v2"),
+          m.registered_bool("active"),
+        )
+      },
+    )
+    let (auth_kh, _ent_kh, (_kh_k, kh_tot)) = @ontology.define_entity(
+      C4KpHost::Witness,
+      "c4_kphost",
+      fn(m) { (m.fact_string("k"), m.derived_int("total")) },
+    )
+    let b_s1 = auth_s1.export_birth(
+      "b_s1",
+      body=@ontology.patch_stmt([
+        @ontology.birth_set(auth_s1, s1_k, @ontology.Expr::Param("k")),
+        @ontology.birth_set(auth_s1, s1_v, @ontology.Expr::LitInt(1L)),
+      ]),
+    )
+    let b_s2 = auth_s2.export_birth(
+      "b_s2",
+      body=@ontology.patch_stmt([
+        @ontology.birth_set(auth_s2, s2_k, @ontology.Expr::Param("k")),
+        @ontology.birth_set(auth_s2, s2_v, @ontology.Expr::LitInt(2L)),
+        @ontology.birth_set(auth_s2, s2_active, @ontology.Expr::LitBool(true)),
+      ]),
+    )
+    // Mode D forced via Refuse branch updating `c4_kps1.v1`, which triggers KP host `c4_kphost`
+    // and backward-locks sibling extra_source `c4_kps2` with `FOR NO KEY UPDATE`!
+    let t_s1_upd = auth_s1.export_transition(
+      "t_s1_upd",
+      body=@ontology.TransitionStmt::Branch(
+        cond=@ontology.Expr::Binary(
+          @ontology.BinaryOp::Lt,
+          @ontology.Expr::Binary(
+            @ontology.BinaryOp::Coalesce,
+            @ontology.Expr::EntityCol(
+              entity="c4_kphost",
+              row_id_expr=@ontology.Expr::Param("kh_id"),
+              col="total",
+            ),
+            @ontology.Expr::LitInt(0L),
+          ),
+          @ontology.Expr::LitInt(0L),
+        ),
+        then_branch=@ontology.TransitionStmt::Refuse(
+          code="NEG_TOTAL",
+          branch_ordinal=0,
+        ),
+        else_branch=@ontology.patch_stmt([
+          @ontology.patch_add(auth_s1, s1_v, @ontology.Expr::Param("delta")),
+        ]),
+      ),
+    )
+    let pol_s2 = @ontology.PolicyExpr::Predicate(
+      @ontology.Expr::Binary(
+        @ontology.BinaryOp::Eq,
+        @ontology.Expr::EntityCol(
+          entity="c4_kps2",
+          row_id_expr=@ontology.Expr::Param("s2_id"),
+          col="active",
+        ),
+        @ontology.Expr::LitBool(true),
+      ),
+    )
+    let plan_6a = @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "hard_b06_6a",
+        entities=[
+          auth_s1.build_spec(),
+          auth_s2.build_spec(),
+          auth_kh.build_spec(
+            uniques=[
+              @ontology.UniqueConstraint::UniqueCols(
+                name="uq_c4_kphost_k",
+                cols=ReadOnlyArray::from_array(["k"]),
+              ),
+            ],
+            derived=[
+              auth_kh.define_derived(
+                kh_tot,
+                @ontology.DerivedDef::keyed_projection(
+                  source_entity="c4_kps1",
+                  key_cols=ReadOnlyArray::from_array(["k"]),
+                  value_expr=@ontology.field_expr(s1_v),
+                  reducer=Some(
+                    @ontology.ProjectionReducer::Sum(@ontology.field_expr(s1_v)),
+                  ),
+                  extra_sources=ReadOnlyArray::from_array([
+                    @ontology.KeyedProjectionSource::new(
+                      source_entity="c4_kps2",
+                      key_cols=ReadOnlyArray::from_array(["k"]),
+                      value_expr=@ontology.field_expr(s2_v),
+                      reducer=Some(
+                        @ontology.ProjectionReducer::Sum(
+                          @ontology.field_expr(s2_v),
+                        ),
+                      ),
+                    ),
+                  ]),
+                ),
+              ),
+            ],
+          ),
+        ],
+        interactions=[
+          @ontology.InteractionDecl::new(
+            "seed_kp",
+            params=[
+              deact_param("s1_id", @ontology.ColumnValueType::Text),
+              deact_param("s2_id", @ontology.ColumnValueType::Text),
+              deact_param("k", @ontology.ColumnValueType::Text),
+            ],
+            actions=[
+              @ontology.bind_birth_action(
+                "mk_s1",
+                b_s1,
+                id_expr=@ontology.Expr::Param("s1_id"),
+              ),
+              @ontology.bind_birth_action(
+                "mk_s2",
+                b_s2,
+                id_expr=@ontology.Expr::Param("s2_id"),
+              ),
+            ],
+          ),
+          @ontology.InteractionDecl::new(
+            "add_s1",
+            params=[
+              deact_param("s1_id", @ontology.ColumnValueType::Text),
+              deact_param("k", @ontology.ColumnValueType::Text),
+            ],
+            actions=[
+              @ontology.bind_birth_action(
+                "mk_s1_extra",
+                b_s1,
+                id_expr=@ontology.Expr::Param("s1_id"),
+              ),
+            ],
+          ),
+          @ontology.InteractionDecl::new(
+            "upd_s1_checked",
+            params=[
+              deact_param("s1_id", @ontology.ColumnValueType::Text),
+              deact_param("s2_id", @ontology.ColumnValueType::Text),
+              deact_param("kh_id", @ontology.ColumnValueType::Text),
+              deact_param("delta", @ontology.ColumnValueType::Int64),
+            ],
+            reverify_caller_in_tx=true,
+            caller_policy=Some(pol_s2),
+            actions=[
+              @ontology.bind_action(
+                "do_upd_s1",
+                t_s1_upd,
+                match_spec=@ontology.MatchSpec::MatchByColEq(
+                  target_col="id",
+                  scalar=@ontology.ScalarRef::ParamScalar("s1_id"),
+                  extra_filter=None,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ])
+
+    let cap_drv : DeactLiveCaptureDriver = {
+      inner: pg,
+      captured: [],
+      tx_map: Map([]),
+    }
+    let eng_6a = @engine.Engine::open(
+      (cap_drv : &@driver.DatabaseDriver),
+      plan_6a,
+      max_retries=8,
+    )
+    let _ = eng_6a.dispatch(
+      "seed_kp",
+      input=@engine.DispatchInput::new(
+        params=Map([
+          ("s1_id", @driver.SqlValue::Text("s1_a")),
+          ("s2_id", @driver.SqlValue::Text("s2_a")),
+          ("k", @driver.SqlValue::Text("k1")),
+        ]),
+      ),
+    )
+    let _ = eng_6a.dispatch(
+      "add_s1",
+      input=@engine.DispatchInput::new(
+        params=Map([
+          ("s1_id", @driver.SqlValue::Text("s1_b")),
+          ("k", @driver.SqlValue::Text("k1")),
+        ]),
+      ),
+    )
+
+    let kh_rows = eng_6a.read_table("c4_kphost")
+    assert_eq(kh_rows.length(), 1)
+    let kh_id = match kh_rows[0].get("id") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ => fail("expected c4_kphost row id")
+    }
+
+    let d6a_1 : B06DelayDriver = {
+      inner: pg,
+      trigger_substr: "CROSS JOIN LATERAL",
+      sleep_sec: "0.14",
+      tx_fired: Map([]),
+    }
+    let d6a_2 : B06DelayDriver = {
+      inner: pg,
+      trigger_substr: "CROSS JOIN LATERAL",
+      sleep_sec: "0.14",
+      tx_fired: Map([]),
+    }
+    let eng_6a1 = @engine.Engine::new(
+      (d6a_1 : &@driver.DatabaseDriver),
+      plan_6a,
+      max_retries=8,
+    )
+    let eng_6a2 = @engine.Engine::new(
+      (d6a_2 : &@driver.DatabaseDriver),
+      plan_6a,
+      max_retries=8,
+    )
+    let dl_before_6a = c46_pg_deadlocks(pg)
+    let mut e6a_1 : String? = None
+    let mut e6a_2 : String? = None
+    @async.with_task_group(fn(group) {
+      group.spawn_bg(async fn() {
+        let r : Result[@engine.DispatchResult, @engine.EngineError] = Ok(
+          eng_6a1.dispatch(
+            "upd_s1_checked",
+            input=@engine.DispatchInput::new(
+              params=Map([
+                ("s1_id", @driver.SqlValue::Text("s1_a")),
+                ("s2_id", @driver.SqlValue::Text("s2_a")),
+                ("kh_id", @driver.SqlValue::Text(kh_id)),
+                ("delta", @driver.SqlValue::Int(10L)),
+              ]),
+              caller_id=Some("u1"),
+            ),
+          ),
+        ) catch {
+          e => Err(e)
+        }
+        match r {
+          Ok(_) => ()
+          Err(e) => e6a_1 = Some(Show::to_string(e))
+        }
+      })
+      group.spawn_bg(async fn() {
+        let r : Result[@engine.DispatchResult, @engine.EngineError] = Ok(
+          eng_6a2.dispatch(
+            "upd_s1_checked",
+            input=@engine.DispatchInput::new(
+              params=Map([
+                ("s1_id", @driver.SqlValue::Text("s1_b")),
+                ("s2_id", @driver.SqlValue::Text("s2_a")),
+                ("kh_id", @driver.SqlValue::Text(kh_id)),
+                ("delta", @driver.SqlValue::Int(20L)),
+              ]),
+              caller_id=Some("u2"),
+            ),
+          ),
+        ) catch {
+          e => Err(e)
+        }
+        match r {
+          Ok(_) => ()
+          Err(e) => e6a_2 = Some(Show::to_string(e))
+        }
+      })
+    })
+    let dl_delta_6a = c46_pg_deadlocks(pg) - dl_before_6a
+    if e6a_1 is Some(e) {
+      fail(
+        "DEF-C4-01 6A upd_s1#1 failed (deadlocks_delta=\{dl_delta_6a}): \{e}",
+      )
+    }
+    if e6a_2 is Some(e) {
+      fail(
+        "DEF-C4-01 6A upd_s1#2 failed (deadlocks_delta=\{dl_delta_6a}): \{e}",
+      )
+    }
+    cap_drv.captured.clear()
+    let _ = eng_6a.dispatch(
+      "upd_s1_checked",
+      input=@engine.DispatchInput::new(
+        params=Map([
+          ("s1_id", @driver.SqlValue::Text("s1_a")),
+          ("s2_id", @driver.SqlValue::Text("s2_a")),
+          ("kh_id", @driver.SqlValue::Text(kh_id)),
+          ("delta", @driver.SqlValue::Int(1L)),
+        ]),
+        caller_id=Some("u3"),
+      ),
+    )
+    let mut saw_s2_nokey = false
+    for entry in cap_drv.captured {
+      if entry.0.contains("CROSS JOIN LATERAL") &&
+        entry.0.contains("\"c4_kps2\"") &&
+        entry.0.contains("FOR NO KEY UPDATE") {
+        saw_s2_nokey = true
+      }
+    }
+
+    // --- Part 6B: TimerDecl host pre-lock (`c4_th`) -> Mode D backward Extremum source (`c4_tb`) vs `bump_tb` ---
+    let _ = pg.execute("DROP SCHEMA public CASCADE", [])
+    let _ = pg.execute("CREATE SCHEMA public", [])
+    let (auth_th, ent_th, (th_created, th_due, th_st, th_bmax, th_seen)) = @ontology.define_entity(
+      C4TH::Witness,
+      "c4_th",
+      fn(m) {
+        (
+          m.fact_int("created_at_ms"),
+          m.registered_int("due_at_ms", nullable=true),
+          m.state_col("state", states=["armed", "done"], initial_states=[
+            "armed",
+          ]),
+          m.derived_int("b_max", nullable=true),
+          m.registered_int("seen_max"),
+        )
+      },
+    )
+    let (auth_tb, _ent_tb, (tb_th, tb_val)) = @ontology.define_entity(
+      C4TB::Witness,
+      "c4_tb",
+      fn(m) { (m.fact_ref(ent_th, "th_id"), m.registered_int("val")) },
+    )
+    let b_th = auth_th.export_birth(
+      "b_th",
+      body=@ontology.patch_stmt([
+        @ontology.birth_set(
+          auth_th,
+          th_created,
+          @ontology.Expr::Param("created_at_ms"),
+        ),
+        @ontology.birth_set(auth_th, th_due, @ontology.Expr::LitNull),
+        @ontology.birth_state(auth_th, th_st, "armed"),
+        @ontology.birth_set(auth_th, th_seen, @ontology.Expr::LitInt(0L)),
+      ]),
+    )
+    let b_tb = auth_tb.export_birth(
+      "b_tb",
+      body=@ontology.patch_stmt([
+        @ontology.birth_set(auth_tb, tb_th, @ontology.Expr::Param("th_id")),
+        @ontology.birth_set(auth_tb, tb_val, @ontology.Expr::LitInt(10L)),
+      ]),
+    )
+    let t_th_expire = auth_th.export_transition(
+      "t_th_expire",
+      from_states=Some(["armed"]),
+      body=@ontology.TransitionStmt::Branch(
+        cond=@ontology.Expr::Binary(
+          @ontology.BinaryOp::Lt,
+          @ontology.Expr::Binary(
+            @ontology.BinaryOp::Coalesce,
+            @ontology.field_expr(th_bmax),
+            @ontology.Expr::LitInt(0L),
+          ),
+          @ontology.Expr::LitInt(0L),
+        ),
+        then_branch=@ontology.TransitionStmt::Refuse(
+          code="NEG_MAX",
+          branch_ordinal=0,
+        ),
+        else_branch=@ontology.patch_stmt([
+          @ontology.patch_set(
+            auth_th,
+            th_seen,
+            @ontology.Expr::Binary(
+              @ontology.BinaryOp::Coalesce,
+              @ontology.field_expr(th_bmax),
+              @ontology.Expr::LitInt(0L),
+            ),
+          ),
+          @ontology.patch_state(auth_th, th_st, "done"),
+        ]),
+      ),
+    )
+    let t_tb_bump = auth_tb.export_transition(
+      "t_tb_bump",
+      body=@ontology.patch_stmt([
+        @ontology.patch_add(auth_tb, tb_val, @ontology.Expr::LitInt(5L)),
+      ]),
+    )
+    let plan_6b = @plan.compile_modules([
+      @ontology.SchemaModule::new(
+        "hard_b06_6b",
+        entities=[
+          auth_th.build_spec(derived=[
+            auth_th.define_derived(
+              th_bmax,
+              @ontology.DerivedDef::Extremum(
+                source_entity="c4_tb",
+                group_by_fks=ReadOnlyArray::from_array([
+                  @ontology.FkPair::new("th_id"),
+                ]),
+                kind=@ontology.ExtremumKind::Latest,
+                order_col="val",
+                value_col="val",
+                filter=None,
+              ),
+            ),
+          ]),
+          auth_tb.build_spec(),
+        ],
+        interactions=[
+          @ontology.InteractionDecl::new(
+            "seed_tm",
+            params=[
+              deact_param("th_id", @ontology.ColumnValueType::Text),
+              deact_param("tb_id", @ontology.ColumnValueType::Text),
+              deact_param("created_at_ms", @ontology.ColumnValueType::Int64),
+            ],
+            actions=[
+              @ontology.bind_birth_action(
+                "mk_th",
+                b_th,
+                id_expr=@ontology.Expr::Param("th_id"),
+              ),
+              @ontology.bind_birth_action(
+                "mk_tb",
+                b_tb,
+                id_expr=@ontology.Expr::Param("tb_id"),
+              ),
+            ],
+          ),
+          @ontology.InteractionDecl::new(
+            "bump_tb",
+            params=[deact_param("tb_id", @ontology.ColumnValueType::Text)],
+            actions=[
+              @ontology.bind_action(
+                "do_bump_tb",
+                t_tb_bump,
+                match_spec=@ontology.MatchSpec::MatchByColEq(
+                  target_col="id",
+                  scalar=@ontology.ScalarRef::ParamScalar("tb_id"),
+                  extra_filter=None,
+                ),
+              ),
+            ],
+          ),
+        ],
+        timers=[
+          @ontology.TimerDecl::on_transition(
+            name="tm_th_exp",
+            host=ent_th,
+            due_at_col="due_at_ms",
+            transition=t_th_expire,
+            active_states=["armed"],
+            schedule=@ontology.TimerSchedule::DelayFromSource(
+              source_ts_col="created_at_ms",
+              delay_ms=1000L,
+            ),
+          ),
+        ],
+      ),
+    ])
+
+    let eng_6b = @engine.Engine::open(pg, plan_6b, max_retries=8)
+    let _ = eng_6b.dispatch(
+      "seed_tm",
+      input=@engine.DispatchInput::new(
+        params=Map([
+          ("th_id", @driver.SqlValue::Text("th1")),
+          ("tb_id", @driver.SqlValue::Text("tb1")),
+          ("created_at_ms", @driver.SqlValue::Int(1000L)),
+        ]),
+        now_ms=1000L,
+      ),
+    )
+    let due = eng_6b.scan_due_timers(timer_name="tm_th_exp", now_ms=5000L)
+    assert_eq(due.length(), 1)
+    let exp_gen = due[0].timer_gen
+
+    // Trigger sleep right after Step 3 host lock on `"c4_th"` before Mode D locks `"c4_tb"`!
+    let delay_6b : B06DelayDriver = {
+      inner: pg,
+      trigger_substr: "FROM \"c4_th\"",
+      sleep_sec: "0.14",
+      tx_fired: Map([]),
+    }
+    let eng_tm = @engine.Engine::new(
+      (delay_6b : &@driver.DatabaseDriver),
+      plan_6b,
+      max_retries=8,
+    )
+    let eng_tb = @engine.Engine::new(pg, plan_6b, max_retries=8)
+    let dl_before_6b = c46_pg_deadlocks(pg)
+    let mut e6b_1 : String? = None
+    let mut e6b_2 : String? = None
+    @async.with_task_group(fn(group) {
+      group.spawn_bg(async fn() {
+        let r : Result[@engine.TimerFireOutcome, @engine.EngineError] = Ok(
+          eng_tm.fire_due_timer(
+            timer_name="tm_th_exp",
+            host_id="th1",
+            expected_gen=exp_gen,
+            now_ms=5000L,
+          ),
+        ) catch {
+          e => Err(e)
+        }
+        match r {
+          Ok(@engine.TimerFireOutcome::Fired(_)) => ()
+          Ok(_) => e6b_1 = Some("unexpected TimerFireOutcome")
+          Err(e) => e6b_1 = Some(Show::to_string(e))
+        }
+      })
+      group.spawn_bg(async fn() {
+        let _ = pg.query("SELECT pg_sleep(0.03)", [])
+        let r : Result[@engine.DispatchResult, @engine.EngineError] = Ok(
+          eng_tb.dispatch(
+            "bump_tb",
+            input=@engine.DispatchInput::new(
+              params=Map([("tb_id", @driver.SqlValue::Text("tb1"))]),
+            ),
+          ),
+        ) catch {
+          e => Err(e)
+        }
+        match r {
+          Ok(_) => ()
+          Err(e) => e6b_2 = Some(Show::to_string(e))
+        }
+      })
+    })
+    let dl_delta_6b = c46_pg_deadlocks(pg) - dl_before_6b
+    if e6b_1 is Some(e) {
+      fail(
+        "DEF-C4-01 6B fire_due_timer failed (deadlocks_delta=\{dl_delta_6b}): \{e}",
+      )
+    }
+    if e6b_2 is Some(e) {
+      fail("DEF-C4-01 6B bump_tb failed (deadlocks_delta=\{dl_delta_6b}): \{e}")
+    }
+    assert_eq((dl_delta_6a, dl_delta_6b), (0L, 0L))
+    assert_true(saw_s2_nokey)
+  })
+}

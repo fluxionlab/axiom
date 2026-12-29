@@ -158,13 +158,180 @@ fn expand_ivm_lookup_closure(
 }
 
 ///|
+/// Computes the complete per-layer static lock footprint `F_k` matching runtime Mode C/D
+/// (`src/engine/set_pushdown.mbt:compute_needed_fold_entities` + forward IVM/Lookup closure):
+///   1. Direct write targets & their transitive forward IVM/Lookup closure;
+///   2. Explicit `Expr::EntityCol` read entities in `ldecls`;
+///   3. Backward transitive `DerivedDef` source closure (`GroupAggregate`, `Extremum`,
+///      `KeyedProjection` primary + `extra_sources`, `Lookup`, `SameRowScalar`) for every
+///      derived column read by `ldecls` (including `TargetColOrder`/`CauseColOrder`),
+///      declared on born target entities, or forward-triggered by `ldecls` writes (`DEF-C4-01`).
+///
+/// Shared across `build_table_write_graph`, `host_prelock_edges`, and `compute_required_scc_gates`
+/// so static `G_tbl` edges and SCC gate footprints have a single source of truth.
+fn compute_layer_lock_footprint(
+  ctx : CompileCtx,
+  closure_map : Map[@ontology.ColRef, Array[@ontology.ColRef]],
+  ldecls : Array[NormDecl],
+) -> Array[String] {
+  let layer_writes : Array[String] = []
+  let layer_writes_set : Map[String, Bool] = Map([])
+  let written_cols : Map[@ontology.ColRef, Bool] = Map([])
+  let read_derived_cols : Map[@ontology.ColRef, Bool] = Map([])
+
+  for d in ldecls {
+    if !layer_writes_set.contains(d.target_ent) {
+      layer_writes_set[d.target_ent] = true
+      layer_writes.push(d.target_ent)
+    }
+    for wc in d.w_cols {
+      written_cols[wc] = true
+    }
+    for fc in d.fact_init_cols {
+      written_cols[fc] = true
+    }
+    if d.pure_born() || d.key_or_born() {
+      written_cols[@ontology.ColRef::new(d.target_ent, "id")] = true
+      match ctx.entities.get(d.target_ent) {
+        Some(sp) =>
+          for dd in sp.derived() {
+            read_derived_cols[@ontology.ColRef::new(dd.entity(), dd.col())] = true
+          }
+        None => ()
+      }
+    }
+    for rc in d.effective_r_cols {
+      if ctx.derived_defs.contains(rc) {
+        read_derived_cols[rc] = true
+      }
+    }
+  }
+
+  let fp = expand_ivm_lookup_closure(ctx, layer_writes)
+  for d in ldecls {
+    for re in d.entity_col_read_ents {
+      fp[re] = true
+    }
+  }
+
+  // Forward derived closure from written columns & KeyedProjection sources
+  for wc, _ in written_cols {
+    for dcr in closure_map.get(wc).unwrap_or([]) {
+      fp[dcr.entity] = true
+      read_derived_cols[dcr] = true
+    }
+  }
+  for col_ref, def in ctx.derived_defs {
+    match def {
+      @ontology.DerivedDef::KeyedProjection(source_entity~, extra_sources~, ..) => {
+        let mut src_written = layer_writes_set.contains(source_entity)
+        if !src_written {
+          for es in extra_sources {
+            if layer_writes_set.contains(es.source_entity) {
+              src_written = true
+              break
+            }
+          }
+        }
+        if src_written {
+          fp[col_ref.entity] = true
+          read_derived_cols[col_ref] = true
+        }
+      }
+      _ => ()
+    }
+  }
+
+  // Backward transitive closure over `DerivedDef` mirroring `compute_needed_fold_entities`
+  let mut changed = true
+  while changed {
+    changed = false
+    for cr, _ in read_derived_cols {
+      match ctx.derived_defs.get(cr) {
+        Some(
+          @ontology.DerivedDef::GroupAggregate(source_entity~, ..)
+          | @ontology.DerivedDef::Extremum(source_entity~, ..),
+        ) => {
+          if !fp.contains(source_entity) {
+            fp[source_entity] = true
+            changed = true
+          }
+          match ctx.entities.get(source_entity) {
+            Some(sp) =>
+              for dd in sp.derived() {
+                let sub = @ontology.ColRef::new(dd.entity(), dd.col())
+                if !read_derived_cols.contains(sub) {
+                  read_derived_cols[sub] = true
+                  changed = true
+                }
+              }
+            None => ()
+          }
+        }
+        Some(@ontology.DerivedDef::Lookup(target_entity~, target_col~, ..)) => {
+          if !fp.contains(target_entity) {
+            fp[target_entity] = true
+            changed = true
+          }
+          let tcr = @ontology.ColRef::new(target_entity, target_col)
+          if ctx.derived_defs.contains(tcr) && !read_derived_cols.contains(tcr) {
+            read_derived_cols[tcr] = true
+            changed = true
+          }
+        }
+        Some(@ontology.DerivedDef::SameRowScalar(..)) =>
+          match ctx.entities.get(cr.entity) {
+            Some(sp) =>
+              for dd in sp.derived() {
+                let sub = @ontology.ColRef::new(dd.entity(), dd.col())
+                if !read_derived_cols.contains(sub) {
+                  read_derived_cols[sub] = true
+                  changed = true
+                }
+              }
+            None => ()
+          }
+        Some(
+          @ontology.DerivedDef::KeyedProjection(
+            source_entity~,
+            extra_sources~,
+            ..
+          ),
+        ) => {
+          if !fp.contains(source_entity) {
+            fp[source_entity] = true
+            changed = true
+          }
+          for es in extra_sources {
+            if !fp.contains(es.source_entity) {
+              fp[es.source_entity] = true
+              changed = true
+            }
+          }
+        }
+        None => ()
+      }
+    }
+  }
+
+  let out : Array[String] = []
+  for e, _ in fp {
+    out.push(e)
+  }
+  out.sort_by(String::lexical_compare)
+  out
+}
+
+///|
 /// Builds table-level lock/write precedence graph `G_tbl` including forward cascades,
 /// Lookup target version-bumps, reverse post-write Lookup/IVM refreshes, single-table
 /// self-referential reverse maintenance self-loops (`emp.mgr_id -> emp.name`), and static
 /// per-interaction execution precedence edges (Step 1c `caller_policy` locks & cross-layer
-/// IVM/read/write precedence across regular and synthetic timer interactions, `D-03`, `N-04`).
+/// IVM/read/backward-derived-source precedence across regular and synthetic timer
+/// interactions, `D-03`, `N-04`, `DEF-C4-01`).
 fn build_table_write_graph(
   ctx : CompileCtx,
+  closure_map : Map[@ontology.ColRef, Array[@ontology.ColRef]],
   rule_decls : Array[NormDecl],
   inter_lock_specs : Array[InteractionLockSpec],
   host_prelock_edges : Array[(String, String)],
@@ -233,10 +400,10 @@ fn build_table_write_graph(
     }
   }
 
-  // Static per-interaction lock acquisition precedence edges (`D-03`, `N-04`):
+  // Static per-interaction lock acquisition precedence edges (`D-03`, `N-04`, `DEF-C4-01`):
   //   1. Cross-layer precedence: for every pair of layers `k < k'`, every entity in layer `k`'s
-  //      footprint `F_k` (writes ∪ IVM/Lookup closure ∪ explicit `EntityCol` reads) precedes
-  //      every distinct entity in layer `k'`'s footprint `F_{k'}`.
+  //      unified lock footprint `F_k` (writes ∪ forward IVM/Lookup ∪ `EntityCol` ∪ Mode D
+  //      backward derived source closure) precedes every distinct entity in `F_{k'}`.
   //   2. Step 1c `caller_policy` precedence: every entity locked by `OrderedLateralLock` in
   //      Step 1c precedes every distinct entity in the interaction's full layer footprint.
   for spec in inter_lock_specs {
@@ -244,19 +411,8 @@ fn build_table_write_graph(
     let full_fp_seen : Map[String, Bool] = Map([])
     let full_fp : Array[String] = []
     for ldecls in spec.layer_decls {
-      let layer_writes : Array[String] = []
-      for d in ldecls {
-        layer_writes.push(d.target_ent)
-      }
-      let fp_map = expand_ivm_lookup_closure(ctx, layer_writes)
-      for d in ldecls {
-        for re in d.entity_col_read_ents {
-          fp_map[re] = true
-        }
-      }
-      let fp_list : Array[String] = []
-      for e, _ in fp_map {
-        fp_list.push(e)
+      let fp_list = compute_layer_lock_footprint(ctx, closure_map, ldecls)
+      for e in fp_list {
         if !full_fp_seen.contains(e) {
           full_fp_seen[e] = true
           full_fp.push(e)

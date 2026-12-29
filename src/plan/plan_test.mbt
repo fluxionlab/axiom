@@ -7759,3 +7759,341 @@ test "plan: B-06 & N-04 cross-layer IVM, Step 1c caller_policy, synthetic TimerD
   assert_eq(g_ty.length(), 1)
   assert_eq(g_tm[0], g_ty[0])
 }
+
+///|
+priv enum PlanC4P {
+  Witness
+}
+
+///|
+priv enum PlanC4A {
+  Witness
+}
+
+///|
+priv enum PlanC4H {
+  Witness
+}
+
+///|
+priv enum PlanC4B {
+  Witness
+}
+
+///|
+priv enum PlanC4KpS1 {
+  Witness
+}
+
+///|
+priv enum PlanC4KpS2 {
+  Witness
+}
+
+///|
+priv enum PlanC4KpH {
+  Witness
+}
+
+///|
+test "plan: DEF-C4-01 Mode D backward derived source lock footprint in G_tbl & required_scc_gates (Extremum, SameRowScalar, KP extra_sources, Timer host pre-lock) vs acyclic zero false-positive (R-03)" {
+  // 1. Cross-layer IVM -> Mode D backward Extremum (via SameRowScalar!) creates shared {c4p_p, c4p_b} SCC gate,
+  //    AND Step 1c `caller_policy` locking `c4p_p` -> Mode D backward Extremum shares that gate,
+  //    AND TimerDecl host pre-lock `c4p_h -> c4p_b` creates shared SCC gate!
+  let (ap, ep, (p_acnt, p_bsum, _p_act)) = @ontology.define_entity(
+    PlanC4P::Witness,
+    "c4p_p",
+    fn(m) {
+      (
+        m.derived_int("a_cnt"),
+        m.derived_int("b_sum"),
+        m.registered_bool("active"),
+      )
+    },
+  )
+  let (aa, ea, (_a_p, a_st)) = @ontology.define_entity(
+    PlanC4A::Witness,
+    "c4p_a",
+    fn(m) {
+      (
+        m.fact_ref(ep, "p_id"),
+        m.state_col("state", states=["open", "closed"], initial_states=["open"]),
+      )
+    },
+  )
+  let (ah, eh, (_h_a, h_bmax, h_sc, h_seen, _h_cr, _h_due, h_st)) = @ontology.define_entity(
+    PlanC4H::Witness,
+    "c4p_h",
+    fn(m) {
+      (
+        m.fact_ref(ea, "a_id"),
+        m.derived_int("b_max", nullable=true),
+        m.derived_int("sc_max", nullable=true),
+        m.registered_int("seen"),
+        m.fact_int("created_at_ms"),
+        m.registered_int("due_at_ms", nullable=true),
+        m.state_col("state", states=["armed", "done"], initial_states=["armed"]),
+      )
+    },
+  )
+  let (ab, _eb, (_b_h, _b_p, b_val)) = @ontology.define_entity(
+    PlanC4B::Witness,
+    "c4p_b",
+    fn(m) {
+      (m.fact_ref(eh, "h_id"), m.fact_ref(ep, "p_id"), m.registered_int("val"))
+    },
+  )
+  let t_a_close = aa.export_transition(
+    "t_a_close",
+    from_states=Some(["open"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(aa, a_st, "closed")]),
+  )
+  // Reads `h_sc` (`SameRowScalar(h_bmax + 1)`), transitively pulling `Extremum` source `c4p_b`!
+  let t_h_snap = ah.export_transition(
+    "t_h_snap",
+    from_states=Some(["armed"]),
+    body=@ontology.patch_stmt([
+      @ontology.patch_set(
+        ah,
+        h_seen,
+        @ontology.Expr::Binary(
+          @ontology.BinaryOp::Coalesce,
+          @ontology.field_expr(h_sc),
+          @ontology.Expr::LitInt(0L),
+        ),
+      ),
+      @ontology.patch_state(ah, h_st, "done"),
+    ]),
+  )
+  let t_b_bump = ab.export_transition(
+    "t_b_bump",
+    body=@ontology.patch_stmt([
+      @ontology.patch_add(ab, b_val, @ontology.Expr::LitInt(1L)),
+    ]),
+  )
+  let pol_p = @ontology.PolicyExpr::Predicate(
+    @ontology.Expr::Binary(
+      @ontology.BinaryOp::Eq,
+      @ontology.Expr::EntityCol(
+        entity="c4p_p",
+        row_id_expr=@ontology.Expr::Param("p_id"),
+        col="active",
+      ),
+      @ontology.Expr::LitBool(true),
+    ),
+  )
+  let plan_c4 = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "m_plan_c4",
+      entities=[
+        ap.build_spec(derived=[
+          ap.define_derived(
+            p_acnt,
+            @ontology.DerivedDef::GroupAggregate(
+              source_entity="c4p_a",
+              group_by_fks=ReadOnlyArray::from_array([
+                @ontology.FkPair::new("p_id"),
+              ]),
+              agg=@ontology.AggOp::Count,
+              filter=Some(
+                @ontology.Expr::Binary(
+                  @ontology.BinaryOp::Eq,
+                  @ontology.field_expr(a_st),
+                  @ontology.Expr::LitString("closed"),
+                ),
+              ),
+            ),
+          ),
+          ap.define_derived(
+            p_bsum,
+            @ontology.DerivedDef::GroupAggregate(
+              source_entity="c4p_b",
+              group_by_fks=ReadOnlyArray::from_array([
+                @ontology.FkPair::new("p_id"),
+              ]),
+              agg=@ontology.AggOp::Sum(@ontology.field_expr(b_val)),
+              filter=None,
+            ),
+          ),
+        ]),
+        aa.build_spec(),
+        ah.build_spec(derived=[
+          ah.define_derived(
+            h_bmax,
+            @ontology.DerivedDef::Extremum(
+              source_entity="c4p_b",
+              group_by_fks=ReadOnlyArray::from_array([
+                @ontology.FkPair::new("h_id"),
+              ]),
+              kind=@ontology.ExtremumKind::Latest,
+              order_col="val",
+              value_col="val",
+              filter=None,
+            ),
+          ),
+          ah.define_derived(
+            h_sc,
+            @ontology.DerivedDef::SameRowScalar(
+              expr=@ontology.Expr::Binary(
+                @ontology.BinaryOp::Add,
+                @ontology.field_expr(h_bmax),
+                @ontology.Expr::LitInt(1L),
+              ),
+            ),
+          ),
+        ]),
+        ab.build_spec(),
+      ],
+      interactions=[
+        @ontology.InteractionDecl::new("close_a", actions=[
+          @ontology.bind_action(
+            "act_ca",
+            t_a_close,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="a1"),
+          ),
+        ]),
+        @ontology.InteractionDecl::new(
+          "check_h_via_p",
+          params=[
+            {
+              name: "p_id",
+              value_type: @ontology.ColumnValueType::Text,
+              required: true,
+            },
+          ],
+          reverify_caller_in_tx=true,
+          caller_policy=Some(pol_p),
+          actions=[
+            @ontology.bind_action(
+              "act_chp",
+              t_h_snap,
+              match_spec=@ontology.MatchSpec::MatchConst(const_pk="h1"),
+            ),
+          ],
+        ),
+        @ontology.InteractionDecl::new("bump_b", actions=[
+          @ontology.bind_action(
+            "act_bb",
+            t_b_bump,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="b1"),
+          ),
+        ]),
+      ],
+      cascade_rules=[
+        @ontology.bind_transition_on_enter(
+          "r_a_to_h",
+          ea,
+          cause_state="closed",
+          t_h_snap,
+          match_spec=@ontology.MatchSpec::MatchByColEq(
+            target_col="a_id",
+            scalar=@ontology.ScalarRef::CausePkScalar,
+            extra_filter=None,
+          ),
+        ),
+      ],
+      timers=[
+        @ontology.TimerDecl::on_transition(
+          name="tm_h_snap",
+          host=eh,
+          due_at_col="due_at_ms",
+          transition=t_h_snap,
+          active_states=["armed"],
+          schedule=@ontology.TimerSchedule::DelayFromSource(
+            source_ts_col="created_at_ms",
+            delay_ms=1000L,
+          ),
+        ),
+      ],
+    ),
+  ])
+  let g_close = plan_c4.interaction("close_a").unwrap().required_scc_gates
+  let g_chk = plan_c4.interaction("check_h_via_p").unwrap().required_scc_gates
+  let g_bump = plan_c4.interaction("bump_b").unwrap().required_scc_gates
+  let g_tm = plan_c4.timer_interaction_plan("tm_h_snap").unwrap().required_scc_gates
+  assert_eq(g_close.length(), 1)
+  assert_eq(g_chk.length(), 1)
+  assert_eq(g_bump.length(), 1)
+  assert_eq(g_tm.length(), 1)
+  assert_eq(g_close[0], g_bump[0])
+  assert_eq(g_chk[0], g_bump[0])
+  assert_eq(g_tm[0], g_bump[0])
+
+  // 2. Acyclic single-layer KP with sibling `extra_sources` (NO reverse cycle): ZERO false-positive SCC (`R-03`)!
+  let (as1, _es1, (_s1k, s1v)) = @ontology.define_entity(
+    PlanC4KpS1::Witness,
+    "c4p_kps1",
+    fn(m) { (m.fact_string("k"), m.registered_int("v1")) },
+  )
+  let (as2, _es2, (_s2k, s2v)) = @ontology.define_entity(
+    PlanC4KpS2::Witness,
+    "c4p_kps2",
+    fn(m) { (m.fact_string("k"), m.registered_int("v2")) },
+  )
+  let (akh, _ekh, (_khk, kh_tot)) = @ontology.define_entity(
+    PlanC4KpH::Witness,
+    "c4p_kph",
+    fn(m) { (m.fact_string("k"), m.derived_int("tot")) },
+  )
+  let t_s1 = as1.export_transition(
+    "t_s1",
+    body=@ontology.patch_stmt([
+      @ontology.patch_add(as1, s1v, @ontology.Expr::LitInt(1L)),
+    ]),
+  )
+  let plan_kp_acyclic = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "m_plan_c4_kp_acyclic",
+      entities=[
+        as1.build_spec(),
+        as2.build_spec(),
+        akh.build_spec(
+          uniques=[
+            @ontology.UniqueConstraint::UniqueCols(
+              name="uq_c4p_kph_k",
+              cols=ReadOnlyArray::from_array(["k"]),
+            ),
+          ],
+          derived=[
+            akh.define_derived(
+              kh_tot,
+              @ontology.DerivedDef::keyed_projection(
+                source_entity="c4p_kps1",
+                key_cols=ReadOnlyArray::from_array(["k"]),
+                value_expr=@ontology.field_expr(s1v),
+                reducer=Some(
+                  @ontology.ProjectionReducer::Sum(@ontology.field_expr(s1v)),
+                ),
+                extra_sources=ReadOnlyArray::from_array([
+                  @ontology.KeyedProjectionSource::new(
+                    source_entity="c4p_kps2",
+                    key_cols=ReadOnlyArray::from_array(["k"]),
+                    value_expr=@ontology.field_expr(s2v),
+                    reducer=Some(
+                      @ontology.ProjectionReducer::Sum(
+                        @ontology.field_expr(s2v),
+                      ),
+                    ),
+                  ),
+                ]),
+              ),
+            ),
+          ],
+        ),
+      ],
+      interactions=[
+        @ontology.InteractionDecl::new("upd_s1_only", actions=[
+          @ontology.bind_action(
+            "act_s1",
+            t_s1,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="s1"),
+          ),
+        ]),
+      ],
+    ),
+  ])
+  assert_eq(
+    plan_kp_acyclic.interaction("upd_s1_only").unwrap().required_scc_gates.length(),
+    0,
+  )
+}
