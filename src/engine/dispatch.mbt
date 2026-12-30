@@ -5420,8 +5420,13 @@ async fn Engine::execute_dispatch_body_in_tx(
             ent_policies.push(pol)
           }
         }
+        let ent_policies_ro = ReadOnlyArray::from_array(ent_policies)
+        let eff_policies = @sql_compiler.effective_where_policies(
+          ent_policies_ro,
+          is_count_query=false,
+        )
         let binder = ParamBinder::new(2)
-        for pol in ent_policies {
+        for pol in eff_policies {
           binder.bind_policy_expr_params(
             pol.predicate,
             input,
@@ -5443,12 +5448,13 @@ async fn Engine::execute_dispatch_body_in_tx(
         }
         let pol_where = match
           @sql_compiler.compile_entity_policies_sql(
-            ReadOnlyArray::from_array(ent_policies),
+            ent_policies_ro,
             table_alias="t",
             col_types=self.col_types,
             param_slots=binder.slots,
             fk_targets=self.fk_targets,
             subject_entities=self.plan.subject_entities(),
+            is_count_query=false,
           ) {
           Some(ps) => " AND (\{ps})"
           None => ""

@@ -2918,3 +2918,88 @@ test "m01_s1_table_gate_ddl_and_ops: zero-column erasure & SCC gate tables and S
   assert_true(saw_share)
   assert_true(saw_excl)
 }
+
+///|
+test "m02_s3: compile_entity_policies_sql isolates CountOnly on row queries and effective_where_policies prevents unused slots" {
+  let pol_owner = @ontology.PolicySpec::new(
+    name="pol_owner",
+    entity="doc",
+    mode=@ontology.PolicyMode::Allow,
+    predicate=@ontology.PolicyExpr::Predicate(
+      @ontology.Expr::Binary(
+        @ontology.BinaryOp::Eq,
+        @ontology.Expr::TargetCol(entity="doc", col="owner_id"),
+        @ontology.Expr::CallerId,
+      ),
+    ),
+  )
+  let pol_count_only = @ontology.PolicySpec::new(
+    name="pol_count_only",
+    entity="doc",
+    mode=@ontology.PolicyMode::CountOnly,
+    predicate=@ontology.PolicyExpr::AllowAll,
+  )
+  let pol_excl = @ontology.PolicySpec::new(
+    name="pol_excl",
+    entity="doc",
+    mode=@ontology.PolicyMode::OnlyToExclude,
+    predicate=@ontology.PolicyExpr::Predicate(
+      @ontology.Expr::Binary(
+        @ontology.BinaryOp::Eq,
+        @ontology.Expr::TargetCol(entity="doc", col="title"),
+        @ontology.Expr::LitString("hidden"),
+      ),
+    ),
+  )
+  let pols = ReadOnlyArray::from_array([pol_owner, pol_count_only, pol_excl])
+  let slots = Map([("__caller_id", "$1::text")])
+
+  // Row query (`is_count_query=false`): CountOnly MUST NOT bypass Allow; only Allow + OnlyToExclude emitted
+  let row_eff = @sql_compiler.effective_where_policies(
+    pols,
+    is_count_query=false,
+  )
+  assert_eq(row_eff.length(), 2)
+  assert_eq(row_eff[0].name, "pol_owner")
+  assert_eq(row_eff[1].name, "pol_excl")
+  let row_sql = @sql_compiler.compile_entity_policies_sql(
+    pols,
+    param_slots=slots,
+    is_count_query=false,
+  )
+  match row_sql {
+    Some(s) => {
+      assert_true(s.contains("$1::text"))
+      assert_true(s.contains("NOT COALESCE"))
+    }
+    None => fail("expected row policy SQL to enforce pol_owner + pol_excl")
+  }
+
+  // Scalar CountAll query (`is_count_query=true`): CountOnly(AllowAll) grants unconditional allow,
+  // so effective_where_policies omits pol_owner (preventing PG `08P01` unused `$1`) and keeps OnlyToExclude!
+  let cnt_eff = @sql_compiler.effective_where_policies(
+    pols,
+    is_count_query=true,
+  )
+  assert_eq(cnt_eff.length(), 1)
+  assert_eq(cnt_eff[0].name, "pol_excl")
+  let cnt_sql = @sql_compiler.compile_entity_policies_sql(
+    pols,
+    param_slots=slots,
+    is_count_query=true,
+  )
+  match cnt_sql {
+    Some(s) => {
+      assert_false(s.contains("$1::text"))
+      assert_true(s.contains("NOT COALESCE"))
+    }
+    None => fail("expected count query SQL to retain OnlyToExclude")
+  }
+
+  // Pure CountOnly entity on row query (`is_count_query=false`) MUST fail closed to `FALSE`
+  let co_only = ReadOnlyArray::from_array([pol_count_only])
+  assert_eq(
+    @sql_compiler.compile_entity_policies_sql(co_only, is_count_query=false),
+    Some("FALSE"),
+  )
+}

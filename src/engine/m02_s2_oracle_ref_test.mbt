@@ -696,22 +696,17 @@ fn ref_numeric_mod(
 
 ///|
 /// PG 1-based `SUBSTRING(str FROM start FOR length)`.
-fn ref_pg_substring(s : String, start_1based : Int32, length : Int32) -> String {
+fn ref_pg_substring(s : String, start_0based : Int32, length : Int32) -> String {
   if length <= 0 {
     return ""
   }
   let chars = s.to_array()
   let n = chars.length()
-  let mut idx = start_1based - 1
-  let mut rem = length
-  if idx < 0 {
-    rem = rem + idx
-    idx = 0
-  }
-  if rem <= 0 || idx >= n {
+  let idx = if start_0based < 0 { 0 } else { start_0based }
+  if idx >= n {
     return ""
   }
-  let end = if idx + rem < n { idx + rem } else { n }
+  let end = if idx + length < n { idx + length } else { n }
   let buf = StringBuilder()
   for i = idx; i < end; i = i + 1 {
     buf.write_char(chars[i])
@@ -910,7 +905,8 @@ priv struct RefOracleDb {
   queries : Map[String, @ontology.QuerySpec]
   derived_topo : Array[@ontology.DerivedColumnDecl]
   kp_entities : Map[String, Bool]
-  subject_entities : Map[String, Bool]
+  subject_entity_list : Array[String]
+  fk_targets : Map[@ontology.ColRef, String]
   // Live tables: entity -> row_id -> RefRow
   tables : Map[String, Map[String, RefRow]]
 }
@@ -1074,6 +1070,7 @@ fn RefOracleDb::new(
   let all_derived : Array[@ontology.DerivedColumnDecl] = []
   let kp_entities : Map[String, Bool] = Map([])
   let subject_entities : Map[String, Bool] = Map([])
+  let fk_targets : Map[@ontology.ColRef, String] = Map([])
   let tables : Map[String, Map[String, RefRow]] = Map([])
 
   for m in modules {
@@ -1085,9 +1082,16 @@ fn RefOracleDb::new(
       let scs : Array[String] = []
       for c in e.columns() {
         col_map[(ename, c.name)] = c
+        let cr = @ontology.ColRef::new(ename, c.name)
         match c.role {
           @ontology.ColumnRoleKind::State(..) => scs.push(c.name)
+          @ontology.ColumnRoleKind::ImmutableRef(target_entity~, ..) =>
+            fk_targets[cr] = target_entity
           _ => ()
+        }
+        match c.mutable_ref_target {
+          Some((te, _)) => fk_targets[cr] = te
+          None => ()
         }
         match c.sensitivity {
           @ontology.FieldSensitivity::Personal(subject_entity~, ..)
@@ -1095,6 +1099,9 @@ fn RefOracleDb::new(
             subject_entities[subject_entity] = true
           _ => ()
         }
+      }
+      for fk in e.foreign_keys() {
+        fk_targets[@ontology.ColRef::new(ename, fk.child_fk_col)] = fk.target_entity
       }
       state_cols[ename] = scs
       for d in e.derived() {
@@ -1188,6 +1195,12 @@ fn RefOracleDb::new(
     raise RefOracleError::EvalFailure("derived column dependency cycle")
   }
 
+  let subject_entity_list : Array[String] = []
+  for subj_ent, _ in subject_entities {
+    subject_entity_list.push(subj_ent)
+  }
+  subject_entity_list.sort_by(ref_utf8_c_compare)
+
   {
     entities,
     entity_order,
@@ -1199,7 +1212,8 @@ fn RefOracleDb::new(
     queries,
     derived_topo,
     kp_entities,
-    subject_entities,
+    subject_entity_list,
+    fk_targets,
     tables,
   }
 }
@@ -1252,9 +1266,105 @@ priv struct RefEvalCtx {
 }
 
 ///|
+/// Axiom `D-07.2` / `DEF-C31-04` / `R2-C-06` 3VL join-path existence witness:
+/// returns `true` iff every joined hop referenced along the evaluated path of `expr`
+/// is present (`Some(row)` in `self.join_rows`), except explicit hop-absence checks
+/// `IsNull(JoinCol(alias, "id"))` / `IsNotNull(JoinCol(alias, "id"))`.
+fn RefEvalCtx::expr_join_witness_ok(
+  self : RefEvalCtx,
+  expr : @ontology.Expr,
+  is_filter_context~ : Bool = false,
+) -> Bool raise RefOracleError {
+  match expr {
+    @ontology.Expr::JoinCol(join_alias~, ..) =>
+      match self.join_rows.get(join_alias) {
+        Some((_, Some(_))) => true
+        _ => false
+      }
+    @ontology.Expr::EntityCol(row_id_expr~, ..) =>
+      self.expr_join_witness_ok(row_id_expr, is_filter_context~)
+    @ontology.Expr::Unary(op, inner) =>
+      match (op, inner) {
+        (
+          @ontology.UnaryOp::IsNull
+          | @ontology.UnaryOp::IsNotNull,
+          @ontology.Expr::JoinCol(col="id", ..),
+        ) => true
+        _ => self.expr_join_witness_ok(inner, is_filter_context~)
+      }
+    @ontology.Expr::Binary(@ontology.BinaryOp::And, l, r) => {
+      let lv = self.eval_expr(l, join_witness=true, is_filter_context~)
+      if lv == @driver.SqlValue::Bool(false) {
+        return true
+      }
+      let rv = self.eval_expr(r, join_witness=true, is_filter_context~)
+      if rv == @driver.SqlValue::Bool(false) {
+        return true
+      }
+      self.expr_join_witness_ok(l, is_filter_context~) &&
+      self.expr_join_witness_ok(r, is_filter_context~)
+    }
+    @ontology.Expr::Binary(@ontology.BinaryOp::Or, l, r) => {
+      let lv = self.eval_expr(l, join_witness=true, is_filter_context~)
+      if lv == @driver.SqlValue::Bool(true) {
+        return true
+      }
+      let rv = self.eval_expr(r, join_witness=true, is_filter_context~)
+      if rv == @driver.SqlValue::Bool(true) {
+        return true
+      }
+      self.expr_join_witness_ok(l, is_filter_context~) &&
+      self.expr_join_witness_ok(r, is_filter_context~)
+    }
+    @ontology.Expr::Binary(_, l, r) =>
+      self.expr_join_witness_ok(l, is_filter_context~) &&
+      self.expr_join_witness_ok(r, is_filter_context~)
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
+      if !self.expr_join_witness_ok(cond, is_filter_context~) {
+        return false
+      }
+      let cv = ref_sql_to_tri(
+        self.eval_expr(cond, join_witness=true, is_filter_context~),
+      )
+      if cv == TriTrue {
+        self.expr_join_witness_ok(then_expr, is_filter_context~)
+      } else {
+        self.expr_join_witness_ok(else_expr, is_filter_context~)
+      }
+    }
+    @ontology.Expr::VisibleOr(col_expr~, ..) =>
+      if is_filter_context {
+        self.expr_join_witness_ok(col_expr, is_filter_context~)
+      } else {
+        true
+      }
+    @ontology.Expr::RoundDiv(lhs~, rhs~, ..) =>
+      self.expr_join_witness_ok(lhs, is_filter_context~) &&
+      self.expr_join_witness_ok(rhs, is_filter_context~)
+    @ontology.Expr::JsonObject(fields~) => {
+      for pair in fields {
+        if !self.expr_join_witness_ok(pair.1, is_filter_context~) {
+          return false
+        }
+      }
+      true
+    }
+    @ontology.Expr::InParam(expr=inner, ..)
+    | @ontology.Expr::NotInParam(expr=inner, ..) =>
+      self.expr_join_witness_ok(inner, is_filter_context~)
+    @ontology.Expr::StartsWith(expr=inner, prefix~) =>
+      self.expr_join_witness_ok(inner, is_filter_context~) &&
+      self.expr_join_witness_ok(prefix, is_filter_context~)
+    _ => true
+  }
+}
+
+///|
 fn RefEvalCtx::eval_expr(
   self : RefEvalCtx,
   expr : @ontology.Expr,
+  join_witness~ : Bool = false,
+  is_filter_context~ : Bool = false,
 ) -> @driver.SqlValue raise RefOracleError {
   match expr {
     @ontology.Expr::LitInt(n) => @driver.SqlValue::Int(n)
@@ -1305,7 +1415,7 @@ fn RefEvalCtx::eval_expr(
           )
       }
     @ontology.Expr::EntityCol(entity~, row_id_expr~, col~) => {
-      let rid_v = self.eval_expr(row_id_expr)
+      let rid_v = self.eval_expr(row_id_expr, join_witness~, is_filter_context~)
       match rid_v {
         @driver.SqlValue::Null => @driver.SqlValue::Null
         @driver.SqlValue::Text(rid) =>
@@ -1366,7 +1476,7 @@ fn RefEvalCtx::eval_expr(
       }
     @ontology.Expr::NowMs => @driver.SqlValue::Int(self.now_ms)
     @ontology.Expr::Unary(op, inner) => {
-      let v = self.eval_expr(inner)
+      let v = self.eval_expr(inner, join_witness~, is_filter_context~)
       match op {
         @ontology.UnaryOp::Not => ref_tri_to_sql(ref_tri_not(ref_sql_to_tri(v)))
         @ontology.UnaryOp::Neg =>
@@ -1384,10 +1494,32 @@ fn RefEvalCtx::eval_expr(
                 "Neg expects numeric, got \{ref_val_debug(v)}",
               )
           }
-        @ontology.UnaryOp::IsNull =>
-          @driver.SqlValue::Bool(v == @driver.SqlValue::Null)
-        @ontology.UnaryOp::IsNotNull =>
-          @driver.SqlValue::Bool(v != @driver.SqlValue::Null)
+        @ontology.UnaryOp::IsNull => {
+          let is_explicit_hop_id = match inner {
+            @ontology.Expr::JoinCol(col="id", ..) => true
+            _ => false
+          }
+          if join_witness &&
+            !is_explicit_hop_id &&
+            !self.expr_join_witness_ok(inner, is_filter_context~) {
+            @driver.SqlValue::Null
+          } else {
+            @driver.SqlValue::Bool(v == @driver.SqlValue::Null)
+          }
+        }
+        @ontology.UnaryOp::IsNotNull => {
+          let is_explicit_hop_id = match inner {
+            @ontology.Expr::JoinCol(col="id", ..) => true
+            _ => false
+          }
+          if join_witness &&
+            !is_explicit_hop_id &&
+            !self.expr_join_witness_ok(inner, is_filter_context~) {
+            @driver.SqlValue::Null
+          } else {
+            @driver.SqlValue::Bool(v != @driver.SqlValue::Null)
+          }
+        }
         @ontology.UnaryOp::Abs =>
           match v {
             @driver.SqlValue::Null => @driver.SqlValue::Null
@@ -1428,26 +1560,42 @@ fn RefEvalCtx::eval_expr(
     @ontology.Expr::Binary(op, lhs, rhs) =>
       match op {
         @ontology.BinaryOp::And => {
-          let lv = ref_sql_to_tri(self.eval_expr(lhs))
-          let rv = ref_sql_to_tri(self.eval_expr(rhs))
+          let lv = ref_sql_to_tri(
+            self.eval_expr(lhs, join_witness~, is_filter_context~),
+          )
+          let rv = ref_sql_to_tri(
+            self.eval_expr(rhs, join_witness~, is_filter_context~),
+          )
           ref_tri_to_sql(ref_tri_and(lv, rv))
         }
         @ontology.BinaryOp::Or => {
-          let lv = ref_sql_to_tri(self.eval_expr(lhs))
-          let rv = ref_sql_to_tri(self.eval_expr(rhs))
+          let lv = ref_sql_to_tri(
+            self.eval_expr(lhs, join_witness~, is_filter_context~),
+          )
+          let rv = ref_sql_to_tri(
+            self.eval_expr(rhs, join_witness~, is_filter_context~),
+          )
           ref_tri_to_sql(ref_tri_or(lv, rv))
         }
         @ontology.BinaryOp::Coalesce => {
-          let lv = self.eval_expr(lhs)
+          if join_witness &&
+            !self.expr_join_witness_ok(expr, is_filter_context~) {
+            return @driver.SqlValue::Null
+          }
+          let lv = self.eval_expr(lhs, join_witness~, is_filter_context~)
           if lv != @driver.SqlValue::Null {
             lv
           } else {
-            self.eval_expr(rhs)
+            self.eval_expr(rhs, join_witness~, is_filter_context~)
           }
         }
         @ontology.BinaryOp::Min => {
-          let lv = self.eval_expr(lhs)
-          let rv = self.eval_expr(rhs)
+          if join_witness &&
+            !self.expr_join_witness_ok(expr, is_filter_context~) {
+            return @driver.SqlValue::Null
+          }
+          let lv = self.eval_expr(lhs, join_witness~, is_filter_context~)
+          let rv = self.eval_expr(rhs, join_witness~, is_filter_context~)
           match (lv, rv) {
             (@driver.SqlValue::Null, @driver.SqlValue::Null) =>
               @driver.SqlValue::Null
@@ -1456,8 +1604,12 @@ fn RefEvalCtx::eval_expr(
           }
         }
         @ontology.BinaryOp::Max => {
-          let lv = self.eval_expr(lhs)
-          let rv = self.eval_expr(rhs)
+          if join_witness &&
+            !self.expr_join_witness_ok(expr, is_filter_context~) {
+            return @driver.SqlValue::Null
+          }
+          let lv = self.eval_expr(lhs, join_witness~, is_filter_context~)
+          let rv = self.eval_expr(rhs, join_witness~, is_filter_context~)
           match (lv, rv) {
             (@driver.SqlValue::Null, @driver.SqlValue::Null) =>
               @driver.SqlValue::Null
@@ -1466,18 +1618,33 @@ fn RefEvalCtx::eval_expr(
           }
         }
         @ontology.BinaryOp::Add =>
-          ref_numeric_add(self.eval_expr(lhs), self.eval_expr(rhs))
+          ref_numeric_add(
+            self.eval_expr(lhs, join_witness~, is_filter_context~),
+            self.eval_expr(rhs, join_witness~, is_filter_context~),
+          )
         @ontology.BinaryOp::Sub =>
-          ref_numeric_sub(self.eval_expr(lhs), self.eval_expr(rhs))
+          ref_numeric_sub(
+            self.eval_expr(lhs, join_witness~, is_filter_context~),
+            self.eval_expr(rhs, join_witness~, is_filter_context~),
+          )
         @ontology.BinaryOp::Mul =>
-          ref_numeric_mul(self.eval_expr(lhs), self.eval_expr(rhs))
+          ref_numeric_mul(
+            self.eval_expr(lhs, join_witness~, is_filter_context~),
+            self.eval_expr(rhs, join_witness~, is_filter_context~),
+          )
         @ontology.BinaryOp::Div =>
-          ref_numeric_div(self.eval_expr(lhs), self.eval_expr(rhs))
+          ref_numeric_div(
+            self.eval_expr(lhs, join_witness~, is_filter_context~),
+            self.eval_expr(rhs, join_witness~, is_filter_context~),
+          )
         @ontology.BinaryOp::Mod =>
-          ref_numeric_mod(self.eval_expr(lhs), self.eval_expr(rhs))
+          ref_numeric_mod(
+            self.eval_expr(lhs, join_witness~, is_filter_context~),
+            self.eval_expr(rhs, join_witness~, is_filter_context~),
+          )
         @ontology.BinaryOp::Eq => {
-          let lv = self.eval_expr(lhs)
-          let rv = self.eval_expr(rhs)
+          let lv = self.eval_expr(lhs, join_witness~, is_filter_context~)
+          let rv = self.eval_expr(rhs, join_witness~, is_filter_context~)
           if lv == @driver.SqlValue::Null || rv == @driver.SqlValue::Null {
             @driver.SqlValue::Null
           } else {
@@ -1485,8 +1652,8 @@ fn RefEvalCtx::eval_expr(
           }
         }
         @ontology.BinaryOp::Neq => {
-          let lv = self.eval_expr(lhs)
-          let rv = self.eval_expr(rhs)
+          let lv = self.eval_expr(lhs, join_witness~, is_filter_context~)
+          let rv = self.eval_expr(rhs, join_witness~, is_filter_context~)
           if lv == @driver.SqlValue::Null || rv == @driver.SqlValue::Null {
             @driver.SqlValue::Null
           } else {
@@ -1494,8 +1661,8 @@ fn RefEvalCtx::eval_expr(
           }
         }
         @ontology.BinaryOp::Lt => {
-          let lv = self.eval_expr(lhs)
-          let rv = self.eval_expr(rhs)
+          let lv = self.eval_expr(lhs, join_witness~, is_filter_context~)
+          let rv = self.eval_expr(rhs, join_witness~, is_filter_context~)
           if lv == @driver.SqlValue::Null || rv == @driver.SqlValue::Null {
             @driver.SqlValue::Null
           } else {
@@ -1503,8 +1670,8 @@ fn RefEvalCtx::eval_expr(
           }
         }
         @ontology.BinaryOp::Lte => {
-          let lv = self.eval_expr(lhs)
-          let rv = self.eval_expr(rhs)
+          let lv = self.eval_expr(lhs, join_witness~, is_filter_context~)
+          let rv = self.eval_expr(rhs, join_witness~, is_filter_context~)
           if lv == @driver.SqlValue::Null || rv == @driver.SqlValue::Null {
             @driver.SqlValue::Null
           } else {
@@ -1512,8 +1679,8 @@ fn RefEvalCtx::eval_expr(
           }
         }
         @ontology.BinaryOp::Gt => {
-          let lv = self.eval_expr(lhs)
-          let rv = self.eval_expr(rhs)
+          let lv = self.eval_expr(lhs, join_witness~, is_filter_context~)
+          let rv = self.eval_expr(rhs, join_witness~, is_filter_context~)
           if lv == @driver.SqlValue::Null || rv == @driver.SqlValue::Null {
             @driver.SqlValue::Null
           } else {
@@ -1521,8 +1688,8 @@ fn RefEvalCtx::eval_expr(
           }
         }
         @ontology.BinaryOp::Gte => {
-          let lv = self.eval_expr(lhs)
-          let rv = self.eval_expr(rhs)
+          let lv = self.eval_expr(lhs, join_witness~, is_filter_context~)
+          let rv = self.eval_expr(rhs, join_witness~, is_filter_context~)
           if lv == @driver.SqlValue::Null || rv == @driver.SqlValue::Null {
             @driver.SqlValue::Null
           } else {
@@ -1531,14 +1698,21 @@ fn RefEvalCtx::eval_expr(
         }
       }
     @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
-      let cv = ref_sql_to_tri(self.eval_expr(cond))
+      let cv = ref_sql_to_tri(
+        self.eval_expr(cond, join_witness~, is_filter_context~),
+      )
       if cv == TriTrue {
-        self.eval_expr(then_expr)
+        self.eval_expr(then_expr, join_witness~, is_filter_context~)
       } else {
-        self.eval_expr(else_expr)
+        self.eval_expr(else_expr, join_witness~, is_filter_context~)
       }
     }
     @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
+      if join_witness &&
+        is_filter_context &&
+        !self.expr_join_witness_ok(col_expr, is_filter_context~) {
+        return @driver.SqlValue::Null
+      }
       let visible = match col_expr {
         @ontology.Expr::TargetCol(entity~, col~) =>
           match self.target_row {
@@ -1563,14 +1737,14 @@ fn RefEvalCtx::eval_expr(
           )
       }
       if visible {
-        self.eval_expr(col_expr)
+        self.eval_expr(col_expr, join_witness~, is_filter_context~)
       } else {
-        self.eval_expr(fallback)
+        self.eval_expr(fallback, join_witness~, is_filter_context~)
       }
     }
     @ontology.Expr::RoundDiv(lhs~, rhs~, rounding~, out_scale~) => {
-      let lv = self.eval_expr(lhs)
-      let rv = self.eval_expr(rhs)
+      let lv = self.eval_expr(lhs, join_witness~, is_filter_context~)
+      let rv = self.eval_expr(rhs, join_witness~, is_filter_context~)
       if lv == @driver.SqlValue::Null || rv == @driver.SqlValue::Null {
         @driver.SqlValue::Null
       } else {
@@ -1581,17 +1755,23 @@ fn RefEvalCtx::eval_expr(
       }
     }
     @ontology.Expr::JsonObject(fields~) => {
+      if join_witness && !self.expr_join_witness_ok(expr, is_filter_context~) {
+        return @driver.SqlValue::Null
+      }
       let obj : Map[String, @json.Json] = Map([])
       for pair in fields {
-        let val = self.eval_expr(pair.1)
+        let val = self.eval_expr(pair.1, join_witness~, is_filter_context~)
         obj[pair.0] = ref_val_to_json(val)
       }
       @driver.SqlValue::Text(
         @text.json_text(@text.json_with_sorted_keys(@json.Json::object(obj))),
       )
     }
-    @ontology.Expr::InParam(expr~, param~) => {
-      let lv = self.eval_expr(expr)
+    @ontology.Expr::InParam(expr=inner, param~) => {
+      if join_witness && !self.expr_join_witness_ok(inner, is_filter_context~) {
+        return @driver.SqlValue::Null
+      }
+      let lv = self.eval_expr(inner, join_witness~, is_filter_context~)
       match self.array_params.get(param) {
         Some(@engine.ArrayParam::TextArray(arr)) => {
           if arr.length() == 0 {
@@ -1624,13 +1804,23 @@ fn RefEvalCtx::eval_expr(
         None => @driver.SqlValue::Bool(false)
       }
     }
-    @ontology.Expr::NotInParam(expr~, param~) => {
-      let in_res = self.eval_expr(@ontology.Expr::InParam(expr~, param~))
+    @ontology.Expr::NotInParam(expr=inner, param~) => {
+      if join_witness && !self.expr_join_witness_ok(inner, is_filter_context~) {
+        return @driver.SqlValue::Null
+      }
+      let in_res = self.eval_expr(
+        @ontology.Expr::InParam(expr=inner, param~),
+        join_witness~,
+        is_filter_context~,
+      )
       ref_tri_to_sql(ref_tri_not(ref_sql_to_tri(in_res)))
     }
-    @ontology.Expr::StartsWith(expr~, prefix~) => {
-      let lv = self.eval_expr(expr)
-      let pv = self.eval_expr(prefix)
+    @ontology.Expr::StartsWith(expr=inner, prefix~) => {
+      if join_witness && !self.expr_join_witness_ok(expr, is_filter_context~) {
+        return @driver.SqlValue::Null
+      }
+      let lv = self.eval_expr(inner, join_witness~, is_filter_context~)
+      let pv = self.eval_expr(prefix, join_witness~, is_filter_context~)
       match (lv, pv) {
         (@driver.SqlValue::Null, _) | (_, @driver.SqlValue::Null) =>
           @driver.SqlValue::Null
@@ -1674,16 +1864,40 @@ fn RefEvalCtx::eval_policy_expr(
     @ontology.PolicyExpr::IsLive(subject_expr~, ..) => {
       let sv = self.eval_expr(subject_expr)
       match sv {
-        @driver.SqlValue::Text(sid) => {
-          for subj_ent, _ in self.db.subject_entities {
-            match self.s0.get(subj_ent) {
-              Some(tbl) => if tbl.contains(sid) { return TriTrue }
-              None => ()
-            }
+        @driver.SqlValue::Text(sid) =>
+          match subject_expr {
+            @ontology.Expr::TargetCol(entity~, col~) =>
+              match self.db.fk_targets.get(@ontology.ColRef::new(entity, col)) {
+                Some(tgt_ent) =>
+                  match self.s0.get(tgt_ent) {
+                    Some(tbl) =>
+                      if tbl.contains(sid) {
+                        TriTrue
+                      } else {
+                        TriFalse
+                      }
+                    None => TriFalse
+                  }
+                None => TriFalse
+              }
+            @ontology.Expr::CallerId =>
+              // Fail-closed: only valid when exactly one Personal subject entity is declared
+              if self.db.subject_entity_list.length() == 1 {
+                let subj_ent = self.db.subject_entity_list[0]
+                match self.s0.get(subj_ent) {
+                  Some(tbl) =>
+                    if tbl.contains(sid) {
+                      TriTrue
+                    } else {
+                      TriFalse
+                    }
+                  None => TriFalse
+                }
+              } else {
+                TriFalse
+              }
+            _ => TriFalse
           }
-          // Also check any entity when subject_entities is empty (fallback check)
-          TriFalse
-        }
         _ => TriFalse
       }
     }
@@ -2289,6 +2503,8 @@ fn RefOracleDb::group_has_changed_source_row(
   source_entity : String,
   group_by_fks : ReadOnlyArray[@ontology.FkPair],
   changed_pks_by_ent : Map[String, Map[String, Bool]],
+  watched_src_cols : Array[String],
+  written_cols_by_ent_pk : Map[(String, String), Map[String, Bool]],
 ) -> Bool {
   let changed_pks = match changed_pks_by_ent.get(source_entity) {
     Some(m) => m
@@ -2300,8 +2516,33 @@ fn RefOracleDb::group_has_changed_source_row(
   let s0_src = s0[source_entity]
   let cur_src = tables[source_entity]
   for spk, _ in changed_pks {
+    let old_opt = s0_src.get(spk)
+    let new_opt = cur_src.get(spk)
+    // Check if any watched dependency column changed or was written (births/deletes always trigger)
+    let dep_triggered : Bool = match (old_opt, new_opt) {
+      (Some(old_s), Some(new_s)) => {
+        let wset = written_cols_by_ent_pk.get((source_entity, spk))
+        let mut hit = false
+        for wc in watched_src_cols {
+          let was_written = match wset {
+            Some(m) => m.contains(wc)
+            None => false
+          }
+          if was_written ||
+            !ref_values_equal(self.col_val(old_s, wc), self.col_val(new_s, wc)) {
+            hit = true
+            break
+          }
+        }
+        hit
+      }
+      _ => true
+    }
+    if !dep_triggered {
+      continue
+    }
     // Check old row in s0
-    match s0_src.get(spk) {
+    match old_opt {
       Some(old_s) => {
         let mut ok = true
         for fk in group_by_fks {
@@ -2321,7 +2562,7 @@ fn RefOracleDb::group_has_changed_source_row(
       None => ()
     }
     // Check new row in tables
-    match cur_src.get(spk) {
+    match new_opt {
       Some(new_s) => {
         let mut ok = true
         for fk in group_by_fks {
@@ -2354,6 +2595,7 @@ fn RefOracleDb::recompute_all_derived(
   tables : Map[String, Map[String, RefRow]],
   already_bumped_this_layer : Map[(String, String), Bool],
   changed_pks_by_ent : Map[String, Map[String, Bool]],
+  written_cols_by_ent_pk : Map[(String, String), Map[String, Bool]],
   host_ivm_refresh_ops : Map[(String, String), Int64],
   lookup_anchor_hits : Map[(String, String), Int64],
   now_ms : Int64,
@@ -2816,8 +3058,15 @@ fn RefOracleDb::recompute_all_derived(
           }
           let old_v = hrow.cols.get(col).unwrap_or(@driver.SqlValue::Null)
           let new_v = ref_coerce_for_col(raw_v, col_ty)
+          let agg_watched : Array[String] = []
+          for dep in ref_collect_derived_dep_entities_cols(d) {
+            if dep.entity == source_entity {
+              agg_watched.push(dep.col)
+            }
+          }
           let group_touched = self.group_has_changed_source_row(
-            s0, tables, hrow, source_entity, group_by_fks, changed_pks_by_ent,
+            s0, tables, hrow, source_entity, group_by_fks, changed_pks_by_ent, agg_watched,
+            written_cols_by_ent_pk,
           )
           if group_touched {
             mark_ivm_refreshed(ent, rid)
@@ -2942,8 +3191,15 @@ fn RefOracleDb::recompute_all_derived(
           }
           let old_v = hrow.cols.get(col).unwrap_or(@driver.SqlValue::Null)
           let new_v = ref_coerce_for_col(best_v, col_ty)
+          let ext_watched : Array[String] = []
+          for dep in ref_collect_derived_dep_entities_cols(d) {
+            if dep.entity == source_entity {
+              ext_watched.push(dep.col)
+            }
+          }
           let ext_group_touched = self.group_has_changed_source_row(
-            s0, tables, hrow, source_entity, group_by_fks, changed_pks_by_ent,
+            s0, tables, hrow, source_entity, group_by_fks, changed_pks_by_ent, ext_watched,
+            written_cols_by_ent_pk,
           )
           if ext_group_touched {
             mark_ext_refreshed(ent, rid)
@@ -3610,18 +3866,52 @@ fn RefOracleDb::dispatch_in_tx(
     norm_params[k] = v
   }
   for pd in inter.params {
-    match norm_params.get(pd.name) {
-      None | Some(@driver.SqlValue::Null) =>
-        if pd.required {
-          raise RefOracleError::InvalidParam(
-            "missing required param \{pd.name}",
-          )
+    match pd.value_type {
+      @ontology.ColumnValueType::TextArray =>
+        match input.array_params.get(pd.name) {
+          None =>
+            if pd.required {
+              raise RefOracleError::InvalidParam(
+                "missing required TextArray param \{pd.name}",
+              )
+            }
+          Some(@engine.ArrayParam::TextArray(_)) => ()
+          Some(@engine.ArrayParam::IntArray(_)) =>
+            raise RefOracleError::InvalidParam(
+              "param \{pd.name} expects TextArray",
+            )
         }
-      Some(v) => norm_params[pd.name] = ref_coerce_for_col(v, pd.value_type)
+      @ontology.ColumnValueType::IntArray =>
+        match input.array_params.get(pd.name) {
+          None =>
+            if pd.required {
+              raise RefOracleError::InvalidParam(
+                "missing required IntArray param \{pd.name}",
+              )
+            }
+          Some(@engine.ArrayParam::IntArray(_)) => ()
+          Some(@engine.ArrayParam::TextArray(_)) =>
+            raise RefOracleError::InvalidParam(
+              "param \{pd.name} expects IntArray",
+            )
+        }
+      _ =>
+        match norm_params.get(pd.name) {
+          None | Some(@driver.SqlValue::Null) =>
+            if pd.required {
+              raise RefOracleError::InvalidParam(
+                "missing required param \{pd.name}",
+              )
+            }
+          Some(v) => norm_params[pd.name] = ref_coerce_for_col(v, pd.value_type)
+        }
     }
   }
 
   // 1. Caller policy & caller guards (evaluated on initial snapshot before Layer 0)
+  if inter.reverify_caller_in_tx && input.caller_id is None {
+    raise RefOracleError::Refused("CALLER_UNAUTHENTICATED")
+  }
   let base_ctx : RefEvalCtx = {
     db: self,
     s0: work_tables,
@@ -3942,10 +4232,18 @@ fn RefOracleDb::dispatch_in_tx(
     let entered_states_in_layer : Array[(String, String, String)] = [] // (ent, pk, state)
     let bumped_in_layer : Map[(String, String), Bool] = Map([])
     let changed_pks_by_ent : Map[String, Map[String, Bool]] = Map([])
+    let written_cols_by_ent_pk : Map[(String, String), Map[String, Bool]] = Map([],
+    )
     fn mark_changed_pk(e : String, p : String) {
       match changed_pks_by_ent.get(e) {
         Some(m) => m[p] = true
         None => changed_pks_by_ent[e] = Map([(p, true)])
+      }
+    }
+    fn mark_written_col(e : String, p : String, c : String) {
+      match written_cols_by_ent_pk.get((e, p)) {
+        Some(m) => m[c] = true
+        None => written_cols_by_ent_pk[(e, p)] = Map([(c, true)])
       }
     }
     let entities_in_layer : Array[String] = []
@@ -4174,6 +4472,7 @@ fn RefOracleDb::dispatch_in_tx(
           }
           for op in eff.ops {
             let (col, is_add_delta, val) = op
+            mark_written_col(ent, pk, col)
             let cty = match self.col_map.get((ent, col)) {
               Some(cd) => cd.value_type
               None =>
@@ -4379,6 +4678,7 @@ fn RefOracleDb::dispatch_in_tx(
       work_tables,
       bumped_in_layer,
       changed_pks_by_ent,
+      written_cols_by_ent_pk,
       host_ivm_refresh_ops,
       lookup_anchor_hits,
       input.now_ms,
@@ -4784,14 +5084,45 @@ fn RefOracleDb::query(
   let declared_params : Map[String, Bool] = Map([])
   for pd in q.params {
     declared_params[pd.name] = true
-    match norm_params.get(pd.name) {
-      None | Some(@driver.SqlValue::Null) =>
-        if pd.required {
-          raise RefOracleError::InvalidParam(
-            "missing required query param \{pd.name}",
-          )
+    match pd.value_type {
+      @ontology.ColumnValueType::TextArray =>
+        match input.array_params.get(pd.name) {
+          None =>
+            if pd.required {
+              raise RefOracleError::InvalidParam(
+                "missing required query TextArray param \{pd.name}",
+              )
+            }
+          Some(@engine.ArrayParam::TextArray(_)) => ()
+          Some(@engine.ArrayParam::IntArray(_)) =>
+            raise RefOracleError::InvalidParam(
+              "query param \{pd.name} expects TextArray",
+            )
         }
-      Some(v) => norm_params[pd.name] = ref_coerce_for_col(v, pd.value_type)
+      @ontology.ColumnValueType::IntArray =>
+        match input.array_params.get(pd.name) {
+          None =>
+            if pd.required {
+              raise RefOracleError::InvalidParam(
+                "missing required query IntArray param \{pd.name}",
+              )
+            }
+          Some(@engine.ArrayParam::IntArray(_)) => ()
+          Some(@engine.ArrayParam::TextArray(_)) =>
+            raise RefOracleError::InvalidParam(
+              "query param \{pd.name} expects IntArray",
+            )
+        }
+      _ =>
+        match norm_params.get(pd.name) {
+          None | Some(@driver.SqlValue::Null) =>
+            if pd.required {
+              raise RefOracleError::InvalidParam(
+                "missing required query param \{pd.name}",
+              )
+            }
+          Some(v) => norm_params[pd.name] = ref_coerce_for_col(v, pd.value_type)
+        }
     }
   }
 
@@ -4901,10 +5232,17 @@ fn RefOracleDb::query(
 
     for jst in join_states {
       let row_ctx : RefEvalCtx = { ..base_ctx, join_rows: jst, }
-      // WHERE filter (3VL IS TRUE)
+      // WHERE filter (3VL IS TRUE with D-07.2 / DEF-C31-04 join-path existence witnesses)
       match q.filter {
         Some(qf) =>
-          if ref_sql_to_tri(row_ctx.eval_expr(qf.expr())) != TriTrue {
+          if ref_sql_to_tri(
+              row_ctx.eval_expr(
+                qf.expr(),
+                join_witness=true,
+                is_filter_context=true,
+              ),
+            ) !=
+            TriTrue {
             continue
           }
         None => ()
@@ -5163,7 +5501,11 @@ fn RefOracleDb::query(
     }
     for cp in q.computed_projections {
       let (out_name, cexpr) = cp
-      let v = row_ctx.eval_expr(cexpr)
+      let v = row_ctx.eval_expr(
+        cexpr,
+        join_witness=true,
+        is_filter_context=false,
+      )
       out.push((out_name, v))
       val_map[out_name] = v
     }

@@ -2163,9 +2163,161 @@ pub fn compile_policy_expr_sql(
 }
 
 ///|
+/// Returns `true` iff `q` is a pure scalar `CountAll` aggregate query (no row projections,
+/// no `GROUP BY`, no `Nearest`, and every aggregate is `CountAll`). Only such queries may
+/// authorize visibility via `PolicyMode::CountOnly`.
+fn query_is_scalar_count_all(q : @ontology.QuerySpec) -> Bool {
+  if q.aggregates.length() == 0 ||
+    q.projections.length() > 0 ||
+    q.join_projections.length() > 0 ||
+    q.computed_projections.length() > 0 ||
+    q.group_by.length() > 0 ||
+    q.nearest is Some(_) {
+    return false
+  }
+  for agg in q.aggregates {
+    match agg.op {
+      @ontology.QueryAggOp::CountAll => ()
+      _ => return false
+    }
+  }
+  true
+}
+
+///|
+fn expr_contains_visible_or(expr : @ontology.Expr) -> Bool {
+  match expr {
+    @ontology.Expr::VisibleOr(..) => true
+    @ontology.Expr::EntityCol(row_id_expr~, ..) =>
+      expr_contains_visible_or(row_id_expr)
+    @ontology.Expr::Unary(_, inner) => expr_contains_visible_or(inner)
+    @ontology.Expr::Binary(_, l, r) =>
+      expr_contains_visible_or(l) || expr_contains_visible_or(r)
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) =>
+      expr_contains_visible_or(cond) ||
+      expr_contains_visible_or(then_expr) ||
+      expr_contains_visible_or(else_expr)
+    @ontology.Expr::RoundDiv(lhs~, rhs~, ..) =>
+      expr_contains_visible_or(lhs) || expr_contains_visible_or(rhs)
+    @ontology.Expr::JsonObject(fields~) => {
+      for pair in fields {
+        if expr_contains_visible_or(pair.1) {
+          return true
+        }
+      }
+      false
+    }
+    @ontology.Expr::InParam(expr=inner, ..)
+    | @ontology.Expr::NotInParam(expr=inner, ..) =>
+      expr_contains_visible_or(inner)
+    @ontology.Expr::StartsWith(expr=inner, prefix~) =>
+      expr_contains_visible_or(inner) || expr_contains_visible_or(prefix)
+    _ => false
+  }
+}
+
+///|
+/// Returns the subset of `policies` whose predicates will actually be emitted into SQL
+/// by `compile_entity_policies_sql(..., is_count_query~)`.
+/// Callers MUST use this exact set when allocating/binding SQL parameter slots so
+/// PostgreSQL never receives unused `$N` parameters (`08P01`) when `CountOnly` policies
+/// are excluded on row-returning queries or an unconditional allow short-circuits the disjunction.
+pub fn effective_where_policies(
+  policies : ReadOnlyArray[@ontology.PolicySpec],
+  is_count_query~ : Bool = false,
+) -> ReadOnlyArray[@ontology.PolicySpec] {
+  let mut has_unconditional_allow = false
+  for pol in policies {
+    match pol.mode {
+      @ontology.PolicyMode::Allow =>
+        if pol.predicate == @ontology.PolicyExpr::AllowAll {
+          has_unconditional_allow = true
+          break
+        }
+      @ontology.PolicyMode::CountOnly =>
+        if is_count_query && pol.predicate == @ontology.PolicyExpr::AllowAll {
+          has_unconditional_allow = true
+          break
+        }
+      @ontology.PolicyMode::OnlyBy(..) | @ontology.PolicyMode::OnlyToExclude =>
+        ()
+    }
+  }
+  let out : Array[@ontology.PolicySpec] = []
+  for pol in policies {
+    match pol.mode {
+      @ontology.PolicyMode::OnlyToExclude => out.push(pol)
+      @ontology.PolicyMode::Allow | @ontology.PolicyMode::OnlyBy(..) =>
+        if !has_unconditional_allow {
+          out.push(pol)
+        }
+      @ontology.PolicyMode::CountOnly =>
+        if is_count_query && !has_unconditional_allow {
+          out.push(pol)
+        }
+    }
+  }
+  ReadOnlyArray::from_array(out)
+}
+
+///|
+/// Returns the subset of `policies` that need parameter slots allocated for a query
+/// (union of `effective_where_policies` and, when `has_visible_or` is true, any `Allow`/`OnlyBy`
+/// policies that `build_visible_or_conds` may emit for column-level `VisibleOr` checks).
+fn effective_policies_for_query_slots(
+  policies : ReadOnlyArray[@ontology.PolicySpec],
+  is_count_query~ : Bool = false,
+  has_visible_or~ : Bool = false,
+) -> Array[@ontology.PolicySpec] {
+  let eff_where = effective_where_policies(policies, is_count_query~)
+  let out : Array[@ontology.PolicySpec] = []
+  let seen : Map[String, Bool] = Map([])
+  for p in eff_where {
+    out.push(p)
+    seen[p.name] = true
+  }
+  if has_visible_or && !is_count_query {
+    let mut any_shows_restriction = false
+    let mut any_uncond_full_allow = false
+    for p in policies {
+      match p.mode {
+        @ontology.PolicyMode::Allow =>
+          if p.shows_cols.length() > 0 {
+            any_shows_restriction = true
+          } else if p.predicate == @ontology.PolicyExpr::AllowAll {
+            any_uncond_full_allow = true
+          }
+        @ontology.PolicyMode::OnlyBy(..) =>
+          if p.shows_cols.length() > 0 {
+            any_shows_restriction = true
+          }
+        @ontology.PolicyMode::CountOnly => any_shows_restriction = true
+        @ontology.PolicyMode::OnlyToExclude => ()
+      }
+    }
+    if any_shows_restriction && !any_uncond_full_allow {
+      for p in policies {
+        match p.mode {
+          @ontology.PolicyMode::Allow | @ontology.PolicyMode::OnlyBy(..) =>
+            if !seen.contains(p.name) {
+              out.push(p)
+              seen[p.name] = true
+            }
+          _ => ()
+        }
+      }
+    }
+  }
+  out
+}
+
+///|
 /// Compiles all applicable `PolicySpec`s on an entity into a single index-friendly
 /// PostgreSQL `WHERE` predicate (disjunctive `OR` across Allow/OnlyBy policies,
 /// conjunctive `AND NOT COALESCE(..., FALSE)` across `OnlyToExclude` policies).
+/// `PolicyMode::CountOnly` policies ONLY grant visibility when `is_count_query=true`;
+/// on row-returning queries (`is_count_query=false`) they never bypass `Allow`/`OnlyBy`
+/// row restrictions and fail closed (`FALSE`) if no positive row policy grants access.
 /// Shared between read-side `Engine::query`, `LEFT JOIN` pushdown, and write-side `OutcomeSpec::Projected`.
 pub fn compile_entity_policies_sql(
   policies : ReadOnlyArray[@ontology.PolicySpec],
@@ -2176,14 +2328,17 @@ pub fn compile_entity_policies_sql(
   subject_entities~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
   onlyby_param_map~ : Map[String, String] = Map([]),
   strict_onlyby_map~ : Bool = false,
+  is_count_query~ : Bool = false,
 ) -> String? {
   let allow_parts : Array[String] = []
   let excl_parts : Array[String] = []
+  let mut has_positive_policy = false
   let mut has_unconditional_allow = false
 
   for pol in policies {
     match pol.mode {
-      @ontology.PolicyMode::Allow =>
+      @ontology.PolicyMode::Allow => {
+        has_positive_policy = true
         if pol.predicate == @ontology.PolicyExpr::AllowAll {
           has_unconditional_allow = true
         } else {
@@ -2200,7 +2355,9 @@ pub fn compile_entity_policies_sql(
             ),
           )
         }
+      }
       @ontology.PolicyMode::OnlyBy(col~) => {
+        has_positive_policy = true
         let by_eq = compile_policy_expr_sql(
           @ontology.PolicyExpr::OnlyBy(col~),
           table_alias~,
@@ -2240,29 +2397,35 @@ pub fn compile_entity_policies_sql(
         )
         excl_parts.push("(NOT COALESCE((\{ex}), FALSE))")
       }
-      @ontology.PolicyMode::CountOnly =>
-        if pol.predicate != @ontology.PolicyExpr::AllowAll {
-          allow_parts.push(
-            compile_policy_expr_sql(
-              pol.predicate,
-              table_alias~,
-              col_types~,
-              param_slots~,
-              fk_targets~,
-              subject_entities~,
-              onlyby_param_map~,
-              strict_onlyby_map~,
-            ),
-          )
-        } else {
-          has_unconditional_allow = true
+      @ontology.PolicyMode::CountOnly => {
+        has_positive_policy = true
+        if is_count_query {
+          if pol.predicate != @ontology.PolicyExpr::AllowAll {
+            allow_parts.push(
+              compile_policy_expr_sql(
+                pol.predicate,
+                table_alias~,
+                col_types~,
+                param_slots~,
+                fk_targets~,
+                subject_entities~,
+                onlyby_param_map~,
+                strict_onlyby_map~,
+              ),
+            )
+          } else {
+            has_unconditional_allow = true
+          }
         }
+      }
     }
   }
 
   let conjuncts : Array[String] = []
-  if !has_unconditional_allow && allow_parts.length() > 0 {
-    if allow_parts.length() == 1 {
+  if has_positive_policy && !has_unconditional_allow {
+    if allow_parts.length() == 0 {
+      conjuncts.push("FALSE")
+    } else if allow_parts.length() == 1 {
       conjuncts.push(allow_parts[0])
     } else {
       let buf = StringBuilder()
@@ -2845,9 +3008,29 @@ pub fn compile_read_query(
     onlyby_param_map[pair.0] = pair.1
   }
 
+  let is_count_query = query_is_scalar_count_all(q)
+  let mut query_has_visible_or = match q.filter {
+    Some(qf) => expr_contains_visible_or(qf.expr())
+    None => false
+  }
+  if !query_has_visible_or {
+    for cp in q.computed_projections {
+      if expr_contains_visible_or(cp.1) {
+        query_has_visible_or = true
+        break
+      }
+    }
+  }
+
   let alloc = QuerySlotAlloc::new(q.params)
   // Pre-allocate policy, joined-entity policy, filter, rel_filter, computed_projection, & optional filter slots
-  for pol in cqp.applicable_policies {
+  // ONLY for policies that will actually be emitted in SQL (prevents PG `08P01` unused parameter errors).
+  for
+    pol in effective_policies_for_query_slots(
+      cqp.applicable_policies,
+      is_count_query~,
+      has_visible_or=query_has_visible_or,
+    ) {
     alloc_policy_slots(
       alloc,
       pol.predicate,
@@ -2866,10 +3049,19 @@ pub fn compile_read_query(
     }
   }
   for hop in q.joins {
+    let hop_pols : Array[@ontology.PolicySpec] = []
     for p in plan.policies() {
       if p.entity == hop.target_entity {
-        alloc_policy_slots(alloc, p.predicate, strict_onlyby_map=true)
+        hop_pols.push(p)
       }
+    }
+    for
+      p in effective_policies_for_query_slots(
+        ReadOnlyArray::from_array(hop_pols),
+        is_count_query=false,
+        has_visible_or=query_has_visible_or,
+      ) {
+      alloc_policy_slots(alloc, p.predicate, strict_onlyby_map=true)
     }
   }
   match q.filter {
@@ -2887,10 +3079,23 @@ pub fn compile_read_query(
         ..
       ) => (target_entity, predicate, Some(rhs))
     }
+    let rel_has_vo = match pred_opt {
+      Some(pred) => expr_contains_visible_or(pred)
+      None => false
+    }
+    let rel_pols_alloc : Array[@ontology.PolicySpec] = []
     for p in plan.policies() {
       if p.entity == t_ent {
-        alloc_policy_slots(alloc, p.predicate, strict_onlyby_map=true)
+        rel_pols_alloc.push(p)
       }
+    }
+    for
+      p in effective_policies_for_query_slots(
+        ReadOnlyArray::from_array(rel_pols_alloc),
+        is_count_query=false,
+        has_visible_or=rel_has_vo,
+      ) {
+      alloc_policy_slots(alloc, p.predicate, strict_onlyby_map=true)
     }
     match pred_opt {
       Some(pred) => alloc_expr_slots(alloc, pred)
@@ -2973,6 +3178,7 @@ pub fn compile_read_query(
       subject_entities~,
       onlyby_param_map~,
       strict_onlyby_map=true,
+      is_count_query~,
     ) {
     Some(psql) => where_parts.push(psql)
     None => ()

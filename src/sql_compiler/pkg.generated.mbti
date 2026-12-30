@@ -53,7 +53,7 @@ pub fn compile_dispatch_reached_table_ddl() -> String
 
 pub fn compile_enforce_deferred_constraints_op() -> SqlPlanOp
 
-pub fn compile_entity_policies_sql(ReadOnlyArray[@ontology.PolicySpec], table_alias? : String, col_types? : Map[@ontology.ColRef, @ontology.ColumnValueType], param_slots? : Map[String, String], fk_targets? : Map[@ontology.ColRef, String], subject_entities? : ReadOnlyArray[String], onlyby_param_map? : Map[String, String], strict_onlyby_map? : Bool) -> String?
+pub fn compile_entity_policies_sql(ReadOnlyArray[@ontology.PolicySpec], table_alias? : String, col_types? : Map[@ontology.ColRef, @ontology.ColumnValueType], param_slots? : Map[String, String], fk_targets? : Map[@ontology.ColRef, String], subject_entities? : ReadOnlyArray[String], onlyby_param_map? : Map[String, String], strict_onlyby_map? : Bool, is_count_query? : Bool) -> String?
 
 pub fn compile_entity_table_ddl(@ontology.EntitySpec, ReadOnlyArray[@plan.CompiledUniqueConstraint], Map[@ontology.ColRef, @ontology.ColumnValueType], timers? : ReadOnlyArray[@ontology.TimerDecl], external_processes? : ReadOnlyArray[@ontology.ExternalProcessDecl]) -> String
 
@@ -224,6 +224,8 @@ pub fn compile_timer_rearm_batch_op(@ontology.TimerDecl) -> SqlPlanOp
 pub fn compile_timer_scan_due_op(@ontology.TimerDecl) -> SqlPlanOp
 
 pub fn compile_war_sibling_cte_op(ReadOnlyArray[WarCycleTableUpdate], member_additive_branches? : ReadOnlyArray[ReadOnlyArray[SetBranchSpec]], valid_from_checks? : ReadOnlyArray[(Int32, Int32, ReadOnlyArray[String])], valid_from_check_guards? : ReadOnlyArray[String]) -> SqlPlanOp
+
+pub fn effective_where_policies(ReadOnlyArray[@ontology.PolicySpec], is_count_query? : Bool) -> ReadOnlyArray[@ontology.PolicySpec]
 
 pub fn ep_fence_col_name(String) -> String
 

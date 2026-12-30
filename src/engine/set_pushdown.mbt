@@ -1163,12 +1163,17 @@ fn try_build_set_ivm_ctes_for_entity(
     if @ontology.expr_has_cross_row_or_entity_read(expr, entity) {
       return false
     }
-    // Own-entity non-derived and `SameRowScalar` derived columns are expanded cleanly;
-    // reject references to own-entity cross-table derived columns (GroupAggregate/Extremum/Lookup).
+    // Own-entity non-derived and transitively base-only `SameRowScalar` derived columns
+    // are expanded cleanly over `u._old_i`/`u._new_i`; reject direct OR transitive references
+    // to own-entity cross-table derived columns (GroupAggregate/Extremum/Lookup/KeyedProjection).
     for cr in @ontology.extract_expr_reads(expr) {
       if cr.entity == entity {
         match engine.derived_defs.get(cr) {
-          None | Some(@ontology.DerivedDef::SameRowScalar(..)) => ()
+          None => ()
+          Some(@ontology.DerivedDef::SameRowScalar(expr=sub_expr)) =>
+            if !expr_safe_for_set_ivm(sub_expr) {
+              return false
+            }
           _ => return false
         }
       }
@@ -6541,6 +6546,23 @@ fn compute_fold_entity_scopes(
     }
     for fc, _ in d.fact_init_cols {
       scope_written_cols[fc] = true
+    }
+    if d.deletes_row {
+      scope_written_cols[@ontology.ColRef::new(d.target_ent, "id")] = true
+      match engine.entity_map.get(d.target_ent) {
+        Some(sp) =>
+          for cdecl in sp.columns() {
+            match cdecl.role {
+              @ontology.ColumnRoleKind::Derived => ()
+              _ =>
+                scope_written_cols[@ontology.ColRef::new(
+                  d.target_ent,
+                  cdecl.name,
+                )] = true
+            }
+          }
+        None => ()
+      }
     }
     if d.pure_born || d.key_or_born {
       scope_written_cols[@ontology.ColRef::new(d.target_ent, "id")] = true
