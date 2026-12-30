@@ -172,18 +172,20 @@ fn expr_is_json_in_eval(
 ///|
 /// Converts an evaluated `SqlValue` into `@json.Json` for `Expr::JsonObject` Mode D evaluation,
 /// matching PostgreSQL 18 `jsonb_build_object(...)` across scalar, numeric, nested JSON, bytes,
-/// and NULL values (`F-09`, `D-05.4`).
+/// and NULL values (`F-09`, `D-05.4`, `#72`).
+/// When `is_json_expr` is true, strictly parses and validates JSON text via
+/// `parse_and_validate_json_param_strict` and propagates `EngineError::InvalidParam` instead
+/// of silently coercing malformed, over-deep, or lone-surrogate values to JSON strings.
 fn sql_value_to_expr_json(
   v : @driver.SqlValue,
   is_json_expr : Bool,
-) -> @json.Json {
+  field_name~ : String = "json",
+) -> @json.Json raise EngineError {
   match v {
     @driver.SqlValue::Null => @json.Json::null()
     @driver.SqlValue::Text(s) =>
       if is_json_expr {
-        @text.parse_json_strict(s, preserve_number_repr=true) catch {
-          _ => @json.Json::string(s)
-        }
+        parse_and_validate_json_param_strict(s, field_name, "Expr::JsonObject")
       } else {
         @json.Json::string(s)
       }
@@ -580,7 +582,7 @@ fn eval_expr_on_single_state(
           same_row_only~,
         )
         let is_j = expr_is_json_in_eval(kv.1, engine.col_types, empty_pt)
-        obj[kv.0] = sql_value_to_expr_json(v, is_j)
+        obj[kv.0] = sql_value_to_expr_json(v, is_j, field_name=kv.0)
       }
       @driver.SqlValue::Text(
         @text.json_text(@text.json_with_sorted_keys(@json.Json::object(obj))),
@@ -1827,7 +1829,7 @@ fn eval_expr_checked(
           view.engine.col_types,
           ctx.param_types,
         )
-        obj[kv.0] = sql_value_to_expr_json(v, is_j)
+        obj[kv.0] = sql_value_to_expr_json(v, is_j, field_name=kv.0)
       }
       @driver.SqlValue::Text(
         @text.json_text(@text.json_with_sorted_keys(@json.Json::object(obj))),

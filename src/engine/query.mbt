@@ -912,7 +912,70 @@ fn eval_pure_caller_expr(
 }
 
 ///|
-/// Validates a runtime `ArrayParam` payload against its declared `ColumnValueType`
+/// Strictly parses and validates a JSON text payload for `ColumnValueType::Json`
+/// parameters, optional filters, and Mode D `Expr::JsonObject` JSON-typed fields (`#72`):
+/// - Rejects raw NUL bytes and unpaired UTF-16 surrogates (`string_has_invalid_pg_text`);
+/// - Enforces RFC 8259 syntax, depth <= `@text.MAX_JSON_DEPTH` (256), and no duplicate keys
+///   (`@text.parse_json_strict(..., preserve_number_repr=true)`);
+/// - Rejects decoded NUL bytes and unpaired UTF-16 surrogates in strings/keys
+///   (`json_has_invalid_pg_jsonb`, catching `\u0000` and `\uD800`..`\uDFFF` escapes);
+/// - Enforces PostgreSQL 18 `numeric_in` boundaries (`json_text_has_invalid_pg_numeric`).
+fn parse_and_validate_json_param_strict(
+  s : String,
+  name : String,
+  context : String,
+) -> @json.Json raise EngineError {
+  if string_has_invalid_pg_text(s) {
+    raise EngineError::InvalidParam(
+      name~,
+      reason="NUL byte or unpaired UTF-16 surrogate not allowed in Json parameter '\{name}' for '\{context}'",
+    )
+  }
+  let parsed = @text.parse_json_strict(s, preserve_number_repr=true) catch {
+    err =>
+      raise EngineError::InvalidParam(
+        name~,
+        reason="invalid Json parameter '\{name}' for '\{context}': \{err.to_string()}",
+      )
+  }
+  if json_has_invalid_pg_jsonb(parsed) || json_text_has_invalid_pg_numeric(s) {
+    raise EngineError::InvalidParam(
+      name~,
+      reason="Json parameter '\{name}' violates PostgreSQL jsonb/numeric bounds or UTF-16 scalar rules for '\{context}'",
+    )
+  }
+  parsed
+}
+
+///|
+fn validate_json_sql_value_strict(
+  val : @driver.SqlValue,
+  name : String,
+  required : Bool,
+  context : String,
+) -> Unit raise EngineError {
+  match val {
+    @driver.SqlValue::Null =>
+      if required {
+        raise EngineError::InvalidParam(
+          name~,
+          reason="required parameter missing or null for '\{context}'",
+        )
+      }
+    @driver.SqlValue::Text(s) => {
+      let _ = parse_and_validate_json_param_strict(s, name, context)
+    }
+    _ =>
+      raise EngineError::InvalidParam(
+        name~,
+        reason="Json parameter '\{name}' must be supplied as Text (valid JSON) or Null for '\{context}'",
+      )
+  }
+}
+
+///|
+/// Validates runtime scalar (`ColumnValueType::Json` strict RFC 8259 / depth / surrogate / NUL /
+/// PG numeric bounds, `#72`) and `ArrayParam` payloads against declared `ColumnValueType`
 /// (rejecting NUL bytes and unpaired UTF-16 surrogates via `string_has_invalid_pg_text`, `F-03`).
 fn validate_declared_params_and_arrays(
   decls : ReadOnlyArray[@ontology.ParamDecl],
@@ -976,6 +1039,25 @@ fn validate_declared_params_and_arrays(
               name=p.name,
               reason="parameter '\{p.name}' expects IntArray, got TextArray",
             )
+        }
+      }
+      @ontology.ColumnValueType::Json => {
+        if array_params.contains(p.name) {
+          raise EngineError::InvalidParam(
+            name=p.name,
+            reason="scalar parameter '\{p.name}' cannot be supplied in array_params for '\{context}'",
+          )
+        }
+        match params.get(p.name) {
+          None =>
+            if p.required {
+              raise EngineError::InvalidParam(
+                name=p.name,
+                reason="required parameter missing or null for '\{context}'",
+              )
+            }
+          Some(v) =>
+            validate_json_sql_value_strict(v, p.name, p.required, context)
         }
       }
       _ => {
@@ -1317,6 +1399,12 @@ fn Engine::compile_and_bind_query(
       col,
       input,
     )
+    if cty == @ontology.ColumnValueType::Json {
+      match input.optional_filters.get(col) {
+        Some(v) => validate_json_sql_value_strict(v, col, false, query_name)
+        None => ()
+      }
+    }
     opt_filter_cols.push((col, cty))
   }
   let order_by_override : ReadOnlyArray[(String, @ontology.SortDir)]? = if input.optional_order_by.length() >
