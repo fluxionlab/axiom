@@ -121,6 +121,25 @@ pub fn compile_ordered_lateral_lock_op(
 }
 
 ///|
+/// Compiles a lock-free `O(1)` primary-key index scan resolving one or more immutable non-null
+/// parent anchor FK columns from a child table (`D-07.3` `ChildFkReverseLookup`).
+/// Bound param: `$1` = deduplicated child PK array (`text[]`).
+pub fn compile_child_fk_reverse_lookup_sql(
+  child_entity : String,
+  fk_cols : ReadOnlyArray[String],
+) -> String {
+  let tbl = quote_pg_ident(child_entity)
+  let buf = StringBuilder()
+  buf.write_string("SELECT \"id\"")
+  for fk in fk_cols {
+    buf.write_string(", ")
+    buf.write_string(quote_pg_ident(fk))
+  }
+  buf.write_string(" FROM \{tbl} WHERE \"id\" = ANY($1::text[])")
+  buf.to_string()
+}
+
+///|
 /// Compiles ordered locked batch read SQL for a fold entity.
 pub fn compile_fold_read_locked_op(
   spec : @ontology.EntitySpec,

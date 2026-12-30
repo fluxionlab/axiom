@@ -3657,6 +3657,7 @@ async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
   created_ids_by_ent : Map[String, Array[String]],
   touched_ids_by_ent : Map[String, Map[String, Bool]],
   updated_max_version_by_ent : Map[String, Int64],
+  prelocked_pks_by_ent~ : Map[String, Array[String]]? = None,
 ) -> Bool raise EngineError {
   if lp.mixed_fold_set_entities.length() != 1 {
     return false
@@ -3865,7 +3866,12 @@ async fn Engine::try_execute_mixed_fold_set_layer0_in_tx(
   // `"id" COLLATE "C" ASC FOR NO KEY UPDATE` statement, enforcing mechanical static-vs-runtime
   // `F_0` lock-footprint inclusion (`D-03.4`), while keeping single-entity Mode B at `O(1)` SQL.
   let scopes = compute_fold_entity_scopes(
-    self, all_active_decls, needed_ents, input, param_types,
+    self,
+    all_active_decls,
+    needed_ents,
+    input,
+    param_types,
+    prelocked_pks_by_ent~,
   )
   verify_runtime_layer_lock_footprint(
     0,
@@ -4036,11 +4042,327 @@ fn Engine::build_runtime_decls_for_interaction(
 }
 
 ///|
+/// Runtime outcome of a single dispatch transaction attempt (`D-07.3`):
+/// either `Completed(res)` or `EscalateToExclusiveGroupGate` requesting an immediate
+/// `ROLLBACK` + single-shot `LOCK TABLE "_Gate_Group_<gid>" IN EXCLUSIVE MODE` re-run
+/// without consuming retry quota.
+priv enum DispatchTxOutcome {
+  Completed(DispatchResult)
+  EscalateToExclusiveGroupGate
+}
+
+///|
+/// Defense-in-depth Mode A (`CrossTableWarSiblingCte`) isolation guard (`D-08.6`, `D-12`):
+/// Mode A MUST NEVER execute under `IsolationLevel::ReadCommitted`.
+fn allow_mode_a_for_isolation(iso : @plan.IsolationLevel) -> Bool {
+  match iso {
+    @plan.IsolationLevel::ReadCommitted => false
+    @plan.IsolationLevel::Serializable => true
+  }
+}
+
+///|
+/// Collects all `ArgField(name)` identifiers referenced inside an expression.
+fn collect_expr_arg_field_names(
+  expr : @ontology.Expr,
+  out : Array[String],
+) -> Unit {
+  match expr {
+    @ontology.Expr::ArgField(name) => if !out.contains(name) { out.push(name) }
+    @ontology.Expr::Unary(_, inner) => collect_expr_arg_field_names(inner, out)
+    @ontology.Expr::Binary(_, l, r) => {
+      collect_expr_arg_field_names(l, out)
+      collect_expr_arg_field_names(r, out)
+    }
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
+      collect_expr_arg_field_names(cond, out)
+      collect_expr_arg_field_names(then_expr, out)
+      collect_expr_arg_field_names(else_expr, out)
+    }
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
+      collect_expr_arg_field_names(col_expr, out)
+      collect_expr_arg_field_names(fallback, out)
+    }
+    @ontology.Expr::RoundDiv(lhs~, rhs~, ..) => {
+      collect_expr_arg_field_names(lhs, out)
+      collect_expr_arg_field_names(rhs, out)
+    }
+    @ontology.Expr::JsonObject(fields~) =>
+      for kv in fields {
+        collect_expr_arg_field_names(kv.1, out)
+      }
+    @ontology.Expr::InParam(expr~, ..)
+    | @ontology.Expr::NotInParam(expr~, ..) =>
+      collect_expr_arg_field_names(expr, out)
+    @ontology.Expr::StartsWith(expr~, prefix~) => {
+      collect_expr_arg_field_names(expr, out)
+      collect_expr_arg_field_names(prefix, out)
+    }
+    @ontology.Expr::EntityCol(row_id_expr~, ..) =>
+      collect_expr_arg_field_names(row_id_expr, out)
+    _ => ()
+  }
+}
+
+///|
+/// Evaluates a pure `UnifiedPrelockSpec` expression (`ExprSource` or `ChildFkReverseLookup.child_id_expr`)
+/// across scalar or batch arguments, appending deduplicated non-null string PKs into `out`.
+fn eval_prelock_row_id_expr(
+  engine : Engine,
+  inter_decl : @ontology.InteractionDecl,
+  expr : @ontology.Expr,
+  is_batch_arg : Bool,
+  input : DispatchInput,
+  param_types : Map[String, @ontology.ColumnValueType],
+  out : Array[String],
+  seen : Map[String, Bool],
+) -> Unit raise EngineError {
+  let empty_state = MemState::new()
+  let empty_view : CheckedView = {
+    engine,
+    s0: empty_state,
+    base_cur: empty_state,
+    derived_cur: empty_state,
+    live_base_cells: Map([]),
+    live_derived_cells: Map([]),
+    allowed_reads: None,
+    obs_derived_reads: Map([]),
+    obs_base_reads: Map([]),
+  }
+  fn eval_one(
+    arg_fields : Map[String, @driver.SqlValue],
+  ) -> Unit raise EngineError {
+    let ectx : EvalCtx = {
+      own_ent: "",
+      own_pk: "",
+      cause_pk: "",
+      params: input.params,
+      array_params: input.array_params,
+      param_types,
+      arg_fields,
+      caller_id: input.caller_id,
+      now_ms: input.now_ms,
+    }
+    let v = eval_expr_checked(empty_view, expr, ectx)
+    match sql_value_as_string(v) {
+      Some(pk) =>
+        if !seen.contains(pk) {
+          seen[pk] = true
+          out.push(pk)
+        }
+      None => ()
+    }
+  }
+  if !is_batch_arg {
+    eval_one(Map([]))
+    return
+  }
+  let batch_acts : Array[String] = []
+  for act in inter_decl.actions {
+    if act.is_batch() {
+      batch_acts.push(act.name())
+    }
+  }
+  if batch_acts.length() == 1 {
+    let items = input.batch_items.get(batch_acts[0]).unwrap_or([])
+    for item in items {
+      eval_one(item)
+    }
+    return
+  }
+  let req_fields : Array[String] = []
+  collect_expr_arg_field_names(expr, req_fields)
+  let mut matched_any_act = false
+  for aname in batch_acts {
+    let items = input.batch_items.get(aname).unwrap_or([])
+    if items.length() == 0 {
+      continue
+    }
+    let mut act_has_field = req_fields.length() == 0
+    if !act_has_field {
+      for item in items {
+        for rf in req_fields {
+          if item.contains(rf) {
+            act_has_field = true
+            break
+          }
+        }
+        if act_has_field {
+          break
+        }
+      }
+    }
+    if act_has_field {
+      matched_any_act = true
+      for item in items {
+        eval_one(item)
+      }
+    }
+  }
+  if !matched_any_act {
+    for aname in batch_acts {
+      let items = input.batch_items.get(aname).unwrap_or([])
+      for item in items {
+        eval_one(item)
+      }
+    }
+  }
+}
+
+///|
+/// Executes the `Unified Ordered Pre-Lock Phase` (`D-07.3`, `D-07.4`) strictly BEFORE Step 1c
+/// and Layer 0 in global `(G_tbl.entity_lock_order ASC, id COLLATE "C" ASC)` order using
+/// exclusive row locks (`FOR NO KEY UPDATE` / `FOR UPDATE`, NEVER `FOR SHARE`).
+/// Returns `true` when all prelocks succeeded, or `false` to trigger immediate `ROLLBACK` +
+/// single-shot `LOCK TABLE "_Gate_Group_<gid>" IN EXCLUSIVE MODE` escalation (`D-07.3`).
+async fn Engine::execute_unified_prelocks_in_tx(
+  self : Engine,
+  tx : &@driver.TransactionConn,
+  compiled_inter : @plan.CompiledInteractionPlan,
+  inter_decl : @ontology.InteractionDecl,
+  input : DispatchInput,
+  param_types : Map[String, @ontology.ColumnValueType],
+  can_escalate : Bool,
+  prelocked_entities : Map[String, Bool],
+  prelocked_pks_by_ent : Map[String, Array[String]],
+  tx_locked_entities : Map[String, Bool],
+) -> Bool raise EngineError {
+  for spec in compiled_inter.unified_prelocks {
+    let expected_pks : Array[String] = []
+    let expected_seen : Map[String, Bool] = Map([])
+
+    // Group `ChildFkReverseLookup` sources by `(child_entity, encoded_child_pks)` so multi-FK
+    // reverse lookups on the same child row (e.g. `deact_deal.{buyer_id, seller_id}`) issue
+    // ONE O(1) primary-key index scan SQL instead of redundant round-trips!
+    let rev_group_order : Array[String] = []
+    let rev_groups : Map[String, (String, Array[String], Array[String])] = Map([])
+
+    for src in spec.row_id_sources {
+      match src {
+        @plan.PrelockRowIdSource::ExprSource(expr~, is_batch_arg~) =>
+          eval_prelock_row_id_expr(
+            self, inter_decl, expr, is_batch_arg, input, param_types, expected_pks,
+            expected_seen,
+          )
+        @plan.PrelockRowIdSource::ChildFkReverseLookup(
+          child_entity~,
+          child_id_expr~,
+          fk_hops~,
+          is_batch_arg~,
+        ) => {
+          if fk_hops.length() != 1 ||
+            fk_hops[0].from_entity != child_entity ||
+            fk_hops[0].to_entity != spec.entity ||
+            fk_hops[0].parent_ref_col != "id" {
+            if can_escalate {
+              return false
+            }
+            continue
+          }
+          let child_pks : Array[String] = []
+          let child_seen : Map[String, Bool] = Map([])
+          eval_prelock_row_id_expr(
+            self, inter_decl, child_id_expr, is_batch_arg, input, param_types, child_pks,
+            child_seen,
+          )
+          if child_pks.length() == 0 {
+            continue
+          }
+          child_pks.sort_by(String::lexical_compare)
+          let gkey = "\{child_entity}\u0000\{encode_pg_text_array(child_pks)}"
+          let fk_col = fk_hops[0].fk_col
+          match rev_groups.get(gkey) {
+            Some((_, _, fks)) => if !fks.contains(fk_col) { fks.push(fk_col) }
+            None => {
+              rev_group_order.push(gkey)
+              rev_groups[gkey] = (child_entity, child_pks, [fk_col])
+            }
+          }
+        }
+      }
+    }
+
+    // Resolve all grouped single-hop `ChildFkReverseLookup` queries (`D-07.3`)
+    for gkey in rev_group_order {
+      match rev_groups.get(gkey) {
+        Some((child_entity, child_pks, fk_cols)) => {
+          let rev_sql = @sql_compiler.compile_child_fk_reverse_lookup_sql(
+            child_entity,
+            ReadOnlyArray::from_array(fk_cols),
+          )
+          let rows = tx.query(rev_sql, [
+            @driver.SqlValue::Text(encode_pg_text_array(child_pks)),
+          ]) catch {
+            err => raise map_tx_error(err, tx, during_commit=false)
+          }
+          // `D-07.3`: Missing child row (0 rows or fewer than requested unique PKs) may race
+          // with a concurrent `MatchBorn`; immediately rollback & escalate to `EXCLUSIVE`.
+          if rows.length() < child_pks.length() {
+            if can_escalate {
+              return false
+            }
+          }
+          for r in rows {
+            for fi = 0; fi < fk_cols.length(); fi = fi + 1 {
+              match
+                sql_value_as_string(
+                  r.get_at(1 + fi).unwrap_or(@driver.SqlValue::Null),
+                ) {
+                Some(parent_pk) =>
+                  if !expected_seen.contains(parent_pk) {
+                    expected_seen[parent_pk] = true
+                    expected_pks.push(parent_pk)
+                  }
+                None => if can_escalate { return false }
+              }
+            }
+          }
+        }
+        None => ()
+      }
+    }
+
+    expected_pks.sort_by(String::lexical_compare)
+    if expected_pks.length() > 0 {
+      let typed_keys : Array[@driver.SqlValue] = []
+      for pk in expected_pks {
+        typed_keys.push(@driver.SqlValue::Text(pk))
+      }
+      let for_update = match spec.strength {
+        @plan.PrelockStrength::ForUpdate => true
+        @plan.PrelockStrength::ForNoKeyUpdate => false
+      }
+      let locked = self.execute_ordered_lateral_lock_typed(
+        tx,
+        spec.entity,
+        typed_keys,
+        ref_col="id",
+        for_share=false,
+        for_update~,
+      )
+      // `D-07.3`: If any expected anchor row did not exist (`locked.length() < expected_pks.length()`),
+      // immediately rollback & escalate to `"_Gate_Group_<gid>" EXCLUSIVE MODE`.
+      if spec.escalate_on_missing && locked.length() < expected_pks.length() {
+        if can_escalate {
+          return false
+        }
+      }
+      prelocked_entities[spec.entity] = true
+      tx_locked_entities[spec.entity] = true
+      prelocked_pks_by_ent[spec.entity] = expected_pks
+    }
+  }
+  true
+}
+
+///|
 /// Dispatches an interaction against PostgreSQL 18 inside a single transaction (with
-/// bounded retries on `40001` / `40P01` / `55P03` `RetryableConflict`), enforcing:
-/// - `G_tbl` SCC advisory lock gates (`pg_advisory_xact_lock`)
+/// bounded randomized exponential-backoff retries on `40001` / `40P01` / `55P03`
+/// `RetryableConflict`), enforcing:
+/// - Pre-snapshot two-level `TableGateLock` (`_Gate_Erasure_`, `_Gate_Group_`, `_Gate_Scc_`)
+/// - Unified `G_tbl`-ordered exclusive prelocking with `D-07.3` single-shot `EXCLUSIVE` escalation
 /// - Non-speculative canonical-order `FoldOp` + PG 18 `UNNEST + ANY` writeback with `_Change_`
-/// - Cross-table `WAR` cycle sibling CTEs sharing PG 18 `s0` snapshot (Scenario 17)
+/// - Cross-table `WAR` cycle sibling CTEs sharing PG 18 `s0` snapshot (Serializable only, `D-08.6`)
 /// - PostgreSQL 18 IVM refresh (`Count`/`Sum` with `parent_ref_col`, `SameRowScalar`, `Lookup`)
 /// - Rule-6 `_DispatchReached_` & occurrence-level `_reached_cause` provenance
 /// - Fail-Closed `IS NOT TRUE` layer-end `GateDecl` checks
@@ -4071,23 +4393,18 @@ pub async fn Engine::dispatch(
     inter_decl,
   )
 
-  // D-11 temporary M-03-S1 guardrail (removed in M-03-S2 once two-level group gates,
-  // unified G_tbl prelocks, and RC Mode-A disablement are wired in src/engine):
-  let drv_iso = if compiled_inter.requires_step2_runtime_protocol {
-    @driver.IsolationLevel::Serializable
-  } else {
-    match compiled_inter.isolation {
-      @plan.IsolationLevel::ReadCommitted =>
-        @driver.IsolationLevel::ReadCommitted
-      @plan.IsolationLevel::Serializable => @driver.IsolationLevel::Serializable
-    }
+  let drv_iso = match compiled_inter.isolation {
+    @plan.IsolationLevel::ReadCommitted => @driver.IsolationLevel::ReadCommitted
+    @plan.IsolationLevel::Serializable => @driver.IsolationLevel::Serializable
   }
 
   let mut last_retry_sqlstate : String? = None
   let mut last_retry_msg : String = ""
   let retry_rng = self.new_retry_rng()
+  let mut escalated_exclusive_group_gate = false
+  let mut attempt : Int32 = 1
 
-  for attempt = 1; attempt <= self.max_retries; attempt = attempt + 1 {
+  while attempt <= self.max_retries {
     let tx = self.driver.begin_transaction(drv_iso) catch {
       err =>
         match err.classify(during_commit=false) {
@@ -4096,6 +4413,7 @@ pub async fn Engine::dispatch(
             last_retry_msg = driver_error_message(err)
             if attempt < self.max_retries {
               self.sleep_retry_backoff(retry_rng, attempt)
+              attempt = attempt + 1
               continue
             }
             raise EngineError::RetryExhausted(
@@ -4109,11 +4427,19 @@ pub async fn Engine::dispatch(
     }
 
     let attempt_res : Result[
-      DispatchResult,
+      DispatchTxOutcome,
       (EngineError, Bool, String?, String),
     ] = try {
-      let res = self.execute_dispatch_body_in_tx(
-        tx, compiled_inter, inter_decl, root_decls, rule_decls, input, attempt,
+      let res = self.execute_dispatch_attempt_in_tx(
+        tx,
+        compiled_inter,
+        inter_decl,
+        root_decls,
+        rule_decls,
+        input,
+        attempt,
+        escalated_exclusive_group_gate~,
+        allow_group_escalation=true,
       )
       Ok(res)
     } catch {
@@ -4147,6 +4473,7 @@ pub async fn Engine::dispatch(
           last_retry_msg = msg
           if attempt < self.max_retries {
             self.sleep_retry_backoff(retry_rng, attempt)
+            attempt = attempt + 1
             continue
           }
           raise EngineError::RetryExhausted(
@@ -4157,7 +4484,16 @@ pub async fn Engine::dispatch(
         }
         raise err
       }
-      Ok(res) => {
+      Ok(DispatchTxOutcome::EscalateToExclusiveGroupGate) => {
+        // `D-07.3`: Immediately release `SHARE` gate & any partial locks, then re-run ONCE under
+        // `"_Gate_Group_<gid>" IN EXCLUSIVE MODE` without consuming normal retry quota!
+        self.driver.rollback(tx) catch {
+          _ => ()
+        }
+        escalated_exclusive_group_gate = true
+        continue
+      }
+      Ok(DispatchTxOutcome::Completed(res)) => {
         // Commit transaction; classify commit failures with `during_commit=true`!
         let commit_res : Result[Unit, @driver.DriverError] = try {
           self.driver.commit(tx)
@@ -4173,6 +4509,7 @@ pub async fn Engine::dispatch(
               last_retry_msg = driver_error_message(cerr)
               if attempt < self.max_retries {
                 self.sleep_retry_backoff(retry_rng, attempt)
+                attempt = attempt + 1
                 continue
               }
               raise EngineError::RetryExhausted(
@@ -4211,8 +4548,52 @@ async fn Engine::execute_dispatch_body_in_tx(
   fired_timer_disarmed~ : (String, String, String)? = None,
   skip_ep_arm~ : (String, String)? = None,
 ) -> DispatchResult raise EngineError {
-  // 0. Acquire shared `AdvisoryFairnessGate` subject-erasure locks (`1..9999` ASC) BEFORE
-  //    `G_tbl` SCC gates and any row locks (`D-05.3`, `N-03`, `N-06`). Zero SQL when empty!
+  match
+    self.execute_dispatch_attempt_in_tx(
+      tx,
+      compiled_inter,
+      inter_decl,
+      root_decls,
+      rule_decls,
+      input,
+      attempt,
+      skip_scc_gates~,
+      skip_erasure_gates~,
+      acquired_erasure_gates~,
+      fired_timer_disarmed~,
+      skip_ep_arm~,
+      escalated_exclusive_group_gate=true,
+      allow_group_escalation=false,
+    ) {
+    DispatchTxOutcome::Completed(res) => res
+    DispatchTxOutcome::EscalateToExclusiveGroupGate =>
+      raise EngineError::SafetyViolation(
+        kind="UNEXPECTED_GROUP_ESCALATION",
+        detail="execute_dispatch_body_in_tx must not request group escalation",
+      )
+  }
+}
+
+///|
+async fn Engine::execute_dispatch_attempt_in_tx(
+  self : Engine,
+  tx : &@driver.TransactionConn,
+  compiled_inter : @plan.CompiledInteractionPlan,
+  inter_decl : @ontology.InteractionDecl,
+  root_decls : Array[RuntimeDecl],
+  rule_decls : Array[RuntimeDecl],
+  input : DispatchInput,
+  attempt : Int32,
+  skip_scc_gates~ : Bool = false,
+  skip_erasure_gates~ : Bool = false,
+  acquired_erasure_gates~ : Map[Int64, Bool]? = None,
+  fired_timer_disarmed~ : (String, String, String)? = None,
+  skip_ep_arm~ : (String, String)? = None,
+  escalated_exclusive_group_gate~ : Bool = false,
+  allow_group_escalation~ : Bool = false,
+) -> DispatchTxOutcome raise EngineError {
+  // 0. Acquire shared `TableGateLock` subject-erasure locks (`1..9999` ASC) BEFORE
+  //    `ConflictGroup` / `G_tbl` SCC gates and any row locks (`D-01`, `D-06.2`). Zero SQL when empty!
   let held_erasure_gates : Map[Int64, Bool] = match acquired_erasure_gates {
     Some(m) => m
     None => Map([])
@@ -4226,9 +4607,45 @@ async fn Engine::execute_dispatch_body_in_tx(
     let _ = self.acquire_erasure_gates_in_tx(tx, eg_arr, exclusive=false)
   }
 
-  // 1. Acquire `G_tbl` SCC table gate locks (`scc_gate_id ASC`, `EXCLUSIVE MODE`) before snapshot/row locks (D-01, D-06.1)
-  if !skip_scc_gates && compiled_inter.required_scc_gates.length() > 0 {
-    let _ = self.acquire_scc_gates_in_tx(tx, compiled_inter.required_scc_gates)
+  // 1. Acquire pre-snapshot ConflictGroup (`_Gate_Group_<gid>` SHARE/EXCLUSIVE) for `ReadCommitted`
+  //    OR `G_tbl` SCC (`_Gate_Scc_<gid>` EXCLUSIVE) for `Serializable` (`D-01`, `D-07`, `D-08`).
+  let mut effective_exclusive_group_gate = false
+  let mut can_escalate_group_gate = false
+  if !skip_scc_gates {
+    match compiled_inter.isolation {
+      @plan.IsolationLevel::ReadCommitted =>
+        match compiled_inter.group_gate_mode {
+          @plan.GroupGateMode::NoGate => ()
+          @plan.GroupGateMode::Shared(gate_id~) => {
+            let is_excl = escalated_exclusive_group_gate
+            if is_excl {
+              effective_exclusive_group_gate = true
+            } else if allow_group_escalation {
+              can_escalate_group_gate = true
+            }
+            let _ = self.acquire_table_gates_in_tx(
+              tx,
+              [@sql_compiler.group_gate_table_name(gate_id)],
+              exclusive=is_excl,
+            )
+          }
+          @plan.GroupGateMode::Exclusive(gate_id~) => {
+            effective_exclusive_group_gate = true
+            let _ = self.acquire_table_gates_in_tx(
+              tx,
+              [@sql_compiler.group_gate_table_name(gate_id)],
+              exclusive=true,
+            )
+          }
+        }
+      @plan.IsolationLevel::Serializable =>
+        if compiled_inter.required_scc_gates.length() > 0 {
+          let _ = self.acquire_scc_gates_in_tx(
+            tx,
+            compiled_inter.required_scc_gates,
+          )
+        }
+    }
   }
 
   // 1b. Map declared interaction parameter types for exact `$k::type` binding on `Null` / `Decimal`
@@ -4238,10 +4655,49 @@ async fn Engine::execute_dispatch_body_in_tx(
   }
 
   let tx_locked_entities : Map[String, Bool] = Map([])
+  let prelocked_entities : Map[String, Bool] = Map([])
+  let prelocked_pks_by_ent : Map[String, Array[String]] = Map([])
+  let is_rc_tx = compiled_inter.isolation == @plan.IsolationLevel::ReadCommitted
 
-  // 1c. Enforce in-transaction caller qualification re-verification & `caller_policy` (D-06.3, D-03)
+  // 1b+. Unified Ordered Pre-Lock Phase (`D-07.3`, `D-07.4`):
+  //      For `ReadCommitted` interactions with non-empty `unified_prelocks` (not holding `Exclusive`
+  //      group gate), acquire all anchor, Step 1c caller, Lookup target, and deletable FK parent
+  //      locks in ONE strictly ordered `G_tbl` pass BEFORE Step 1c and Layer 0.
+  if is_rc_tx &&
+    !effective_exclusive_group_gate &&
+    compiled_inter.unified_prelocks.length() > 0 {
+    if inter_decl.reverify_caller_in_tx && input.caller_id is None {
+      raise EngineError::Refused(code="CALLER_UNAUTHENTICATED")
+    }
+    let prelock_ok = self.execute_unified_prelocks_in_tx(
+      tx, compiled_inter, inter_decl, input, param_types, can_escalate_group_gate,
+      prelocked_entities, prelocked_pks_by_ent, tx_locked_entities,
+    )
+    if !prelock_ok {
+      return DispatchTxOutcome::EscalateToExclusiveGroupGate
+    }
+  }
+
+  let active_prelocked_pks : Map[String, Array[String]]? = if is_rc_tx &&
+    !effective_exclusive_group_gate &&
+    prelocked_pks_by_ent.length() > 0 {
+    Some(prelocked_pks_by_ent)
+  } else {
+    None
+  }
+
+  // 1c. Enforce in-transaction caller qualification re-verification & `caller_policy` (D-06.3, D-07.4)
   self.enforce_caller_policy_in_tx(
-    tx, compiled_inter, inter_decl, root_decls, rule_decls, input, param_types, tx_locked_entities,
+    tx,
+    compiled_inter,
+    inter_decl,
+    root_decls,
+    rule_decls,
+    input,
+    param_types,
+    tx_locked_entities,
+    prelocked_entities~,
+    is_read_committed=is_rc_tx,
   )
 
   // 1d. O3: Idempotency key replay check STRICTLY AFTER caller policy & BEFORE private business state
@@ -4285,14 +4741,14 @@ async fn Engine::execute_dispatch_body_in_tx(
         let (cached_outcome, cached_deleted_blobs) = decode_dispatch_outcome_json(
           stored_json,
         )
-        return {
+        return DispatchTxOutcome::Completed({
           tx_id: tx.tx_id(),
           attempts: attempt,
           layers_executed: 0,
           outcome: cached_outcome,
           reached_causes: ReadOnlyArray::from_array([]),
           deleted_blob_refs: cached_deleted_blobs,
-        }
+        })
       }
     }
     None => ()
@@ -4421,7 +4877,9 @@ async fn Engine::execute_dispatch_body_in_tx(
 
     // Mode A: Layer 0 cross-table `WAR` cycle (Scenario 17): single PG 18 sibling CTE statement
     // with `$k::type` bound parameters (`DEF-C19-03`), unrestricted by unrelated schema extras!
-    if pending_triggers is None {
+    // `D-08.6` / `D-12`: strictly forbidden under `IsolationLevel::ReadCommitted` (fall back to Mode C/D).
+    if pending_triggers is None &&
+      allow_mode_a_for_isolation(compiled_inter.isolation) {
       match lp_opt {
         Some(lp0) =>
           if lp0.has_cross_table_war_cycle && lp0.fold_entities.length() == 0 {
@@ -4505,8 +4963,15 @@ async fn Engine::execute_dispatch_body_in_tx(
           if lp0.mixed_fold_set_entities.length() == 1 &&
             !entity_has_post_layer_hooks(lp0.mixed_fold_set_entities[0]) {
             if self.try_execute_mixed_fold_set_layer0_in_tx(
-                tx, lp0, root_decls, input, param_types, created_ids_by_ent, touched_ids_by_ent,
+                tx,
+                lp0,
+                root_decls,
+                input,
+                param_types,
+                created_ids_by_ent,
+                touched_ids_by_ent,
                 updated_max_version_by_ent,
+                prelocked_pks_by_ent=active_prelocked_pks,
               ) {
               layers_executed = 1
               break
@@ -4850,7 +5315,12 @@ async fn Engine::execute_dispatch_body_in_tx(
             tx_locked_entities[ne] = true
           }
           let fold_scopes = compute_fold_entity_scopes(
-            self, mode_d_decls, needed_ents, input, param_types,
+            self,
+            mode_d_decls,
+            needed_ents,
+            input,
+            param_types,
+            prelocked_pks_by_ent=active_prelocked_pks,
           )
           verify_runtime_layer_lock_footprint(
             layer, lp_opt, mode_d_decls, needed_ents, fold_scopes,
@@ -5568,21 +6038,21 @@ async fn Engine::execute_dispatch_body_in_tx(
   }
 
   all_reached_causes.sort()
-  {
+  DispatchTxOutcome::Completed({
     tx_id: tx.tx_id(),
     attempts: attempt,
     layers_executed,
     outcome,
     reached_causes: ReadOnlyArray::from_array(all_reached_causes),
     deleted_blob_refs,
-  }
+  })
 }
 
 ///|
 /// Enforces `reverify_caller_in_tx` and `caller_policy` inside the active PostgreSQL 18
 /// transaction using ordered `OrderedLateralLock` row locking (preventing TOCTOU against
 /// concurrent caller suspension or ownership transfer) and parameterized Fail-Closed
-/// `IS TRUE` policy evaluation (D-06.3).
+/// `IS TRUE` policy evaluation (D-06.3, D-07.4).
 async fn Engine::enforce_caller_policy_in_tx(
   self : Engine,
   tx : &@driver.TransactionConn,
@@ -5593,6 +6063,8 @@ async fn Engine::enforce_caller_policy_in_tx(
   input : DispatchInput,
   param_types : Map[String, @ontology.ColumnValueType],
   tx_locked_entities : Map[String, Bool],
+  prelocked_entities~ : Map[String, Bool] = Map([]),
+  is_read_committed~ : Bool = false,
 ) -> Unit raise EngineError {
   let ordered_checks : Array[(String, @ontology.PolicyExpr)] = []
   match inter_decl.caller_policy {
@@ -5845,11 +6317,20 @@ async fn Engine::enforce_caller_policy_in_tx(
       }
     })
     for ent in ents {
+      if prelocked_entities.contains(ent) {
+        // `D-07.4`: Already locked in `Unified Ordered Pre-Lock Phase` at its exact `G_tbl` position!
+        continue
+      }
       let pks = lock_pks_by_ent[ent]
       pks.sort_by(String::lexical_compare)
       if pks.length() > 0 {
         tx_locked_entities[ent] = true
-        let for_share = !write_targets.contains(ent)
+        // `D-07.4`: NEVER emit `FOR SHARE` in `ReadCommitted` transactions!
+        let for_share = if is_read_committed {
+          false
+        } else {
+          !write_targets.contains(ent)
+        }
         let _ = self.execute_ordered_lateral_lock(
           @kernel.Cap::mint(),
           tx,

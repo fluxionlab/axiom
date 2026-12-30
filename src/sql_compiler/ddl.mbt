@@ -925,6 +925,12 @@ pub fn scc_gate_table_name(gate_id : Int64) -> String {
 }
 
 ///|
+/// Canonical zero-column PostgreSQL gate lock table name for a Step-2 conflict group (`20001+`).
+pub fn group_gate_table_name(gate_id : Int64) -> String {
+  "_Gate_Group_\{gate_id}"
+}
+
+///|
 /// Compiles all PostgreSQL 18 DDL statements for a `CompiledPlan` in dependency-safe order
 /// (internal tables, zero-column gate lock tables, business tables, symmetric unique indexes,
 /// per-entity `_FoldStage_`, and synthesized composite/vector indexes).
@@ -995,6 +1001,24 @@ pub fn compile_all_ddl(plan : @plan.CompiledPlan) -> ReadOnlyArray[String] {
   scc_gate_ids.sort_by(Int64::compare)
   for gid in scc_gate_ids {
     let qtbl = quote_pg_ident(scc_gate_table_name(gid))
+    stmts.push("CREATE TABLE IF NOT EXISTS \{qtbl} ()")
+  }
+
+  let group_gate_ids : Array[Int64] = []
+  let gg_seen : Map[Int64, Bool] = Map([])
+  for cg in plan.conflict_groups() {
+    match cg.gate_id {
+      Some(gid) =>
+        if gid > 0L && !gg_seen.contains(gid) {
+          gg_seen[gid] = true
+          group_gate_ids.push(gid)
+        }
+      None => ()
+    }
+  }
+  group_gate_ids.sort_by(Int64::compare)
+  for gid in group_gate_ids {
+    let qtbl = quote_pg_ident(group_gate_table_name(gid))
     stmts.push("CREATE TABLE IF NOT EXISTS \{qtbl} ()")
   }
 

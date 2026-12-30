@@ -3238,8 +3238,14 @@ async fn Engine::execute_flat_entity_plans_in_tx(
           }
         }
         let ext_raw_keys_by_tag : Map[String, Array[String]] = Map([])
+        let lookup_changed_ids_by_fk : Map[String, Array[String]] = Map([])
         for tag in ext_key_tags {
-          ext_raw_keys_by_tag[tag] = []
+          if tag.has_prefix("_lkp_fk:") {
+            let fk_col = tag.clamped_view(start=8).to_owned()
+            lookup_changed_ids_by_fk[fk_col] = []
+          } else {
+            ext_raw_keys_by_tag[tag] = []
+          }
         }
         for r in rows {
           let rid = match r.get_at(0) {
@@ -3249,11 +3255,19 @@ async fn Engine::execute_flat_entity_plans_in_tx(
           let ver = sql_value_as_int64(
             r.get_at(1).unwrap_or(@driver.SqlValue::Int(0L)),
           ).unwrap_or(0L)
-          // Check if this row carries an IVM host `_version`, `_ext_key:<i>`, or `_kp*` tag
+          // Check if this row carries an IVM host `_version`, `_ext_key:<i>`, `_lkp_fk:<col>`, or `_kp*` tag
           match ivm_host_col_idx {
             Some(hcol) =>
               match r.get_at(hcol) {
                 Some(@driver.SqlValue::Text(tag_or_ent)) => {
+                  if tag_or_ent.has_prefix("_lkp_fk:") {
+                    let fk_col = tag_or_ent.clamped_view(start=8).to_owned()
+                    match lookup_changed_ids_by_fk.get(fk_col) {
+                      Some(arr) => arr.push(rid)
+                      None => lookup_changed_ids_by_fk[fk_col] = [rid]
+                    }
+                    continue
+                  }
                   if ext_raw_keys_by_tag.contains(tag_or_ent) {
                     ext_raw_keys_by_tag[tag_or_ent].push(rid)
                     continue
@@ -3512,9 +3526,19 @@ async fn Engine::execute_flat_entity_plans_in_tx(
           }
         }
         self.run_flat_post_dml_refreshes_in_tx(
-          tx, entity, ret_ids, same_row_scalar_cols, host_post_scalar_cols, affected_host_ids,
-          lookup_host_anchors, lookup_direct_refreshes, lookup_reverse_refreshes,
-          touched_ids_by_ent, updated_max_version_by_ent, tx_initial_col_vals,
+          tx,
+          entity,
+          ret_ids,
+          same_row_scalar_cols,
+          host_post_scalar_cols,
+          affected_host_ids,
+          lookup_host_anchors,
+          lookup_direct_refreshes,
+          lookup_reverse_refreshes,
+          touched_ids_by_ent,
+          updated_max_version_by_ent,
+          tx_initial_col_vals,
+          lookup_changed_ids_by_fk=Some(lookup_changed_ids_by_fk),
         )
       }
       FlatEntityExecPlan::Delete(
@@ -4192,11 +4216,25 @@ async fn Engine::run_flat_post_dml_refreshes_in_tx(
   touched_ids_by_ent : Map[String, Map[String, Bool]],
   updated_max_version_by_ent : Map[String, Int64],
   tx_initial_col_vals : Map[(String, String, String), @driver.SqlValue],
+  lookup_changed_ids_by_fk~ : Map[String, Array[String]]? = None,
 ) -> Unit raise EngineError {
   if touched_ids.length() > 0 {
-    // 1. Target Write Version-Bump Anchor for `Lookup` host birth / pointer switch (D-05.3)
+    // 1. Target Write Version-Bump Anchor for `Lookup` host birth / pointer switch (D-05.3, H-M03-S2-01):
+    //    For updates, filter strictly to rows where `OLD.<child_fk_col> IS DISTINCT FROM NEW.<child_fk_col>`
+    //    so Branch / multi-action updates that leave `pointer_fk` untouched NEVER lock or bump unprelocked `old_tid`.
     for anc in lookup_host_anchors {
       let (child_fk_col, target_entity, parent_ref_col) = anc
+      let anc_ids = match lookup_changed_ids_by_fk {
+        Some(m) =>
+          match m.get(child_fk_col) {
+            Some(filtered) => filtered
+            None => touched_ids
+          }
+        None => touched_ids
+      }
+      if anc_ids.length() == 0 {
+        continue
+      }
       let op = @sql_compiler.compile_lookup_target_anchor_op(
         entity, child_fk_col, target_entity, parent_ref_col,
       )
@@ -4205,7 +4243,7 @@ async fn Engine::run_flat_post_dml_refreshes_in_tx(
         _ => ""
       }
       let arows = tx.query(sql, [
-        @driver.SqlValue::Text(encode_pg_text_array(touched_ids)),
+        @driver.SqlValue::Text(encode_pg_text_array(anc_ids)),
       ]) catch {
         err => raise map_tx_error(err, tx, during_commit=false)
       }
@@ -4255,7 +4293,15 @@ async fn Engine::run_flat_post_dml_refreshes_in_tx(
     }
     for gk in dir_group_order {
       let pairs = dir_groups.get(gk).unwrap_or([])
-      if pairs.length() > 0 {
+      let ref_ids = match lookup_changed_ids_by_fk {
+        Some(m) =>
+          match m.get(gk.1) {
+            Some(filtered) => filtered
+            None => touched_ids
+          }
+        None => touched_ids
+      }
+      if pairs.length() > 0 && ref_ids.length() > 0 {
         let sql = @sql_compiler.compile_lookup_multi_refresh_sql(
           gk.0,
           gk.1,
@@ -4264,7 +4310,7 @@ async fn Engine::run_flat_post_dml_refreshes_in_tx(
           ReadOnlyArray::from_array(pairs),
         )
         let drows = tx.query(sql, [
-          @driver.SqlValue::Text(encode_pg_text_array(touched_ids)),
+          @driver.SqlValue::Text(encode_pg_text_array(ref_ids)),
         ]) catch {
           err => raise map_tx_error(err, tx, during_commit=false)
         }
@@ -6013,6 +6059,49 @@ fn prepare_flat_update_plan(
       _ => return None
     }
   }
+  // `H-M03-S2-01`: For any `Lookup` `pointer_fk` that is only written by a STRICT SUBSET of
+  // update branches (e.g. `Branch` or multi-action partial update), emit a zero-extra-SQL CTE
+  // extracting strictly rows where `OLD.<fk> IS DISTINCT FROM NEW.<fk>`, so untouched rows
+  // NEVER trigger `IvmLookupTargetAnchor` / `IvmLookupRefresh` on an unprelocked `old_tid`.
+  // When EVERY branch assigns `<fk>`, keep full `ret_ids` anchoring (preserving O(1) SQL count
+  // invariance across repeated same-pointer assignments in `m05_s51`).
+  let lkp_fk_cte_seen : Map[String, Bool] = Map([])
+  for anc in ivm_res.lookup_host_anchors {
+    let child_fk_col = anc.0
+    if lkp_fk_cte_seen.contains(child_fk_col) {
+      continue
+    }
+    lkp_fk_cte_seen[child_fk_col] = true
+    let mut all_branches_write_fk = branches.length() > 0 &&
+      additive_branches.length() == 0
+    if all_branches_write_fk {
+      for br in branches {
+        let mut found = false
+        for ca in br.col_assignments {
+          if ca.0 == child_fk_col {
+            found = true
+            break
+          }
+        }
+        if !found {
+          all_branches_write_fk = false
+          break
+        }
+      }
+    }
+    if !all_branches_write_fk {
+      match entity_non_derived_col_index(spec, child_fk_col) {
+        Some(fk_ci) => {
+          let cte_idx = ext_key_ctes.length()
+          ext_key_ctes.push(
+            "ext_k_\{cte_idx} AS (SELECT u._row_id FROM upd AS u WHERE u._old_\{fk_ci} IS DISTINCT FROM u._new_\{fk_ci})",
+          )
+          ext_key_tags.push("_lkp_fk:\{child_fk_col}")
+        }
+        None => return None
+      }
+    }
+  }
 
   // Resolve the exact state column being written on multi-StateRole entities (`R3-A-06`).
   let ent_scs = engine.entity_state_cols.get(entity).unwrap_or([])
@@ -6369,6 +6458,7 @@ fn compute_fold_entity_scopes(
   needed_ents : Array[String],
   input : DispatchInput,
   param_types : Map[String, @ontology.ColumnValueType],
+  prelocked_pks_by_ent~ : Map[String, Array[String]]? = None,
 ) -> Map[String, (String, Array[@driver.SqlValue])] raise EngineError {
   // Identify entities that require a full table load because a derived GroupAggregate/Extremum
   // or Lookup target scan reads arbitrary rows from them.
@@ -6704,72 +6794,6 @@ fn compute_fold_entity_scopes(
   }
 
   let full_load_ents : Map[String, Bool] = Map([])
-  for cr, _ in active_derived_cols {
-    let is_fwd = forward_derived_cols.contains(cr)
-    match engine.derived_defs.get(cr) {
-      Some(
-        @ontology.DerivedDef::GroupAggregate(
-          source_entity~,
-          group_by_fks~,
-          agg~,
-          filter~,
-        ),
-      ) =>
-        if !can_delta_scope_group_agg(
-            cr.entity,
-            cr.col,
-            source_entity,
-            group_by_fks,
-            agg,
-            filter,
-          ) {
-          full_load_ents[source_entity] = true
-          if is_fwd {
-            full_load_ents[cr.entity] = true
-          }
-        }
-      Some(@ontology.DerivedDef::Extremum(source_entity~, ..)) => {
-        full_load_ents[source_entity] = true
-        if is_fwd {
-          full_load_ents[cr.entity] = true
-        }
-      }
-      Some(@ontology.DerivedDef::Lookup(target_entity~, ..)) => {
-        full_load_ents[target_entity] = true
-        if is_fwd {
-          full_load_ents[cr.entity] = true
-        }
-      }
-      Some(
-        @ontology.DerivedDef::KeyedProjection(
-          source_entity~,
-          value_expr~,
-          reducer~,
-          filter~,
-          extra_sources~,
-          ..
-        ),
-      ) =>
-        if !can_delta_scope_kp(
-            cr.entity,
-            source_entity,
-            value_expr,
-            reducer,
-            filter,
-            extra_sources,
-          ) {
-          full_load_ents[source_entity] = true
-          for es in extra_sources {
-            full_load_ents[es.source_entity] = true
-          }
-          if is_fwd {
-            full_load_ents[cr.entity] = true
-          }
-        }
-      Some(@ontology.DerivedDef::SameRowScalar(..)) | None => ()
-    }
-  }
-
   let pks_by_ent : Map[String, Array[String]] = Map([])
   let pk_seen_by_ent : Map[String, Map[String, Bool]] = Map([])
   let extra_where_by_ent : Map[String, Array[String]] = Map([])
@@ -6815,6 +6839,164 @@ fn compute_fold_entity_scopes(
         arr.push(pred)
       }
       None => extra_where_by_ent[ent] = [pred]
+    }
+  }
+
+  // `D-08.3` / `D-08.6`: Under `ReadCommitted + Shared`, Mode D MUST NEVER full-table lock
+  // entities whose rows are already bounded by `prelocked_pks_by_ent` from `UnifiedPrelockPhase`.
+  let prelock_scoped_ents : Map[String, Bool] = Map([])
+  match prelocked_pks_by_ent {
+    Some(pmap) =>
+      for pent, pks in pmap {
+        if pks.length() > 0 {
+          prelock_scoped_ents[pent] = true
+          for pk in pks {
+            add_pk(pent, pk)
+          }
+        }
+      }
+    None => ()
+  }
+
+  for cr, _ in active_derived_cols {
+    let is_fwd = forward_derived_cols.contains(cr)
+    match engine.derived_defs.get(cr) {
+      Some(
+        @ontology.DerivedDef::GroupAggregate(
+          source_entity~,
+          group_by_fks~,
+          agg~,
+          filter~,
+        ),
+      ) =>
+        if !can_delta_scope_group_agg(
+            cr.entity,
+            cr.col,
+            source_entity,
+            group_by_fks,
+            agg,
+            filter,
+          ) {
+          let mut scoped_by_anchor = false
+          match prelocked_pks_by_ent {
+            Some(pmap) if group_by_fks.length() == 1 &&
+              group_by_fks[0].parent_ref_col == "id" =>
+              match pmap.get(cr.entity) {
+                Some(host_pks) if host_pks.length() > 0 => {
+                  scoped_by_anchor = true
+                  let sb = get_binder(source_entity)
+                  let fk_col = group_by_fks[0].child_fk_col
+                  let arr_slot = sb.bind_text_array(
+                    "__pre_ga_\{cr.entity}_\{fk_col}",
+                    host_pks,
+                  )
+                  let fk_q = @sql_compiler.quote_pg_ident(fk_col)
+                  add_where(source_entity, "\{fk_q} = ANY(\{arr_slot})")
+                  prelock_scoped_ents[source_entity] = true
+                }
+                _ => ()
+              }
+            _ => ()
+          }
+          if !scoped_by_anchor {
+            full_load_ents[source_entity] = true
+            if is_fwd {
+              full_load_ents[cr.entity] = true
+            }
+          }
+        }
+      Some(@ontology.DerivedDef::Extremum(source_entity~, group_by_fks~, ..)) => {
+        let mut scoped_by_anchor = false
+        match prelocked_pks_by_ent {
+          Some(pmap) if group_by_fks.length() == 1 &&
+            group_by_fks[0].parent_ref_col == "id" =>
+            match pmap.get(cr.entity) {
+              Some(host_pks) if host_pks.length() > 0 => {
+                scoped_by_anchor = true
+                let sb = get_binder(source_entity)
+                let fk_col = group_by_fks[0].child_fk_col
+                let arr_slot = sb.bind_text_array(
+                  "__pre_ext_\{cr.entity}_\{fk_col}",
+                  host_pks,
+                )
+                let fk_q = @sql_compiler.quote_pg_ident(fk_col)
+                add_where(source_entity, "\{fk_q} = ANY(\{arr_slot})")
+                prelock_scoped_ents[source_entity] = true
+              }
+              _ => ()
+            }
+          _ => ()
+        }
+        if !scoped_by_anchor {
+          full_load_ents[source_entity] = true
+          if is_fwd {
+            full_load_ents[cr.entity] = true
+          }
+        }
+      }
+      Some(@ontology.DerivedDef::Lookup(pointer_fk~, target_entity~, ..)) => {
+        let mut tgt_scoped = false
+        let mut host_scoped = !is_fwd
+        match prelocked_pks_by_ent {
+          Some(pmap) if pointer_fk.parent_ref_col == "id" =>
+            match pmap.get(target_entity) {
+              Some(tgt_pks) if tgt_pks.length() > 0 => {
+                tgt_scoped = true
+                if is_fwd {
+                  if pmap.contains(cr.entity) {
+                    host_scoped = true
+                  } else if scope_written_ents.contains(target_entity) {
+                    let hb = get_binder(cr.entity)
+                    let fk_col = pointer_fk.child_fk_col
+                    let arr_slot = hb.bind_text_array(
+                      "__pre_lkp_\{target_entity}_\{fk_col}",
+                      tgt_pks,
+                    )
+                    let fk_q = @sql_compiler.quote_pg_ident(fk_col)
+                    add_where(cr.entity, "\{fk_q} = ANY(\{arr_slot})")
+                    prelock_scoped_ents[cr.entity] = true
+                    host_scoped = true
+                  }
+                }
+              }
+              _ => ()
+            }
+          _ => ()
+        }
+        if !tgt_scoped {
+          full_load_ents[target_entity] = true
+        }
+        if !host_scoped {
+          full_load_ents[cr.entity] = true
+        }
+      }
+      Some(
+        @ontology.DerivedDef::KeyedProjection(
+          source_entity~,
+          value_expr~,
+          reducer~,
+          filter~,
+          extra_sources~,
+          ..
+        ),
+      ) =>
+        if !can_delta_scope_kp(
+            cr.entity,
+            source_entity,
+            value_expr,
+            reducer,
+            filter,
+            extra_sources,
+          ) {
+          full_load_ents[source_entity] = true
+          for es in extra_sources {
+            full_load_ents[es.source_entity] = true
+          }
+          if is_fwd {
+            full_load_ents[cr.entity] = true
+          }
+        }
+      Some(@ontology.DerivedDef::SameRowScalar(..)) | None => ()
     }
   }
 
@@ -7475,12 +7657,14 @@ fn compute_fold_entity_scopes(
               }
             }
             @ontology.DerivedDef::Extremum(source_entity~, ..) =>
-              if driven_sources.contains(source_entity) {
+              if driven_sources.contains(source_entity) &&
+                !prelock_scoped_ents.contains(ent) {
                 all_defs_covered = false
                 break
               }
             @ontology.DerivedDef::Lookup(target_entity~, ..) =>
-              if driven_sources.contains(target_entity) {
+              if driven_sources.contains(target_entity) &&
+                !prelock_scoped_ents.contains(ent) {
                 all_defs_covered = false
                 break
               }

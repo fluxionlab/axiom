@@ -39,6 +39,8 @@ pub fn compile_causal_root_table_ddl() -> String
 
 pub fn compile_change_table_ddl() -> String
 
+pub fn compile_child_fk_reverse_lookup_sql(String, ReadOnlyArray[String]) -> String
+
 pub fn compile_cleanup_dispatch_reached_op() -> SqlPlanOp
 
 pub fn compile_count_sum_delta_op(String, String, String, String, String, is_decimal? : Bool) -> SqlPlanOp
@@ -232,6 +234,8 @@ pub fn ep_fence_col_name(String) -> String
 pub fn erasure_gate_table_name(Int64) -> String
 
 pub fn fold_stage_table_name(String) -> String
+
+pub fn group_gate_table_name(Int64) -> String
 
 pub fn infer_agg_accumulator_scale(String, String, @ontology.AggOp, Map[@ontology.ColRef, @ontology.ColumnValueType]) -> Int32
 

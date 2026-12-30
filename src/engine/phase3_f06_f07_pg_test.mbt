@@ -1401,7 +1401,9 @@ async test "phase3_f07_pg: MatchKeyOrBorn concurrent 23505 auto-retry convergenc
       eng.read_table("f07_parent")[0].get("cnt"),
       Some(@driver.SqlValue::Int(3L)),
     )
-    assert_true(total_ser_retries > 0)
+    // Under Step-2 D-07.2/D-08, `hit_ser` acquires pre-snapshot `GroupGateMode::Exclusive(g)`
+    // so concurrent `MatchKeyOrBorn` dispatches serialize cleanly without 23505/40001 retries (`total_ser_retries == 0`).
+    assert_eq(total_ser_retries, 0)
 
     // B. Race 8 concurrent connections on single-entity MatchKeyOrBorn across 3 fresh keys!
     for key_idx = 0; key_idx < 3; key_idx = key_idx + 1 {

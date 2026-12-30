@@ -477,8 +477,13 @@ async test "def_c23_01: unified Mode D and Mode C (is_birth=true/false) cross-ta
     let snap_prom = cd.snapshot()
     assert_eq(snap_prom.tx_attempts, 1)
     assert_eq(snap_prom.committed_tx, 1)
-    // Exact 3 SQL stmts: SCC advisory gate + single Mode C SetUpdateWithChange+IVM + SET CONSTRAINTS ALL IMMEDIATE (0 extra SELECT!)
-    assert_eq(snap_prom.sql_count, 3)
+    // Exact 5 O(1) SQL stmts under Step-2 ReadCommitted Shared group gate:
+    //   1) TableGateLock ("_Gate_Group_*" SHARE)
+    //   2) ChildFkReverseLookup ("c23_cu_book" -> slot_id)
+    //   3) OrderedLateralLock ("c23_cu_slot" FOR NO KEY UPDATE)
+    //   4) Single Mode C SetUpdateWithChange+IVM
+    //   5) SET CONSTRAINTS ALL IMMEDIATE (0 extra MAX("_version") SELECT!)
+    assert_eq(snap_prom.sql_count, 5)
     for t in snap_prom.normalized_sql_templates {
       assert_false(t.contains("MAX(\"_version\")"))
     }

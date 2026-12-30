@@ -1960,10 +1960,27 @@ fn derive_concurrency_and_isolation_plan(
     }
 
     // =========================================================================
-    // LAYER 1: Attempt whole-group `ReadCommitted` under D.1–D.6 (`D-07`, `D-08`)
+    // LAYER 1: Attempt whole-group `ReadCommitted` under D.1–D.6 (`D-07`, `D-08`, `D-12`)
     // =========================================================================
     let mut whole_group_rc = false
     let mut fail_closed_reason : String? = None
+
+    // `D-12`: Any conflict group containing a cross-table WAR cycle (`has_cross_table_war_cycle`)
+    // fails closed to `Serializable` so Mode A (`CrossTableWarSiblingCte`) remains exclusively
+    // under `Serializable` while `ReadCommitted` strictly forbids Mode A (`D-08.6`).
+    let mut group_has_war_cycle = false
+    for u in reg_nodes {
+      let i = node_regular_idx[u]
+      for lp in interaction_layers[i] {
+        if lp.has_cross_table_war_cycle {
+          group_has_war_cycle = true
+          break
+        }
+      }
+      if group_has_war_cycle {
+        break
+      }
+    }
 
     if has_blocking_sys {
       fail_closed_reason = Some(
@@ -1973,6 +1990,8 @@ fn derive_concurrency_and_isolation_plan(
           "blocking_serializable_system_entry"
         },
       )
+    } else if group_has_war_cycle {
+      fail_closed_reason = Some("has_cross_table_war_cycle")
     } else if reg_nodes.length() > 0 {
       let per_node_is_shared : Array[Bool] = Array::make(
         reg_nodes.length(),

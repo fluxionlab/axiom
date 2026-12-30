@@ -2095,7 +2095,11 @@ async test "hardening_c06_c07_all_5_derived_personal_kinds_kp_nat_key_unique_vec
 
     let eng = @engine.Engine::open(pg, plan)
 
-    // Verify unrelated interaction emits ZERO AdvisoryFairnessGate SQL!
+    // Verify unrelated interaction has ZERO subject-erasure gate overhead (zero required_erasure_gates,
+    // zero AdvisoryFairnessGateTag; only its own ReadCommitted Shared group gate is allowed).
+    let bump_un_ip = plan.interaction("bump_un").unwrap()
+    assert_eq(bump_un_ip.required_erasure_gates.length(), 0)
+    assert_eq(bump_un_ip.required_scc_gates.length(), 0)
     let _ = eng.dispatch(
       "mk_un",
       input=@engine.DispatchInput::new(
@@ -2111,7 +2115,6 @@ async test "hardening_c06_c07_all_5_derived_personal_kinds_kp_nat_key_unique_vec
     )
     for tag in eng.executed_op_tags() {
       assert_true(tag != @sql_compiler.PlanOpTag::AdvisoryFairnessGateTag)
-      assert_true(tag != @sql_compiler.PlanOpTag::TableGateLockTag)
     }
 
     // Seed 3 subjects with all 5 derived Personal column kinds + UNIQUE Vector(4)

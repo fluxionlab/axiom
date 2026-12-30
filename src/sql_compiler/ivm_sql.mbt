@@ -2664,17 +2664,38 @@ pub fn compile_plan(plan : @plan.CompiledPlan) -> CompiledSqlBundle {
         ),
       )
     }
-    if ip.required_scc_gates.length() > 0 {
-      let scc_tables : Array[String] = []
-      for gid in ip.required_scc_gates {
-        scc_tables.push(scc_gate_table_name(gid))
-      }
-      ops.push(
-        compile_table_gate_lock_op(
-          ReadOnlyArray::from_array(scc_tables),
-          exclusive=true,
-        ),
-      )
+    match ip.isolation {
+      @plan.IsolationLevel::ReadCommitted =>
+        match ip.group_gate_mode {
+          @plan.GroupGateMode::NoGate => ()
+          @plan.GroupGateMode::Shared(gate_id~) =>
+            ops.push(
+              compile_table_gate_lock_op(
+                ReadOnlyArray::from_array([group_gate_table_name(gate_id)]),
+                exclusive=false,
+              ),
+            )
+          @plan.GroupGateMode::Exclusive(gate_id~) =>
+            ops.push(
+              compile_table_gate_lock_op(
+                ReadOnlyArray::from_array([group_gate_table_name(gate_id)]),
+                exclusive=true,
+              ),
+            )
+        }
+      @plan.IsolationLevel::Serializable =>
+        if ip.required_scc_gates.length() > 0 {
+          let scc_tables : Array[String] = []
+          for gid in ip.required_scc_gates {
+            scc_tables.push(scc_gate_table_name(gid))
+          }
+          ops.push(
+            compile_table_gate_lock_op(
+              ReadOnlyArray::from_array(scc_tables),
+              exclusive=true,
+            ),
+          )
+        }
     }
     let inter_decl_opt = plan.interaction_decl(ip.name)
     for l_idx = 0; l_idx < ip.layers.length(); l_idx = l_idx + 1 {
