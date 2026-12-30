@@ -874,14 +874,33 @@ test "hardening_a04: derive_isolation_levels captures all 8 read/write overlap p
     ],
   )
   let p1 = @plan.compile_modules([m1])
-  assert_eq(
-    p1.interaction("suspend_user").unwrap().isolation,
-    @plan.IsolationLevel::Serializable,
+  // D-06 / D-07.2 / D-07.4 / D-08.5: IsLiveEntity connects all 3 into one conflict group with
+  // Shared group gate + exclusive prelock on A04User(CallerId) with escalate_on_missing=true.
+  let p1_live = p1.interaction("ser_check_live").unwrap()
+  let p1_susp = p1.interaction("suspend_user").unwrap()
+  let p1_born = p1.interaction("create_user").unwrap()
+  assert_eq(p1_live.conflict_group_id, p1_susp.conflict_group_id)
+  assert_eq(p1_live.conflict_group_id, p1_born.conflict_group_id)
+  assert_eq(p1_susp.isolation, @plan.IsolationLevel::ReadCommitted)
+  assert_eq(p1_born.isolation, @plan.IsolationLevel::ReadCommitted)
+  assert_true(p1_live.required_erasure_gates.length() >= 1)
+  assert_true(
+    p1_live.unified_prelocks
+    .iter()
+    .any(fn(pl) { pl.entity == "A04User" && pl.escalate_on_missing }),
   )
-  assert_eq(
-    p1.interaction("create_user").unwrap().isolation,
-    @plan.IsolationLevel::Serializable,
-  )
+  match
+    (p1_live.group_gate_mode, p1_susp.group_gate_mode, p1_born.group_gate_mode) {
+    (
+      @plan.GroupGateMode::Shared(gate_id=g1),
+      @plan.GroupGateMode::Shared(gate_id=g2),
+      @plan.GroupGateMode::Shared(gate_id=g3),
+    ) => {
+      assert_eq(g1, g2)
+      assert_eq(g2, g3)
+    }
+    _ => fail("expected Shared group gate across m1 conflict group")
+  }
 
   // 2) PolicyExpr::IsLive(CallerId) reads (subject_entity, "id") -> upgrades MatchBorn on subject_entity
   let m2 = @ontology.SchemaModule::new(
@@ -916,9 +935,17 @@ test "hardening_a04: derive_isolation_levels captures all 8 read/write overlap p
     ],
   )
   let p2 = @plan.compile_modules([m2])
-  assert_eq(
-    p2.interaction("create_user2").unwrap().isolation,
-    @plan.IsolationLevel::Serializable,
+  // D-06 / D-07.2 / D-08.5: IsLive(CallerId) connects `ser_islive` & `create_user2` into one
+  // conflict group with Shared group gate + exclusive A04User prelock (escalate_on_missing=true).
+  let p2_live = p2.interaction("ser_islive").unwrap()
+  let p2_born = p2.interaction("create_user2").unwrap()
+  assert_eq(p2_live.conflict_group_id, p2_born.conflict_group_id)
+  assert_eq(p2_born.isolation, @plan.IsolationLevel::ReadCommitted)
+  assert_true(p2_live.required_erasure_gates.length() >= 1)
+  assert_true(
+    p2_live.unified_prelocks
+    .iter()
+    .any(fn(pl) { pl.entity == "A04User" && pl.escalate_on_missing }),
   )
 
   // 3) PolicyExpr::Has(entity, AllowAll) reads (entity, "id") -> upgrades MatchBorn on Permit
@@ -962,10 +989,20 @@ test "hardening_a04: derive_isolation_levels captures all 8 read/write overlap p
     ],
   )
   let p3 = @plan.compile_modules([m3])
-  assert_eq(
-    p3.interaction("create_permit").unwrap().isolation,
-    @plan.IsolationLevel::Serializable,
-  )
+  // D-06 / D-07.2 / D-08.5: uncovered Has(A04Permit, AllowAll) connects `ser_has` (Exclusive)
+  // and `create_permit` (Shared) into the same conflict group with two-level group gate.
+  let p3_has = p3.interaction("ser_has").unwrap()
+  let p3_perm = p3.interaction("create_permit").unwrap()
+  assert_eq(p3_has.conflict_group_id, p3_perm.conflict_group_id)
+  assert_eq(p3_perm.isolation, @plan.IsolationLevel::ReadCommitted)
+  match (p3_has.group_gate_mode, p3_perm.group_gate_mode) {
+    (
+      @plan.GroupGateMode::Exclusive(gate_id=g1),
+      @plan.GroupGateMode::Shared(gate_id=g2),
+    ) => assert_eq(g1, g2)
+    _ =>
+      fail("expected Exclusive(g) for ser_has and Shared(g) for create_permit")
+  }
 
   // 4) MatchBorn omitting nullable col `assignee` overlaps Serializable predicate reading `assignee`
   let (tkt_auth, _tkt_ent, (tkt_title, tkt_assignee)) = @ontology.define_entity(
@@ -1025,10 +1062,22 @@ test "hardening_a04: derive_isolation_levels captures all 8 read/write overlap p
     ],
   )
   let p4 = @plan.compile_modules([m4])
-  assert_eq(
-    p4.interaction("create_ticket").unwrap().isolation,
-    @plan.IsolationLevel::Serializable,
-  )
+  // D-06 / D-07.2 / D-08.5: MatchBorn omitted nullable `assignee` connects `create_ticket` (Shared)
+  // and `ser_scan_unassigned` (Exclusive) into the same conflict group with two-level group gate.
+  let p4_scan = p4.interaction("ser_scan_unassigned").unwrap()
+  let p4_tkt = p4.interaction("create_ticket").unwrap()
+  assert_eq(p4_scan.conflict_group_id, p4_tkt.conflict_group_id)
+  assert_eq(p4_tkt.isolation, @plan.IsolationLevel::ReadCommitted)
+  match (p4_scan.group_gate_mode, p4_tkt.group_gate_mode) {
+    (
+      @plan.GroupGateMode::Exclusive(gate_id=g1),
+      @plan.GroupGateMode::Shared(gate_id=g2),
+    ) => assert_eq(g1, g2)
+    _ =>
+      fail(
+        "expected Exclusive(g) for ser_scan_unassigned and Shared(g) for create_ticket",
+      )
+  }
 
   // 5) MatchUpFk(parent_ref_col="code") reads (Parent, "code") and (Parent, "id")
   let (par_auth, _par_ent, (par_code, par_flag)) = @ontology.define_entity(
@@ -1108,10 +1157,19 @@ test "hardening_a04: derive_isolation_levels captures all 8 read/write overlap p
     ],
   )
   let p5 = @plan.compile_modules([m5])
-  assert_eq(
-    p5.interaction("create_par").unwrap().isolation,
-    @plan.IsolationLevel::Serializable,
-  )
+  // D-06 / D-07.2 / D-08.5: MatchUpFk(parent_ref_col="code") connects `fire_ev` (Exclusive)
+  // and `create_par` (Shared) into the same conflict group with two-level group gate.
+  let p5_ev = p5.interaction("fire_ev").unwrap()
+  let p5_par = p5.interaction("create_par").unwrap()
+  assert_eq(p5_ev.conflict_group_id, p5_par.conflict_group_id)
+  assert_eq(p5_par.isolation, @plan.IsolationLevel::ReadCommitted)
+  match (p5_ev.group_gate_mode, p5_par.group_gate_mode) {
+    (
+      @plan.GroupGateMode::Exclusive(gate_id=g1),
+      @plan.GroupGateMode::Shared(gate_id=g2),
+    ) => assert_eq(g1, g2)
+    _ => fail("expected Exclusive(g) for fire_ev and Shared(g) for create_par")
+  }
 
   // 6 & 7 & 8) MatchConst reading ("id"), Expr::TargetPk reading ("id"), OutcomeSpec::Projected reading projected col
   let (box_auth, _box_ent, (box_a, box_b)) = @ontology.define_entity(
@@ -1180,13 +1238,19 @@ test "hardening_a04: derive_isolation_levels captures all 8 read/write overlap p
     ],
   )
   let p68 = @plan.compile_modules([m68])
-  assert_eq(
-    p68.interaction("write_b").unwrap().isolation,
-    @plan.IsolationLevel::Serializable,
-  )
-  assert_eq(
-    p68.interaction("born_box").unwrap().isolation,
-    @plan.IsolationLevel::Serializable,
+  // D-06 / D-07.2 / D-07.4: MatchConst + OutcomeSpec::Projected connect all 3 into one conflict
+  // group with Shared group gate + exclusive A04Box("b1") prelock on `ser_proj`.
+  let p68_proj = p68.interaction("ser_proj").unwrap()
+  let p68_wb = p68.interaction("write_b").unwrap()
+  let p68_born = p68.interaction("born_box").unwrap()
+  assert_eq(p68_proj.conflict_group_id, p68_wb.conflict_group_id)
+  assert_eq(p68_proj.conflict_group_id, p68_born.conflict_group_id)
+  assert_eq(p68_wb.isolation, @plan.IsolationLevel::ReadCommitted)
+  assert_eq(p68_born.isolation, @plan.IsolationLevel::ReadCommitted)
+  assert_true(
+    p68_proj.unified_prelocks
+    .iter()
+    .any(fn(pl) { pl.entity == "A04Box" && pl.escalate_on_missing }),
   )
 
   // 7) Serializable interaction reading Expr::TargetPk in body upgrades MatchBorn on same entity
@@ -1240,10 +1304,20 @@ test "hardening_a04: derive_isolation_levels captures all 8 read/write overlap p
     ],
   )
   let p7 = @plan.compile_modules([m7])
-  assert_eq(
-    p7.interaction("born_tpk").unwrap().isolation,
-    @plan.IsolationLevel::Serializable,
-  )
+  // D-06 / D-07.2 / D-08.5: Expr::TargetPk read connects `ser_copy_pk` (Exclusive non-PK scan)
+  // and `born_tpk` (Shared) into the same conflict group with two-level group gate.
+  let p7_copy = p7.interaction("ser_copy_pk").unwrap()
+  let p7_born = p7.interaction("born_tpk").unwrap()
+  assert_eq(p7_copy.conflict_group_id, p7_born.conflict_group_id)
+  assert_eq(p7_born.isolation, @plan.IsolationLevel::ReadCommitted)
+  match (p7_copy.group_gate_mode, p7_born.group_gate_mode) {
+    (
+      @plan.GroupGateMode::Exclusive(gate_id=g1),
+      @plan.GroupGateMode::Shared(gate_id=g2),
+    ) => assert_eq(g1, g2)
+    _ =>
+      fail("expected Exclusive(g) for ser_copy_pk and Shared(g) for born_tpk")
+  }
 }
 
 ///|

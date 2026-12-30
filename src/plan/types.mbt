@@ -169,8 +169,77 @@ pub(all) struct CompiledLayerPlan {
 }
 
 ///|
+/// Per-interaction conflict-group table gate lock mode (`D-07.2`).
+#derive(Eq, Debug)
+pub(all) enum GroupGateMode {
+  /// Single-anchor tree closed group with zero `Exclusive` interactions, zero root birth
+  /// (`MatchBorn`/`MatchKeyOrBorn`), and zero child-row parent-anchor reverse lookups.
+  NoGate
+  /// Acquire `LOCK TABLE "_Gate_Group_<gate_id>" IN SHARE MODE` before snapshot.
+  Shared(gate_id~ : Int64)
+  /// Acquire `LOCK TABLE "_Gate_Group_<gate_id>" IN EXCLUSIVE MODE` before snapshot.
+  Exclusive(gate_id~ : Int64)
+}
+
+///|
+/// Static row-lock strength for an entity in `UnifiedPrelockSpec` (`D-07.4`).
+/// `ReadCommitted` conflict groups strictly use exclusive row locks (`ForNoKeyUpdate` / `ForUpdate`),
+/// never `FOR SHARE`.
+#derive(Eq, Debug)
+pub(all) enum PrelockStrength {
+  ForNoKeyUpdate
+  ForUpdate
+}
+
+///|
+/// Static row-ID resolution source for a `UnifiedPrelockSpec` entry (`D-07.3`, `D-07.4`).
+#derive(Eq, Debug)
+pub(all) enum PrelockRowIdSource {
+  /// Pure input expression (no dynamic row dependency; evaluated per batch item when `is_batch_arg=true`).
+  ExprSource(expr~ : @ontology.Expr, is_batch_arg~ : Bool)
+  /// Non-locking reverse lookup along immutable non-null FK hops from `child_entity` (matched by PK
+  /// `child_id_expr`) up to the target anchor entity. Zero rows returned triggers `D-07.3` rollback
+  /// and single-shot escalation to `EXCLUSIVE` group gate.
+  ChildFkReverseLookup(
+    child_entity~ : String,
+    child_id_expr~ : @ontology.Expr,
+    fk_hops~ : ReadOnlyArray[SubjectPathHop],
+    is_batch_arg~ : Bool,
+  )
+}
+
+///|
+/// Single entity entry in the Unified Ordered Pre-Lock Phase (`D-07.4`), ordered strictly by
+/// `G_tbl.entity_lock_order` ascending.
+#derive(Eq, Debug)
+pub(all) struct UnifiedPrelockSpec {
+  entity : String
+  lock_order : Int32
+  strength : PrelockStrength
+  row_id_sources : ReadOnlyArray[PrelockRowIdSource]
+  escalate_on_missing : Bool
+}
+
+///|
+/// Compiled connected conflict group from the column-level `WW ∪ RW ∪ WR` conflict graph
+/// (`D-06`, `D-07`, `D-08`).
+#derive(Eq, Debug)
+pub(all) struct ConflictGroupPlan {
+  group_id : Int32
+  gate_id : Int64?
+  interactions : ReadOnlyArray[String]
+  is_single_anchor_tree : Bool
+  anchor_entities : ReadOnlyArray[String]
+  whole_group_rc : Bool
+  has_blocking_system_entry : Bool
+  erasure_isolation_verified : Bool
+  fail_closed_reason : String?
+}
+
+///|
 /// Compiled per-interaction plan including isolation, layered schedule, `G_tbl` SCC gates,
-/// and shared `AdvisoryFairnessGate` subject-erasure gate IDs (`D-05.3`, `N-06`).
+/// shared subject-erasure gate IDs (`D-05.3`, `N-06`), and Step-2 conflict-group two-level
+/// lock / unified `G_tbl` pre-lock concurrency plan (`D-06`, `D-07`, `D-08`, `D-11`).
 #derive(Eq, Debug)
 pub(all) struct CompiledInteractionPlan {
   name : String
@@ -181,6 +250,10 @@ pub(all) struct CompiledInteractionPlan {
   touched_entities : ReadOnlyArray[String]
   required_scc_gates : ReadOnlyArray[Int64]
   required_erasure_gates : ReadOnlyArray[Int64]
+  conflict_group_id : Int32
+  group_gate_mode : GroupGateMode
+  unified_prelocks : ReadOnlyArray[UnifiedPrelockSpec]
+  requires_step2_runtime_protocol : Bool
 }
 
 ///|
@@ -314,6 +387,7 @@ pub struct CompiledPlan {
   priv derived_graph : DerivedGraphPlan
   priv cascade_graph : CascadeGraphPlan
   priv table_write_graph : TableWriteGraphPlan
+  priv conflict_groups : ReadOnlyArray[ConflictGroupPlan]
   priv interactions : ReadOnlyArray[CompiledInteractionPlan]
   priv timer_interaction_decls : ReadOnlyArray[
     (String, @ontology.InteractionDecl),
@@ -542,6 +616,26 @@ pub fn CompiledPlan::table_write_graph(
 }
 
 ///|
+pub fn CompiledPlan::conflict_groups(
+  self : CompiledPlan,
+) -> ReadOnlyArray[ConflictGroupPlan] {
+  self.conflict_groups
+}
+
+///|
+pub fn CompiledPlan::conflict_group(
+  self : CompiledPlan,
+  group_id : Int32,
+) -> ConflictGroupPlan? {
+  for cg in self.conflict_groups {
+    if cg.group_id == group_id {
+      return Some(cg)
+    }
+  }
+  None
+}
+
+///|
 pub fn CompiledPlan::interactions(
   self : CompiledPlan,
 ) -> ReadOnlyArray[CompiledInteractionPlan] {
@@ -638,14 +732,43 @@ pub fn CompiledPlan::listing(self : CompiledPlan) -> String {
   )
   buf.write_string("cascade_max_layers: \{self.cascade_graph.max_layers}\n")
   buf.write_string("synthesized_indexes: \{self.indexes.length()}\n")
+  buf.write_string("conflict_groups: \{self.conflict_groups.length()}\n")
+  for cg in self.conflict_groups {
+    let gid_str = match cg.gate_id {
+      Some(g) => "\{g}"
+      None => "none"
+    }
+    let reason_str = match cg.fail_closed_reason {
+      Some(r) => r
+      None => "none"
+    }
+    let anchors_str = cg.anchor_entities.join(",")
+    buf.write_string(
+      "  group \{cg.group_id}: whole_rc=\{cg.whole_group_rc}, single_anchor_tree=\{cg.is_single_anchor_tree}, gate_id=\{gid_str}, blocking_sys=\{cg.has_blocking_system_entry}, erasure_ok=\{cg.erasure_isolation_verified}, anchors=[\{anchors_str}], fail_closed=\{reason_str}\n",
+    )
+  }
   buf.write_string("interactions: \{self.interactions.length()}\n")
   for ip in self.interactions {
     let iso = match ip.isolation {
       IsolationLevel::ReadCommitted => "ReadCommitted"
       IsolationLevel::Serializable => "Serializable"
     }
+    let gate_str = match ip.group_gate_mode {
+      GroupGateMode::NoGate => "NoGate"
+      GroupGateMode::Shared(gate_id~) => "Shared(\{gate_id})"
+      GroupGateMode::Exclusive(gate_id~) => "Exclusive(\{gate_id})"
+    }
+    let prelock_ents : Array[String] = []
+    for pl in ip.unified_prelocks {
+      let s = match pl.strength {
+        PrelockStrength::ForNoKeyUpdate => "FNKU"
+        PrelockStrength::ForUpdate => "FU"
+      }
+      prelock_ents.push("\{pl.entity}@\{pl.lock_order}:\{s}")
+    }
+    let prelocks_str = prelock_ents.join(",")
     buf.write_string(
-      "  interaction \{ip.name}: isolation=\{iso}, max_layers=\{ip.max_layers}, checks=\{ip.static_checks_visited}, scc_gates=\{ip.required_scc_gates.length()}\n",
+      "  interaction \{ip.name}: isolation=\{iso}, group=\{ip.conflict_group_id}, gate=\{gate_str}, prelocks=[\{prelocks_str}], step2_proto=\{ip.requires_step2_runtime_protocol}, max_layers=\{ip.max_layers}, checks=\{ip.static_checks_visited}, scc_gates=\{ip.required_scc_gates.length()}\n",
     )
   }
   for item in self.listing_items {

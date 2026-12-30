@@ -126,6 +126,10 @@ pub(all) struct CompiledInteractionPlan {
   touched_entities : ReadOnlyArray[String]
   required_scc_gates : ReadOnlyArray[Int64]
   required_erasure_gates : ReadOnlyArray[Int64]
+  conflict_group_id : Int32
+  group_gate_mode : GroupGateMode
+  unified_prelocks : ReadOnlyArray[UnifiedPrelockSpec]
+  requires_step2_runtime_protocol : Bool
 }
 
 #derive(Eq, @debug.Debug)
@@ -161,6 +165,8 @@ pub fn CompiledPlan::compiled_queries(Self) -> ReadOnlyArray[CompiledQueryPlan]
 pub fn CompiledPlan::compiled_query(Self, String) -> CompiledQueryPlan?
 pub fn CompiledPlan::compiled_timer(Self, String) -> CompiledTimerPlan?
 pub fn CompiledPlan::compiled_timers(Self) -> ReadOnlyArray[CompiledTimerPlan]
+pub fn CompiledPlan::conflict_group(Self, Int32) -> ConflictGroupPlan?
+pub fn CompiledPlan::conflict_groups(Self) -> ReadOnlyArray[ConflictGroupPlan]
 pub fn CompiledPlan::derived_graph(Self) -> DerivedGraphPlan
 pub fn CompiledPlan::entities(Self) -> ReadOnlyArray[@ontology.EntitySpec]
 pub fn CompiledPlan::entity(Self, String) -> @ontology.EntitySpec?
@@ -218,12 +224,32 @@ pub(all) struct CompiledUniqueConstraint {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ConflictGroupPlan {
+  group_id : Int32
+  gate_id : Int64?
+  interactions : ReadOnlyArray[String]
+  is_single_anchor_tree : Bool
+  anchor_entities : ReadOnlyArray[String]
+  whole_group_rc : Bool
+  has_blocking_system_entry : Bool
+  erasure_isolation_verified : Bool
+  fail_closed_reason : String?
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct DerivedGraphPlan {
   topo_order : ReadOnlyArray[@ontology.ColRef]
   direct_deps : ReadOnlyArray[(@ontology.ColRef, ReadOnlyArray[@ontology.ColRef])]
   transitive_closure : ReadOnlyArray[(@ontology.ColRef, ReadOnlyArray[@ontology.ColRef])]
 }
 pub fn DerivedGraphPlan::closure_of(Self, @ontology.ColRef) -> ReadOnlyArray[@ontology.ColRef]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GroupGateMode {
+  NoGate
+  Shared(gate_id~ : Int64)
+  Exclusive(gate_id~ : Int64)
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum IsolationLevel {
@@ -256,6 +282,18 @@ pub(all) enum Multiplicity {
 pub(all) enum NearestExecutionMode {
   AuthorizedExact
   HnswApprox(index_name~ : String, partition_where~ : String?)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PrelockRowIdSource {
+  ExprSource(expr~ : @ontology.Expr, is_batch_arg~ : Bool)
+  ChildFkReverseLookup(child_entity~ : String, child_id_expr~ : @ontology.Expr, fk_hops~ : ReadOnlyArray[SubjectPathHop], is_batch_arg~ : Bool)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PrelockStrength {
+  ForNoKeyUpdate
+  ForUpdate
 }
 
 #derive(Eq, @debug.Debug)
@@ -305,6 +343,15 @@ pub(all) enum TriggerNode {
 }
 pub fn TriggerNode::entity(Self) -> String
 pub fn TriggerNode::label(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) struct UnifiedPrelockSpec {
+  entity : String
+  lock_order : Int32
+  strength : PrelockStrength
+  row_id_sources : ReadOnlyArray[PrelockRowIdSource]
+  escalate_on_missing : Bool
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum UniqueMode {

@@ -1795,13 +1795,21 @@ async test "booking_s14_10: SqliteDriver rejected with UnsupportedDialect on Boo
   let plan = @plan.compile_modules([booking_mod])
   assert_eq(plan.interactions().length(), 7)
   assert_eq(plan.cascade_rules().length(), 2)
-  // Verify all interactions involving cross-table IVM / FK / caller reverify compile as Serializable
+  // D-07 / D-08 / R-06: all 7 Booking interactions form one closed conflict group with
+  // Shared two-level group gate and G_tbl-ordered exclusive anchor prelocks (`bk_member < bk_slot`).
   for ip in plan.interactions() {
+    assert_eq(ip.isolation, @plan.IsolationLevel::ReadCommitted)
+    assert_true(ip.requires_step2_runtime_protocol)
     if ip.name == "book_one" ||
       ip.name == "book_batch" ||
       ip.name == "close_slot" ||
-      ip.name == "create_slot" {
-      assert_eq(ip.isolation, @plan.IsolationLevel::Serializable)
+      ip.name == "close_slot_strict" {
+      assert_eq(ip.unified_prelocks.length(), 2)
+      assert_eq(ip.unified_prelocks[0].entity, "bk_member")
+      assert_eq(ip.unified_prelocks[1].entity, "bk_slot")
+    } else if ip.name == "create_slot" {
+      assert_eq(ip.unified_prelocks.length(), 1)
+      assert_eq(ip.unified_prelocks[0].entity, "bk_member")
     }
   }
 

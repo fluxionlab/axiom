@@ -299,12 +299,24 @@ test "phase5_r4_blk_01_plan: EntityCol/CauseCol/TargetCol _version in writes and
     ),
   ])
 
-  // Pass 2 Serializable: `edit_ord` and `gate_ver` read `(p5b01_cfg, "_version")`, so `bump_cfg`
-  // MUST be upgraded from ReadCommitted to Serializable!
-  assert_eq(
-    plan.interaction("bump_cfg").unwrap().isolation,
-    @plan.IsolationLevel::Serializable,
-  )
+  // D-06 / D-07.2 / D-08 Layer 1: `edit_ord`, `approve_with_audit` (Exclusive due to dynamic CauseCol
+  // EntityCol), and `bump_cfg` (Shared) all share the same conflict group via `(p5b01_cfg, "_version")`!
+  let bump_ip = plan.interaction("bump_cfg").unwrap()
+  let edit_ip = plan.interaction("edit_ord").unwrap()
+  let approve_ip = plan.interaction("approve_with_audit").unwrap()
+  assert_eq(bump_ip.conflict_group_id, edit_ip.conflict_group_id)
+  assert_eq(bump_ip.conflict_group_id, approve_ip.conflict_group_id)
+  assert_eq(bump_ip.isolation, @plan.IsolationLevel::ReadCommitted)
+  match (approve_ip.group_gate_mode, bump_ip.group_gate_mode) {
+    (
+      @plan.GroupGateMode::Exclusive(gate_id=g1),
+      @plan.GroupGateMode::Shared(gate_id=g2),
+    ) => assert_eq(g1, g2)
+    _ =>
+      fail(
+        "expected Exclusive(g) for approve_with_audit and Shared(g) for bump_cfg",
+      )
+  }
   // `edit_ord` reads `EntityCol("p5b01_cfg", ..., "_version")`, so `p5b01_cfg` MUST be in lock_footprint!
   let edit_fp = plan.interaction("edit_ord").unwrap().layers[0].lock_footprint
   assert_true(edit_fp.contains("p5b01_cfg"))

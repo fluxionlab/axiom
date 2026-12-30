@@ -767,11 +767,22 @@ async test "m05_s51_c1: PG ordered hybrid locking, filtered-out ref lock (#10), 
         params=Map([("pid", @driver.SqlValue::Text("p10"))]),
       ),
     )
-    // Verify compiler enforced `Serializable` isolation for cross-table `EntityCol` predicate!
-    assert_eq(
-      plan_10.interaction("sweep_if_open").unwrap().isolation,
-      @plan.IsolationLevel::Serializable,
-    )
+    // D-07.2 / D-08.5: `sweep_if_open` (non-PK scan + dynamic EntityCol) takes Exclusive group gate
+    // in the same conflict group as `open_parent`/`seed_10` (Shared), enforcing strict mutual exclusion!
+    let sweep_ip = plan_10.interaction("sweep_if_open").unwrap()
+    let open_p_ip = plan_10.interaction("open_parent").unwrap()
+    assert_eq(sweep_ip.conflict_group_id, open_p_ip.conflict_group_id)
+    assert_eq(sweep_ip.isolation, @plan.IsolationLevel::ReadCommitted)
+    match (sweep_ip.group_gate_mode, open_p_ip.group_gate_mode) {
+      (
+        @plan.GroupGateMode::Exclusive(gate_id=g1),
+        @plan.GroupGateMode::Shared(gate_id=g2),
+      ) => assert_eq(g1, g2)
+      _ =>
+        fail(
+          "expected Exclusive(g) for sweep_if_open and Shared(g) for open_parent",
+        )
+    }
     let mut saw_gp_ref_in_sql = false
     for entry in cap_drv.captured {
       if entry.0.contains("\"dw_c1_gp\"") {

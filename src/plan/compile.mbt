@@ -2404,6 +2404,8 @@ pub fn compile_modules(
     state_col_initial_states: Map([]),
     state_col_by_state: Map([]),
     derived_defs: Map([]),
+    lookup_forward_active: Map([]),
+    lookup_reverse_active: Map([]),
     all_gates: [],
     all_interactions: [],
     all_rules: [],
@@ -2910,6 +2912,8 @@ pub fn compile_modules(
   let (derived_graph, _, closure_map) = validate_and_build_graph1(
     ctx, all_policies,
   )
+  // Pass 2b (`D-06.5`): Refine Lookup write/lock graph edge directionality (forward vs reverse active).
+  populate_lookup_edge_activity(ctx, all_norm_decls, closure_map)
   // `R3-A-10` defense-in-depth: ensure after Graph-1 indexing that no KeyedProjection host has explicit Delete.
   for d in all_norm_decls {
     if d.deletes_row {
@@ -3027,30 +3031,7 @@ pub fn compile_modules(
     total_static_checks_visited: total_checks,
   }
 
-  // Pass 5: Isolation level derivation (include synthetic timer actions & their reachable rules as Serializable readers).
-  let extra_ser_decls : Array[NormDecl] = []
-  for tt in timer_targets {
-    match tt.synthetic {
-      Some((_, norm_act)) => {
-        extra_ser_decls.push(norm_act)
-        for rr in timer_syn_reach.get(tt.timer_name).unwrap_or([]) {
-          extra_ser_decls.push(rr)
-        }
-      }
-      None => ()
-    }
-  }
-  let isolation_levels = derive_isolation_levels(
-    ctx,
-    subject_entities,
-    interaction_norm_actions,
-    interaction_layer_plans,
-    interaction_reachable_rules,
-    closure_map,
-    extra_serializable_decls=extra_ser_decls,
-  )
-
-  // Pass 6: Table-level lock/write graph `G_tbl` & SCC advisory gates (`D-03`, `N-04`, `D-03.4`).
+  // Pass 5: Table-level lock/write graph `G_tbl` & SCC advisory gates (`D-03`, `N-04`, `D-06.5`).
   // Consumes `CompiledLayerPlan.lock_footprint` directly as the single source of truth.
   let inter_caller_locked : Array[Array[String]] = []
   let inter_lock_specs : Array[InteractionLockSpec] = []
@@ -3226,7 +3207,10 @@ pub fn compile_modules(
     ctx, closure_map, norm_rules, inter_lock_specs, host_prelock_edges,
   )
 
-  let compiled_interactions : Array[CompiledInteractionPlan] = []
+  // Precompute per-interaction & synthetic timer SCC gates and erasure gates (`D-06.2`: include
+  // all read/write entities such as `IsLive`/`IsLiveEntity`/`Has`/hooks in erasure gate coverage).
+  let inter_req_scc_gates : Array[Array[Int64]] = []
+  let inter_req_erasure_gates : Array[Array[Int64]] = []
   for i_idx = 0; i_idx < ctx.all_interactions.length(); i_idx = i_idx + 1 {
     let inter = ctx.all_interactions[i_idx]
     let locked_reads : Array[String] = inter_caller_locked[i_idx].copy()
@@ -3244,30 +3228,44 @@ pub fn compile_modules(
       table_write_graph,
       self_reverse_loop,
     )
+    let erasure_reads = locked_reads.copy()
+    let (rw_r, rw_w) = collect_full_rw_sets(
+      ctx,
+      subject_entities,
+      closure_map,
+      inter.name,
+      Some(inter),
+      interaction_norm_actions[i_idx],
+      interaction_reachable_rules[i_idx],
+      all_outboxes,
+      all_timers,
+      all_external_processes,
+    )
+    for cr, _ in rw_r {
+      if !erasure_reads.contains(cr.entity) {
+        erasure_reads.push(cr.entity)
+      }
+    }
+    for cr, _ in rw_w {
+      if !erasure_reads.contains(cr.entity) {
+        erasure_reads.push(cr.entity)
+      }
+    }
     let req_erasure_gates = compute_required_erasure_gates(
       ctx,
       interaction_touched[i_idx],
-      locked_reads,
+      erasure_reads,
       erasure_plans,
     )
-    compiled_interactions.push({
-      name: inter.name,
-      isolation: isolation_levels[i_idx],
-      max_layers: cascade_graph.max_layers,
-      static_checks_visited: interaction_checks_visited[i_idx],
-      layers: ReadOnlyArray::from_array(interaction_layer_plans[i_idx]),
-      touched_entities: ReadOnlyArray::from_array(interaction_touched[i_idx]),
-      required_scc_gates: ReadOnlyArray::from_array(req_gates),
-      required_erasure_gates: ReadOnlyArray::from_array(req_erasure_gates),
-    })
+    inter_req_scc_gates.push(req_gates)
+    inter_req_erasure_gates.push(req_erasure_gates)
   }
 
-  // Build compiled timer interaction bindings (either synthetic target_action or existing interaction)
-  let timer_inter_decls : Array[(String, @ontology.InteractionDecl)] = []
-  let timer_inter_plans : Array[(String, CompiledInteractionPlan)] = []
+  let timer_syn_req_scc_gates : Map[String, Array[Int64]] = Map([])
+  let timer_syn_req_erasure_gates : Map[String, Array[Int64]] = Map([])
   for tt in timer_targets {
     match tt.synthetic {
-      Some((syn_inter, _)) => {
+      Some((syn_inter, norm_act)) => {
         let touched = timer_syn_touched.get(tt.timer_name).unwrap_or([])
         let timer_reads : Array[String] = []
         for lp in timer_syn_layers.get(tt.timer_name).unwrap_or([]) {
@@ -3281,6 +3279,28 @@ pub fn compile_modules(
           ctx, touched, timer_reads, table_write_graph, self_reverse_loop,
         )
         let timer_erasure_reads = timer_reads.copy()
+        let (tr_r, tr_w) = collect_full_rw_sets(
+          ctx,
+          subject_entities,
+          closure_map,
+          syn_inter.name,
+          Some(syn_inter),
+          [norm_act],
+          timer_syn_reach.get(tt.timer_name).unwrap_or([]),
+          all_outboxes,
+          all_timers,
+          all_external_processes,
+        )
+        for cr, _ in tr_r {
+          if !timer_erasure_reads.contains(cr.entity) {
+            timer_erasure_reads.push(cr.entity)
+          }
+        }
+        for cr, _ in tr_w {
+          if !timer_erasure_reads.contains(cr.entity) {
+            timer_erasure_reads.push(cr.entity)
+          }
+        }
         match timer_by_name.get(tt.timer_name) {
           Some(tm) => {
             if !timer_erasure_reads.contains(tm.host_entity) {
@@ -3299,7 +3319,56 @@ pub fn compile_modules(
         let req_erasure_gates = compute_required_erasure_gates(
           ctx, touched, timer_erasure_reads, erasure_plans,
         )
-        let _ = timer_syn_reach.get(tt.timer_name)
+        timer_syn_req_scc_gates[tt.timer_name] = req_gates
+        timer_syn_req_erasure_gates[tt.timer_name] = req_erasure_gates
+      }
+      None => ()
+    }
+  }
+
+  // Pass 6: Complete `WW ∪ RW ∪ WR` conflict groups, `_Gate_Erasure_` mechanical isolation check,
+  // two-level group gates, unified `G_tbl` exclusive prelocks (`N-04`), & two-layer Fail-Closed
+  // D.1–D.7 isolation derivation (`D-06`, `D-07`, `D-08`, `D-11`).
+  let (conflict_groups, concurrency_outcomes, syn_timer_group_ids) = derive_concurrency_and_isolation_plan(
+    ctx, subject_entities, erasure_plans, all_norm_decls, interaction_norm_actions,
+    interaction_layer_plans, interaction_reachable_rules, rule_by_uid, closure_map,
+    table_write_graph, self_reverse_loop, timer_targets, timer_syn_reach, all_outboxes,
+    all_timers, all_external_processes, inter_req_erasure_gates, timer_syn_req_erasure_gates,
+  )
+
+  let compiled_interactions : Array[CompiledInteractionPlan] = []
+  for i_idx = 0; i_idx < ctx.all_interactions.length(); i_idx = i_idx + 1 {
+    let inter = ctx.all_interactions[i_idx]
+    let co = concurrency_outcomes[i_idx]
+    compiled_interactions.push({
+      name: inter.name,
+      isolation: co.isolation,
+      max_layers: cascade_graph.max_layers,
+      static_checks_visited: interaction_checks_visited[i_idx],
+      layers: ReadOnlyArray::from_array(interaction_layer_plans[i_idx]),
+      touched_entities: ReadOnlyArray::from_array(interaction_touched[i_idx]),
+      required_scc_gates: ReadOnlyArray::from_array(inter_req_scc_gates[i_idx]),
+      required_erasure_gates: ReadOnlyArray::from_array(
+        inter_req_erasure_gates[i_idx],
+      ),
+      conflict_group_id: co.conflict_group_id,
+      group_gate_mode: co.group_gate_mode,
+      unified_prelocks: co.unified_prelocks,
+      requires_step2_runtime_protocol: co.requires_step2_runtime_protocol,
+    })
+  }
+
+  // Build compiled timer interaction bindings (either synthetic target_action or existing interaction)
+  let timer_inter_decls : Array[(String, @ontology.InteractionDecl)] = []
+  let timer_inter_plans : Array[(String, CompiledInteractionPlan)] = []
+  for tt in timer_targets {
+    match tt.synthetic {
+      Some((syn_inter, _)) => {
+        let touched = timer_syn_touched.get(tt.timer_name).unwrap_or([])
+        let req_gates = timer_syn_req_scc_gates.get(tt.timer_name).unwrap_or([])
+        let req_erasure_gates = timer_syn_req_erasure_gates
+          .get(tt.timer_name)
+          .unwrap_or([])
         let plan_item : CompiledInteractionPlan = {
           name: syn_inter.name,
           isolation: IsolationLevel::Serializable,
@@ -3313,6 +3382,12 @@ pub fn compile_modules(
           touched_entities: ReadOnlyArray::from_array(touched),
           required_scc_gates: ReadOnlyArray::from_array(req_gates),
           required_erasure_gates: ReadOnlyArray::from_array(req_erasure_gates),
+          conflict_group_id: syn_timer_group_ids
+          .get(tt.timer_name)
+          .unwrap_or(-1),
+          group_gate_mode: GroupGateMode::NoGate,
+          unified_prelocks: ReadOnlyArray::from_array([]),
+          requires_step2_runtime_protocol: false,
         }
         timer_inter_decls.push((tt.timer_name, syn_inter))
         timer_inter_plans.push((tt.timer_name, plan_item))
@@ -3402,6 +3477,7 @@ pub fn compile_modules(
     derived_graph,
     cascade_graph,
     table_write_graph,
+    conflict_groups: ReadOnlyArray::from_array(conflict_groups),
     interactions: ReadOnlyArray::from_array(compiled_interactions),
     timer_interaction_decls: ReadOnlyArray::from_array(timer_inter_decls),
     timer_interaction_plans: ReadOnlyArray::from_array(timer_inter_plans),

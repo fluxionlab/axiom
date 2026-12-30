@@ -4071,9 +4071,16 @@ pub async fn Engine::dispatch(
     inter_decl,
   )
 
-  let drv_iso = match compiled_inter.isolation {
-    @plan.IsolationLevel::ReadCommitted => @driver.IsolationLevel::ReadCommitted
-    @plan.IsolationLevel::Serializable => @driver.IsolationLevel::Serializable
+  // D-11 temporary M-03-S1 guardrail (removed in M-03-S2 once two-level group gates,
+  // unified G_tbl prelocks, and RC Mode-A disablement are wired in src/engine):
+  let drv_iso = if compiled_inter.requires_step2_runtime_protocol {
+    @driver.IsolationLevel::Serializable
+  } else {
+    match compiled_inter.isolation {
+      @plan.IsolationLevel::ReadCommitted =>
+        @driver.IsolationLevel::ReadCommitted
+      @plan.IsolationLevel::Serializable => @driver.IsolationLevel::Serializable
+    }
   }
 
   let mut last_retry_sqlstate : String? = None

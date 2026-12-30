@@ -613,9 +613,19 @@ test "phase3_f06: collisions, full 4-host lock_footprint, Serializable Pass 2 up
       ],
     ),
   ])
-  assert_eq(
-    iso_plan.interaction("del_i").unwrap().isolation,
-    @plan.IsolationLevel::Serializable,
+  // D-06 / D-07.4 / D-08.4: `del_i` (deletable entity) and `ser_reader` share one conflict group;
+  // `ser_reader` prelocks `f06_iso_item` with `ForUpdate` (because `f06_iso_item` is deletable!).
+  let del_ip = iso_plan.interaction("del_i").unwrap()
+  let ser_r_ip = iso_plan.interaction("ser_reader").unwrap()
+  assert_eq(del_ip.conflict_group_id, ser_r_ip.conflict_group_id)
+  assert_eq(del_ip.isolation, @plan.IsolationLevel::ReadCommitted)
+  assert_true(
+    ser_r_ip.unified_prelocks
+    .iter()
+    .any(fn(pl) {
+      pl.entity == "f06_iso_item" &&
+      pl.strength == @plan.PrelockStrength::ForUpdate
+    }),
   )
 
   // 3. Privacy flow: branching on Secret column to Delete a Public entity is rejected!

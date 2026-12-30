@@ -15,6 +15,8 @@ priv struct CompileCtx {
   state_col_initial_states : Map[(String, String), Map[String, Bool]]
   state_col_by_state : Map[(String, String), String]
   derived_defs : Map[@ontology.ColRef, @ontology.DerivedDef]
+  lookup_forward_active : Map[@ontology.ColRef, Bool]
+  lookup_reverse_active : Map[@ontology.ColRef, Bool]
   all_gates : Array[@ontology.GateDecl]
   all_interactions : Array[@ontology.InteractionDecl]
   all_rules : Array[@ontology.CascadeRuleDecl]

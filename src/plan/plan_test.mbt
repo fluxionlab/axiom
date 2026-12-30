@@ -747,10 +747,14 @@ test "plan: schema-level is_batch rejects unordered batch (Scenario 01 & 72) and
       interactions=[@ontology.InteractionDecl::new("book", actions=[act_ord])],
     ),
   ])
-  assert_eq(
-    plan_ord.interaction("book").unwrap().isolation,
-    @plan.IsolationLevel::Serializable,
-  )
+  // D-07.2 / D-08 Layer 1: strict single-anchor tree {Slot, Booking} with 0 root births,
+  // 0 Exclusive interactions, and 0 child reverse lookups -> ReadCommitted + NoGate + Slot prelock!
+  let book_ip = plan_ord.interaction("book").unwrap()
+  assert_eq(book_ip.isolation, @plan.IsolationLevel::ReadCommitted)
+  assert_eq(book_ip.group_gate_mode, @plan.GroupGateMode::NoGate)
+  assert_eq(book_ip.unified_prelocks.length(), 1)
+  assert_eq(book_ip.unified_prelocks[0].entity, "Slot")
+  assert_true(book_ip.requires_step2_runtime_protocol)
 
   let a_tie1 = @ontology.bind_birth_action(
     "b1",
@@ -1512,14 +1516,22 @@ test "plan: isolation derivation, G_tbl SCC gates (multi-table + self-ref Lookup
       ],
     ),
   ])
-  assert_eq(
-    ser_plan.interaction("pred_hit").unwrap().isolation,
-    @plan.IsolationLevel::Serializable,
-  )
-  assert_eq(
-    ser_plan.interaction("pk_hit").unwrap().isolation,
-    @plan.IsolationLevel::Serializable,
-  )
+  // D-07.2 / D-08.5: same conflict group with two-level group gate — point write `pk_hit` takes
+  // Shared(gid) while uncovered non-PK scan `pred_hit` takes Exclusive(gid) (100% mutually exclusive).
+  let pred_ip = ser_plan.interaction("pred_hit").unwrap()
+  let pk_ip = ser_plan.interaction("pk_hit").unwrap()
+  assert_eq(pred_ip.conflict_group_id, pk_ip.conflict_group_id)
+  assert_eq(pred_ip.isolation, @plan.IsolationLevel::ReadCommitted)
+  assert_eq(pk_ip.isolation, @plan.IsolationLevel::ReadCommitted)
+  match (pred_ip.group_gate_mode, pk_ip.group_gate_mode) {
+    (
+      @plan.GroupGateMode::Exclusive(gate_id=g1),
+      @plan.GroupGateMode::Shared(gate_id=g2),
+    ) => assert_eq(g1, g2)
+    _ => fail("expected Exclusive(g) for pred_hit and Shared(g) for pk_hit")
+  }
+  assert_true(pred_ip.requires_step2_runtime_protocol)
+  assert_true(pk_ip.requires_step2_runtime_protocol)
 
   let (emp_auth, _, (_eid, _mgr, name_col, mgr_name_col)) = @ontology.define_entity(
     W2,
@@ -2007,9 +2019,10 @@ test "plan: multi-table G_tbl cycle (bidirectional Lookup) & many-cause MatchUpF
     ),
   ])
   let _ = b_ent
-  // EntA <-> EntB form a 2-table G_tbl SCC via Lookup host->target & target->host!
-  assert_eq(plan.interaction("upd_a").unwrap().required_scc_gates.length(), 1)
-  assert_eq(plan.interaction("upd_b").unwrap().required_scc_gates.length(), 1)
+  // D-06.5: EntB.a_id has ZERO writers/birthers in this module, so Lookup only emits the active
+  // reverse edge EntA -> EntB (acyclic) without forging a false EntB -> EntA cycle!
+  assert_eq(plan.interaction("upd_a").unwrap().required_scc_gates.length(), 0)
+  assert_eq(plan.interaction("upd_b").unwrap().required_scc_gates.length(), 0)
 
   // Scenario 78: many-cause MatchUpFk updating same parent column without order -> CompileNeedsOrder!
   let (p_auth, p_ent, (_pid, p_last)) = @ontology.define_entity(W3, "Parent", fn(
@@ -2289,11 +2302,12 @@ test "plan: S35 figure-8 SCC, S48 single-cause multi-target, S63 cross-layer 1:1
     plan_sym.unique_constraints()[0].mode,
     @plan.UniqueMode::ImmediateImmutable,
   )
-  // Gate reads Pair.bal -> upgrades single-row PK writer on Pair.bal to Serializable!
-  assert_eq(
-    plan_sym.interaction("bump").unwrap().isolation,
-    @plan.IsolationLevel::Serializable,
-  )
+  // D-06.3: GateDecl on entered_state="settled" is attributed ONLY to interactions entering "settled";
+  // `bump` never enters "settled", so it stays single-row ReadCommitted + NoGate!
+  let bump_ip = plan_sym.interaction("bump").unwrap()
+  assert_eq(bump_ip.isolation, @plan.IsolationLevel::ReadCommitted)
+  assert_eq(bump_ip.group_gate_mode, @plan.GroupGateMode::NoGate)
+  assert_false(bump_ip.requires_step2_runtime_protocol)
 
   // 4) Scenario 35: figure-eight 3-node M:N SCC rejected (Link joins two parents via two FKs)
   let (f_a, f_a_ent, f_a_st) = @ontology.define_entity(W1, "FigA", fn(m) {
@@ -2726,10 +2740,20 @@ test "plan: DEF-C17-02 isolation upgrades on cascade reads, cross-table gate, cr
       ],
     ),
   ])
-  assert_eq(
-    plan_02a.interaction("flip_config").unwrap().isolation,
-    @plan.IsolationLevel::Serializable,
-  )
+  // D-06 / D-07.2 / D-08 Layer 1: cascade read connects `pay_order` and `flip_config` into one
+  // conflict group; `pay_order` takes Exclusive(gid) while `flip_config` takes Shared(gid).
+  let ip_02a_pay = plan_02a.interaction("pay_order").unwrap()
+  let ip_02a_flip = plan_02a.interaction("flip_config").unwrap()
+  assert_eq(ip_02a_pay.conflict_group_id, ip_02a_flip.conflict_group_id)
+  assert_eq(ip_02a_flip.isolation, @plan.IsolationLevel::ReadCommitted)
+  match (ip_02a_pay.group_gate_mode, ip_02a_flip.group_gate_mode) {
+    (
+      @plan.GroupGateMode::Exclusive(gate_id=g1),
+      @plan.GroupGateMode::Shared(gate_id=g2),
+    ) => assert_eq(g1, g2)
+    _ =>
+      fail("expected Exclusive(g) for pay_order and Shared(g) for flip_config")
+  }
 
   // DEF-C17-02b: single-row PK interaction entering "closed" triggers cross-table gate reading AdvConfig.flag
   let gate_cross = ord_auth.define_gate(
@@ -2763,10 +2787,12 @@ test "plan: DEF-C17-02 isolation upgrades on cascade reads, cross-table gate, cr
       ],
     ),
   ])
-  assert_eq(
-    plan_02b.interaction("close_ord").unwrap().isolation,
-    @plan.IsolationLevel::Serializable,
-  )
+  // D-07.4 / D-08 Layer 1: static cross-table GateDecl EntityCol("AdvConfig", "c1", "flag")
+  // is prelocked exclusively in G_tbl order alongside AdvOrder("o1").
+  let ip_02b = plan_02b.interaction("close_ord").unwrap()
+  assert_eq(ip_02b.isolation, @plan.IsolationLevel::ReadCommitted)
+  assert_eq(ip_02b.unified_prelocks.length(), 2)
+  assert_true(ip_02b.requires_step2_runtime_protocol)
 
   // DEF-C17-02c: cross-row EntityCol inside param_expr -> Serializable
   let tr_copy = cfg_auth.export_param_transition(
@@ -2797,10 +2823,14 @@ test "plan: DEF-C17-02 isolation upgrades on cascade reads, cross-table gate, cr
       ],
     ),
   ])
-  assert_eq(
-    plan_02c.interaction("copy_flag").unwrap().isolation,
-    @plan.IsolationLevel::Serializable,
-  )
+  // D-07.4 / D-08 Layer 1: static cross-row EntityCol("AdvConfig", "c2", "flag") in param_expr
+  // merges both "c1" and "c2" into AdvConfig's unified exclusive prelock (locked in COLLATE "C" ASC).
+  let ip_02c = plan_02c.interaction("copy_flag").unwrap()
+  assert_eq(ip_02c.isolation, @plan.IsolationLevel::ReadCommitted)
+  assert_eq(ip_02c.unified_prelocks.length(), 1)
+  assert_eq(ip_02c.unified_prelocks[0].entity, "AdvConfig")
+  assert_eq(ip_02c.unified_prelocks[0].row_id_sources.length(), 2)
+  assert_true(ip_02c.requires_step2_runtime_protocol)
 
   // DEF-C17-02d: SameRowScalar push closure F(w) overlap with Serializable reader -> Serializable
   let (it_auth, _, (_iid, it_v, it_dbl)) = @ontology.define_entity(
@@ -2864,10 +2894,15 @@ test "plan: DEF-C17-02 isolation upgrades on cascade reads, cross-table gate, cr
       ],
     ),
   ])
-  assert_eq(
-    plan_02d.interaction("pk_write_v").unwrap().isolation,
-    @plan.IsolationLevel::Serializable,
-  )
+  // D-06 / D-07.4 / D-08 Layer 1: SameRowScalar push closure connects `pk_write_v` & `batch_check_dbl`
+  // into the same single-anchor tree conflict group; `batch_check_dbl` prelocks AdvScalar("x1") exclusively.
+  let ip_02d_w = plan_02d.interaction("pk_write_v").unwrap()
+  let ip_02d_r = plan_02d.interaction("batch_check_dbl").unwrap()
+  assert_eq(ip_02d_w.conflict_group_id, ip_02d_r.conflict_group_id)
+  assert_eq(ip_02d_w.isolation, @plan.IsolationLevel::ReadCommitted)
+  assert_eq(ip_02d_r.isolation, @plan.IsolationLevel::ReadCommitted)
+  assert_eq(ip_02d_r.unified_prelocks.length(), 1)
+  assert_true(ip_02d_r.requires_step2_runtime_protocol)
 
   // DEF-C17-02e: MatchBorn(id_expr~) cross-row EntityCol, caller_policy Has, & MatchBorn "id" overlap
   let born_cfg = cfg_auth.export_birth(
@@ -2931,18 +2966,40 @@ test "plan: DEF-C17-02 isolation upgrades on cascade reads, cross-table gate, cr
       ],
     ),
   ])
-  assert_eq(
-    plan_02e.interaction("born_cross_id").unwrap().isolation,
-    @plan.IsolationLevel::Serializable,
-  )
-  assert_eq(
-    plan_02e.interaction("policy_has_cross").unwrap().isolation,
-    @plan.IsolationLevel::Serializable,
-  )
-  assert_eq(
-    plan_02e.interaction("born_plain_cfg").unwrap().isolation,
-    @plan.IsolationLevel::Serializable,
-  )
+  // D-06 / D-07.2 / D-08.5: dynamic `id_expr` (`born_cross_id`) & uncovered `Has` (`policy_has_cross`)
+  // take Exclusive(gid), while `born_plain_cfg` & `ser_reads_cfg_id` share the same conflict group with Shared(gid).
+  let ip_02e_bc = plan_02e.interaction("born_cross_id").unwrap()
+  let ip_02e_ph = plan_02e.interaction("policy_has_cross").unwrap()
+  let ip_02e_bp = plan_02e.interaction("born_plain_cfg").unwrap()
+  let ip_02e_sr = plan_02e.interaction("ser_reads_cfg_id").unwrap()
+  assert_eq(ip_02e_bc.conflict_group_id, ip_02e_bp.conflict_group_id)
+  assert_eq(ip_02e_ph.conflict_group_id, ip_02e_bp.conflict_group_id)
+  assert_eq(ip_02e_sr.conflict_group_id, ip_02e_bp.conflict_group_id)
+  assert_eq(ip_02e_bc.isolation, @plan.IsolationLevel::ReadCommitted)
+  assert_eq(ip_02e_ph.isolation, @plan.IsolationLevel::ReadCommitted)
+  assert_eq(ip_02e_bp.isolation, @plan.IsolationLevel::ReadCommitted)
+  match
+    (
+      ip_02e_bc.group_gate_mode,
+      ip_02e_ph.group_gate_mode,
+      ip_02e_bp.group_gate_mode,
+      ip_02e_sr.group_gate_mode,
+    ) {
+    (
+      @plan.GroupGateMode::Exclusive(gate_id=g1),
+      @plan.GroupGateMode::Exclusive(gate_id=g2),
+      @plan.GroupGateMode::Shared(gate_id=g3),
+      @plan.GroupGateMode::Shared(gate_id=g4),
+    ) => {
+      assert_eq(g1, g2)
+      assert_eq(g2, g3)
+      assert_eq(g3, g4)
+    }
+    _ =>
+      fail(
+        "expected Exclusive for born_cross_id/policy_has_cross and Shared for born_plain_cfg/ser_reads_cfg_id",
+      )
+  }
 }
 
 ///|

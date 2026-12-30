@@ -1342,10 +1342,20 @@ async test "phase3_f07_pg: MatchKeyOrBorn concurrent 23505 auto-retry convergenc
         ],
       ),
     ])
-    assert_eq(
-      plan.interaction("hit_ser").unwrap().isolation,
-      @plan.IsolationLevel::Serializable,
-    )
+    // D-07.2 / D-08 Layer 1: `hit_ser` (child MatchKeyOrBorn) takes Exclusive group gate while
+    // `mk_p` (parent MatchBorn) takes Shared group gate in the same conflict group.
+    let hit_ser_ip = plan.interaction("hit_ser").unwrap()
+    let mk_p_ip = plan.interaction("mk_p").unwrap()
+    assert_eq(hit_ser_ip.conflict_group_id, mk_p_ip.conflict_group_id)
+    assert_eq(hit_ser_ip.isolation, @plan.IsolationLevel::ReadCommitted)
+    assert_true(hit_ser_ip.requires_step2_runtime_protocol)
+    match (hit_ser_ip.group_gate_mode, mk_p_ip.group_gate_mode) {
+      (
+        @plan.GroupGateMode::Exclusive(gate_id=g1),
+        @plan.GroupGateMode::Shared(gate_id=g2),
+      ) => assert_eq(g1, g2)
+      _ => fail("expected Exclusive(g) for hit_ser and Shared(g) for mk_p")
+    }
     let eng = @engine.Engine::open(pg, plan, max_retries=32)
     let _ = eng.dispatch(
       "mk_p",

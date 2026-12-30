@@ -711,12 +711,21 @@ test "phase3_r2_a04: GateDecl.predicate compile-time validation and lock_footpri
       ],
     ),
   ])
+  // D-06.3 / D-07.2 / D-08.5: `close_item`'s GateDecl reads dynamic EntityCol(R2A04Vault, TargetCol),
+  // connecting `close_item` (Exclusive) & `flip_vault` (Shared) in one two-level group gate.
   let close_plan = plan_ok.interaction("close_item").unwrap()
-  assert_eq(close_plan.isolation, @plan.IsolationLevel::Serializable)
-  assert_eq(
-    plan_ok.interaction("flip_vault").unwrap().isolation,
-    @plan.IsolationLevel::Serializable,
-  )
+  let flip_plan = plan_ok.interaction("flip_vault").unwrap()
+  assert_eq(close_plan.conflict_group_id, flip_plan.conflict_group_id)
+  assert_eq(close_plan.isolation, @plan.IsolationLevel::ReadCommitted)
+  assert_eq(flip_plan.isolation, @plan.IsolationLevel::ReadCommitted)
+  match (close_plan.group_gate_mode, flip_plan.group_gate_mode) {
+    (
+      @plan.GroupGateMode::Exclusive(gate_id=g1),
+      @plan.GroupGateMode::Shared(gate_id=g2),
+    ) => assert_eq(g1, g2)
+    _ =>
+      fail("expected Exclusive(g) for close_item and Shared(g) for flip_vault")
+  }
   assert_true(close_plan.layers[0].lock_footprint.contains("R2A04Vault"))
   let ep_subj = plan_ok.erasure_plan("R2A04Subj").unwrap()
   assert_true(

@@ -143,10 +143,12 @@ test "phase3_f02: caller_guards static AST validation, empty code, Timer/EP ban,
     plan_ok.interaction("deactivate_peer").unwrap().required_scc_gates.length() >
     0,
   )
-  assert_eq(
-    plan_ok.interaction("close_order_guarded").unwrap().isolation,
-    @plan.IsolationLevel::Serializable,
-  )
+  // D-07.4 / D-08 Layer 1: `caller_guards` static EntityCol targets are merged into unified
+  // G_tbl-ordered exclusive prelocks (`f02_cg_u` + `f02_cg_o`), allowing ReadCommitted + Shared gate.
+  let close_ord_ip = plan_ok.interaction("close_order_guarded").unwrap()
+  assert_eq(close_ord_ip.isolation, @plan.IsolationLevel::ReadCommitted)
+  assert_eq(close_ord_ip.unified_prelocks.length(), 2)
+  assert_true(close_ord_ip.requires_step2_runtime_protocol)
 
   // 2. Negative: empty guard code rejected
   let err_empty = f02_try_compile_err([
@@ -920,16 +922,24 @@ test "phase3_f02: Expr::TargetVersion static boundaries, Serializable read-set u
       ),
     ]),
   ])
-  assert_eq(
-    plan_ser.interaction("ser_reader_cas").unwrap().isolation,
-    @plan.IsolationLevel::Serializable,
-  )
-  // Because `ser_reader_cas` reads `(f02_ver_ent, "_version")` and `rc_writer` mutates `f02_ver_ent`
-  // (incrementing `_version`), Pass 2 upgrades `rc_writer` to `Serializable`!
-  assert_eq(
-    plan_ser.interaction("rc_writer").unwrap().isolation,
-    @plan.IsolationLevel::Serializable,
-  )
+  // D-06 / D-07.2 / D-08.5: `ser_reader_cas` reads `(f02_ver_ent, "_version")` and has uncovered
+  // `Has(f02_ver_other, AllowAll)`, so it takes Exclusive(gid) while `rc_writer` shares the exact
+  // same conflict group with Shared(gid) (100% mutually exclusive via `_Gate_Group_<gid>`).
+  let ser_cas_ip = plan_ser.interaction("ser_reader_cas").unwrap()
+  let rc_w_ip = plan_ser.interaction("rc_writer").unwrap()
+  assert_eq(ser_cas_ip.conflict_group_id, rc_w_ip.conflict_group_id)
+  assert_eq(ser_cas_ip.isolation, @plan.IsolationLevel::ReadCommitted)
+  assert_eq(rc_w_ip.isolation, @plan.IsolationLevel::ReadCommitted)
+  match (ser_cas_ip.group_gate_mode, rc_w_ip.group_gate_mode) {
+    (
+      @plan.GroupGateMode::Exclusive(gate_id=g1),
+      @plan.GroupGateMode::Shared(gate_id=g2),
+    ) => assert_eq(g1, g2)
+    _ =>
+      fail(
+        "expected Exclusive(g) for ser_reader_cas and Shared(g) for rc_writer",
+      )
+  }
 
   // 2. Negative: PartialUnique.where_expr rejects Expr::TargetVersion
   let spec_bad_pu = auth_o.build_spec(uniques=[
