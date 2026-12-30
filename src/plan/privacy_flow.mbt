@@ -1319,8 +1319,47 @@ fn build_derived_reverse_adj(
 }
 
 ///|
-/// Joins confidentiality labels of all columns referenced by `expr` other than `trigger_cr`
-/// (or including `trigger_cr` when `include_trigger == true`, e.g. physical row deletion).
+/// Projects a column's confidentiality label onto its visibility dimension (`vis_level`) for
+/// intrinsic `DerivedDef` control-flow propagation (`#68`).
+/// - Respects per-interaction `declassified` opt-in;
+/// - Matches `graph1.mbt` O1 by exempting pure structural addressing keys (`group_by_fks` /
+///   `pointer_fk` / `key_cols`) that are `Public` `ImmutableRef` from `shows_cols`/`CountOnly`
+///   visibility inflation;
+/// - Projects to `vis_level` (`Secret`/`SecretPersonal` -> `2`, `shows_cols`-hidden/`CountOnly`
+///   -> `1`, publicly visible `Public`/`Personal` -> `0`) because `Personal` erasure-ownership
+///   attribution on derived columns is already enforced by Graph-1 O1, while observable `_version`
+///   and KP row-existence side channels depend on hidden confidentiality (`vis_level >= 1`).
+fn derived_col_vis_label(
+  ctx : CompileCtx,
+  all_policies : Array[@ontology.PolicySpec],
+  entity : String,
+  col : String,
+  declassified : Map[@ontology.ColRef, Bool],
+  is_addressing_key~ : Bool = false,
+) -> ConfLabel {
+  let cr = @ontology.ColRef::new(entity, col)
+  if declassified.contains(cr) {
+    return ConfLabel::bottom()
+  }
+  if is_addressing_key {
+    match ctx.columns.get(cr) {
+      Some(cdecl) =>
+        match (cdecl.role, cdecl.sensitivity) {
+          (
+            @ontology.ColumnRoleKind::ImmutableRef(..),
+            @ontology.FieldSensitivity::Public,
+          ) => return ConfLabel::bottom()
+          _ => ()
+        }
+      None => ()
+    }
+  }
+  ConfLabel::from_vis(col_vis_level(ctx, all_policies, entity, col))
+}
+
+///|
+/// Joins visibility confidentiality labels (`vis_level`) of all columns referenced by `expr`
+/// other than `trigger_cr` (or including `trigger_cr` when `include_trigger == true`).
 fn expr_other_cols_confidentiality_label(
   ctx : CompileCtx,
   all_policies : Array[@ontology.PolicySpec],
@@ -1334,7 +1373,7 @@ fn expr_other_cols_confidentiality_label(
   for cr in @ontology.extract_expr_reads(expr) {
     if include_trigger || cr != trigger_cr {
       lbl = lbl.join(
-        col_confidentiality_label(
+        derived_col_vis_label(
           ctx,
           all_policies,
           cr.entity,
@@ -1348,9 +1387,7 @@ fn expr_other_cols_confidentiality_label(
     let id_cr = @ontology.ColRef::new(target_ent, "id")
     if include_trigger || id_cr != trigger_cr {
       lbl = lbl.join(
-        col_confidentiality_label(
-          ctx, all_policies, target_ent, "id", declassified,
-        ),
+        derived_col_vis_label(ctx, all_policies, target_ent, "id", declassified),
       )
     }
   }
@@ -1403,37 +1440,39 @@ fn derived_step_control_label(
       let mut lbl = ConfLabel::bottom()
       for fk in group_by_fks {
         lbl = lbl.join(
-          col_confidentiality_label(
+          derived_col_vis_label(
             ctx,
             all_policies,
             source_entity,
             fk.child_fk_col,
             declassified,
+            is_addressing_key=true,
           ),
         )
         if fk.parent_ref_col != "id" {
           lbl = lbl.join(
-            col_confidentiality_label(
+            derived_col_vis_label(
               ctx,
               all_policies,
               dcol.entity,
               fk.parent_ref_col,
               declassified,
+              is_addressing_key=true,
             ),
           )
         }
       }
       match filter {
-        Some(f) =>
-          lbl = lbl.join(
-            expr_confidentiality_label(
-              ctx,
-              all_policies,
-              f,
-              declassified,
-              target_ent=Some(source_entity),
-            ),
+        Some(f) => {
+          let flbl = expr_confidentiality_label(
+            ctx,
+            all_policies,
+            f,
+            declassified,
+            target_ent=Some(source_entity),
           )
+          lbl = lbl.join(ConfLabel::from_vis(flbl.vis_level))
+        }
         None => ()
       }
       match agg {
@@ -1479,62 +1518,66 @@ fn derived_step_control_label(
       let mut lbl = ConfLabel::bottom()
       for fk in group_by_fks {
         lbl = lbl.join(
-          col_confidentiality_label(
+          derived_col_vis_label(
             ctx,
             all_policies,
             source_entity,
             fk.child_fk_col,
             declassified,
+            is_addressing_key=true,
           ),
         )
         if fk.parent_ref_col != "id" {
           lbl = lbl.join(
-            col_confidentiality_label(
+            derived_col_vis_label(
               ctx,
               all_policies,
               dcol.entity,
               fk.parent_ref_col,
               declassified,
+              is_addressing_key=true,
             ),
           )
         }
       }
       lbl = lbl.join(
-        col_confidentiality_label(
+        derived_col_vis_label(
           ctx, all_policies, source_entity, order_col, declassified,
         ),
       )
       match filter {
-        Some(f) =>
-          lbl = lbl.join(
-            expr_confidentiality_label(
-              ctx,
-              all_policies,
-              f,
-              declassified,
-              target_ent=Some(source_entity),
-            ),
+        Some(f) => {
+          let flbl = expr_confidentiality_label(
+            ctx,
+            all_policies,
+            f,
+            declassified,
+            target_ent=Some(source_entity),
           )
+          lbl = lbl.join(ConfLabel::from_vis(flbl.vis_level))
+        }
         None => ()
       }
       lbl
     }
     Some(@ontology.DerivedDef::Lookup(pointer_fk~, target_entity~, ..)) => {
-      let mut lbl = col_confidentiality_label(
+      let mut lbl = derived_col_vis_label(
         ctx,
         all_policies,
         dcol.entity,
         pointer_fk.child_fk_col,
         declassified,
+        is_addressing_key=true,
       )
       if pointer_fk.parent_ref_col != "id" {
         lbl = lbl.join(
-          col_confidentiality_label(
+          derived_col_vis_label(
             ctx,
             all_policies,
             target_entity,
             pointer_fk.parent_ref_col,
             declassified,
+            is_addressing_key=true,
           ),
         )
       }
@@ -1561,23 +1604,28 @@ fn derived_step_control_label(
         for kc in s_keys {
           if kc != "id" {
             lbl = lbl.join(
-              col_confidentiality_label(
-                ctx, all_policies, s_ent, kc, declassified,
+              derived_col_vis_label(
+                ctx,
+                all_policies,
+                s_ent,
+                kc,
+                declassified,
+                is_addressing_key=true,
               ),
             )
           }
         }
         match s_filt {
-          Some(f) =>
-            lbl = lbl.join(
-              expr_confidentiality_label(
-                ctx,
-                all_policies,
-                f,
-                declassified,
-                target_ent=Some(s_ent),
-              ),
+          Some(f) => {
+            let flbl = expr_confidentiality_label(
+              ctx,
+              all_policies,
+              f,
+              declassified,
+              target_ent=Some(s_ent),
             )
+            lbl = lbl.join(ConfLabel::from_vis(flbl.vis_level))
+          }
           None => ()
         }
         if s_ent == trigger_cr.entity {

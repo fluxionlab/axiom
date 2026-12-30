@@ -750,7 +750,7 @@ test "issue_68_derived_privacy_flow: confidential filter/key/order_by/pointer_fk
     msg="issue #68 (9b): OutcomeSpec::UpdatedVersion on host with Secret filter must reject",
   )
 
-  // 9c) GroupAggregate with Personal filter (`p_flag`) on public subject entity._version -> MUST REJECT!
+  // 9c) GroupAggregate with policy-hidden Personal filter (`p_flag` hidden by shows_cols, vis=1) on public host._version -> MUST REJECT!
   let (auth_pu, ent_pu, (_pu_em, pu_tot)) = @ontology.define_entity(
     I67User::Witness,
     "i68_pers_u",
@@ -795,6 +795,18 @@ test "issue_68_derived_privacy_flow: confidential filter/key/order_by/pointer_fk
       extra_filter=None,
     ),
   )
+  let pol_hide_pc_pflag = @ontology.PolicySpec::new(
+    name="pol_i68_pc_hide_pf",
+    entity="i68_pers_c",
+    shows_cols=["id", "parent_id", "pub_amt"],
+    predicate=@ontology.PolicyExpr::AllowAll,
+  )
+  let pol_hide_pu_ptot_pub_ver = @ontology.PolicySpec::new(
+    name="pol_i68_pu_pub_ver",
+    entity="i68_pers_u",
+    shows_cols=["id", "email", "_version"],
+    predicate=@ontology.PolicyExpr::AllowAll,
+  )
   let r_pers_filter : Result[@plan.CompiledPlan, @plan.PlanError] = Ok(
     @plan.compile_modules([
       @ontology.SchemaModule::new(
@@ -830,6 +842,7 @@ test "issue_68_derived_privacy_flow: confidential filter/key/order_by/pointer_fk
             },
           ]),
         ],
+        policies=[pol_hide_pc_pflag, pol_hide_pu_ptot_pub_ver],
         interactions=[
           @ontology.InteractionDecl::new(
             "i68_upd_pc_amt",
@@ -848,7 +861,7 @@ test "issue_68_derived_privacy_flow: confidential filter/key/order_by/pointer_fk
   assert_true(
     r_pers_filter
     is Err(@plan.PlanError::ImplicitConfidentialControlFlowLeak(..)),
-    msg="issue #68 (9c): GroupAggregate with Personal filter must reject on public host._version",
+    msg="issue #68 (9c): GroupAggregate with policy-hidden Personal filter must reject on public host._version",
   )
 
   // 10) Positive controls:
