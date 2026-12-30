@@ -440,13 +440,20 @@ pub fn compile_causal_root_earliest_due_timer_op(
 
 ///|
 /// Compiles the `O(1)` batched atomic host `"_ep_fence_<process>"` increment SQL (`D-08.3`).
+/// Advances monotonically above both the live host row fence AND any historical
+/// `"_ExternalProcessAttempt_"."attempt_fence"` for `(process_name, host_entity, host_id)`
+/// via the 3-column leading prefix + trailing fence order of
+/// `idx__ExternalProcessAttempt__host_fence` (`0 Seq Scan`), so physically deleted and
+/// same-PK recreated host rows never reset `0 -> 1` and collide on `op_idempotency_key`.
 /// Bound params (1 total): `$1::text[]` host_ids.
 pub fn compile_external_process_bump_fence_batch_op(
   ep : @ontology.ExternalProcessDecl,
 ) -> SqlPlanOp {
   let tbl = quote_pg_ident(ep.host_entity)
   let fence_q = quote_pg_ident(ep_fence_col_name(ep.name))
-  let sql = "UPDATE \{tbl} AS h SET \{fence_q} = h.\{fence_q} + 1 WHERE h.\"id\" = ANY($1::text[]) RETURNING h.\"id\", h.\{fence_q}"
+  let proc_lit = quote_pg_literal(ep.name)
+  let ent_lit = quote_pg_literal(ep.host_entity)
+  let sql = "UPDATE \{tbl} AS h SET \{fence_q} = GREATEST(h.\{fence_q}, COALESCE((SELECT a.\"attempt_fence\" FROM \"_ExternalProcessAttempt_\" AS a WHERE a.\"process_name\" = \{proc_lit} AND a.\"host_entity\" = \{ent_lit} AND a.\"host_id\" = h.\"id\" ORDER BY a.\"attempt_fence\" DESC NULLS LAST LIMIT 1), 0)) + 1 WHERE h.\"id\" = ANY($1::text[]) RETURNING h.\"id\", h.\{fence_q}"
   SqlPlanOp::ExternalProcessBumpFenceBatch(
     entity=ep.host_entity,
     process=ep.name,
