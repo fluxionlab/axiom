@@ -1148,6 +1148,7 @@ pub fn compile_war_sibling_cte_op(
   ),
   valid_from_checks~ : ReadOnlyArray[(Int32, Int32, ReadOnlyArray[String])] = ReadOnlyArray::from_array([],
   ),
+  valid_from_check_guards~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
 ) -> SqlPlanOp {
   let entities : Array[String] = []
   let buf = StringBuilder()
@@ -1228,7 +1229,19 @@ pub fn compile_war_sibling_cte_op(
         wrote_any = true
       }
     }
-    buf.write_string(" RETURNING \{ret_upd})")
+    buf.write_string(" RETURNING \{ret_upd}")
+    for vfc_i = 0; vfc_i < valid_from_checks.length(); vfc_i = vfc_i + 1 {
+      let (m_idx, _, vfs) = valid_from_checks[vfc_i]
+      if m_idx == idx &&
+        vfs.length() > 0 &&
+        vfc_i < valid_from_check_guards.length() &&
+        valid_from_check_guards[vfc_i].length() > 0 {
+        buf.write_string(
+          ", ((\{valid_from_check_guards[vfc_i]}) IS TRUE) AS _vf_req_\{vfc_i}",
+        )
+      }
+    }
+    buf.write_string(")")
     if m.spec.record_changes() && vals_upd.length() > 0 {
       chg_selects.push(
         "SELECT $1::bigint, $2::integer, \{ent_lit}, u._row_id, c.col_name, c.old_val, c.new_val FROM \{cte_name} AS u CROSS JOIN LATERAL (VALUES \{vals_upd}) AS c(col_name, old_val, new_val) WHERE c.old_val IS DISTINCT FROM c.new_val",
@@ -1256,8 +1269,8 @@ pub fn compile_war_sibling_cte_op(
     )
   }
 
-  for vfc in valid_from_checks {
-    let (m_idx, col_idx, vfs) = vfc
+  for vfc_i = 0; vfc_i < valid_from_checks.length(); vfc_i = vfc_i + 1 {
+    let (m_idx, col_idx, vfs) = valid_from_checks[vfc_i]
     if vfs.length() > 0 {
       let in_buf = StringBuilder()
       for vi = 0; vi < vfs.length(); vi = vi + 1 {
@@ -1266,8 +1279,14 @@ pub fn compile_war_sibling_cte_op(
         }
         in_buf.write_string(quote_pg_literal(vfs[vi]))
       }
+      let guard_prefix = if vfc_i < valid_from_check_guards.length() &&
+        valid_from_check_guards[vfc_i].length() > 0 {
+        "u._vf_req_\{vfc_i} AND "
+      } else {
+        ""
+      }
       ret_selects.push(
-        "SELECT '_vf_viol' AS _entity, u._row_id, 0::bigint AS _new_ver FROM upd_\{m_idx} AS u WHERE (u._old_\{col_idx} IS NULL OR u._old_\{col_idx} NOT IN (\{in_buf.to_string()}))",
+        "SELECT '_vf_viol' AS _entity, u._row_id, 0::bigint AS _new_ver FROM upd_\{m_idx} AS u WHERE \{guard_prefix}(u._old_\{col_idx} IS NULL OR u._old_\{col_idx} NOT IN (\{in_buf.to_string()}))",
       )
     }
   }
