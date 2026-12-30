@@ -1033,6 +1033,23 @@ pub fn[E] FieldMinter::derived_bytes(
 }
 
 ///|
+pub fn[E] FieldMinter::derived_vector(
+  self : FieldMinter[E],
+  name : String,
+  dims~ : Int32,
+  nullable~ : Bool = true,
+) -> Field[E, VectorVal, DerivedRole, PublicVis] {
+  self.mint(
+    name,
+    ColumnValueType::Vector(dims~),
+    ColumnRoleKind::Derived,
+    nullable,
+    FieldSensitivity::Public,
+    None,
+  )
+}
+
+///|
 pub fn[E] FieldMinter::derived_personal_string(
   self : FieldMinter[E],
   name : String,
@@ -1500,6 +1517,28 @@ pub fn[E] FieldMinter::derived_personal_bytes(
 }
 
 ///|
+pub fn[E] FieldMinter::derived_personal_vector(
+  self : FieldMinter[E],
+  name : String,
+  dims~ : Int32,
+  subject_entity~ : String,
+  subject_path~ : Array[String],
+  nullable~ : Bool = true,
+) -> Field[E, VectorVal, DerivedRole, PersonalVis] {
+  self.mint(
+    name,
+    ColumnValueType::Vector(dims~),
+    ColumnRoleKind::Derived,
+    nullable,
+    FieldSensitivity::Personal(
+      subject_entity~,
+      subject_path=ReadOnlyArray::from_array(subject_path),
+    ),
+    None,
+  )
+}
+
+///|
 pub fn[E] FieldMinter::derived_secret_int(
   self : FieldMinter[E],
   name : String,
@@ -1590,6 +1629,23 @@ pub fn[E] FieldMinter::derived_secret_bytes(
   self.mint(
     name,
     ColumnValueType::Bytes,
+    ColumnRoleKind::Derived,
+    nullable,
+    FieldSensitivity::Secret,
+    None,
+  )
+}
+
+///|
+pub fn[E] FieldMinter::derived_secret_vector(
+  self : FieldMinter[E],
+  name : String,
+  dims~ : Int32,
+  nullable~ : Bool = true,
+) -> Field[E, VectorVal, DerivedRole, SecretVis] {
+  self.mint(
+    name,
+    ColumnValueType::Vector(dims~),
     ColumnRoleKind::Derived,
     nullable,
     FieldSensitivity::Secret,
@@ -2084,6 +2140,28 @@ pub fn[E] FieldMinter::derived_secret_personal_bytes(
   self.mint(
     name,
     ColumnValueType::Bytes,
+    ColumnRoleKind::Derived,
+    nullable,
+    FieldSensitivity::SecretPersonal(
+      subject_entity~,
+      subject_path=ReadOnlyArray::from_array(subject_path),
+    ),
+    None,
+  )
+}
+
+///|
+pub fn[E] FieldMinter::derived_secret_personal_vector(
+  self : FieldMinter[E],
+  name : String,
+  dims~ : Int32,
+  subject_entity~ : String,
+  subject_path~ : Array[String],
+  nullable~ : Bool = true,
+) -> Field[E, VectorVal, DerivedRole, SecretVis] {
+  self.mint(
+    name,
+    ColumnValueType::Vector(dims~),
     ColumnRoleKind::Derived,
     nullable,
     FieldSensitivity::SecretPersonal(

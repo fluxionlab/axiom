@@ -381,10 +381,12 @@ async test "m02_s23_01: pure read-only zero-write (tx_attempts=0, sql_count=1), 
           target_entity="s23_reg",
         ),
       ],
-      // Classic 3VL trap: when `active_flag = true` and `r` is absent (NULL path),
-      // raw SQL `NOT ((r.blocked = true) AND (t.active_flag = false))` becomes
-      // `NOT (UNKNOWN AND FALSE) = NOT (FALSE) = TRUE`!
-      // Witness protection binds `c.id IS NOT NULL AND r.id IS NOT NULL AND NOT (...)` -> FALSE!
+      // Kleene 3VL (`R3-D-01`, `#66`):
+      // - When `active_flag = true` (`t.active_flag = false` is FALSE), Kleene `AND` absorbs
+      //   `r.blocked = true` (UNKNOWN), so `NOT (UNKNOWN AND FALSE) = NOT (FALSE) = TRUE`,
+      //   matching `Eq(..., false)` and De Morgan's Law even when `r` is absent (`o4`, `o5`).
+      // - When `active_flag = false` (`t.active_flag = false` is TRUE) and any hop is absent,
+      //   `r.blocked` yields NULL via its multi-hop witness -> `NOT (NULL AND TRUE) = NULL` -> EXCLUDED!
       filter=Some(
         @ontology.query_where(
           @ontology.Expr::Unary(
@@ -521,7 +523,7 @@ async test "m02_s23_01: pure read-only zero-write (tx_attempts=0, sql_count=1), 
         ("excluded", @driver.SqlValue::Bool(true)),
         ("tag", @driver.SqlValue::Text("public")),
       ],
-      // o4: cust_id IS NULL (1st hop missing!) with active_flag=true -> MUST BE EXCLUDED by 3VL witness!
+      // o4: cust_id IS NULL (1st hop missing!) with active_flag=true -> Kleene FALSE absorbs r -> INCLUDED!
       [
         ("id", @driver.SqlValue::Text("o4")),
         ("cust_id", @driver.SqlValue::Null),
@@ -530,12 +532,30 @@ async test "m02_s23_01: pure read-only zero-write (tx_attempts=0, sql_count=1), 
         ("excluded", @driver.SqlValue::Bool(false)),
         ("tag", @driver.SqlValue::Text("priv")),
       ],
-      // o5: cust exists (c_noreg) but reg_id IS NULL (2nd hop missing!) with active_flag=true -> MUST BE EXCLUDED by 3VL witness!
+      // o4_inactive: cust_id IS NULL (1st hop missing!) with active_flag=false -> NOT(UNKNOWN AND TRUE)=NULL -> EXCLUDED!
+      [
+        ("id", @driver.SqlValue::Text("o4_inactive")),
+        ("cust_id", @driver.SqlValue::Null),
+        ("tenant_id", @driver.SqlValue::Text("t1")),
+        ("active_flag", @driver.SqlValue::Bool(false)),
+        ("excluded", @driver.SqlValue::Bool(false)),
+        ("tag", @driver.SqlValue::Text("priv")),
+      ],
+      // o5: cust exists (c_noreg) but reg_id IS NULL (2nd hop missing!) with active_flag=true -> Kleene FALSE absorbs r -> INCLUDED!
       [
         ("id", @driver.SqlValue::Text("o5")),
         ("cust_id", @driver.SqlValue::Text("c_noreg")),
         ("tenant_id", @driver.SqlValue::Text("t1")),
         ("active_flag", @driver.SqlValue::Bool(true)),
+        ("excluded", @driver.SqlValue::Bool(false)),
+        ("tag", @driver.SqlValue::Text("priv")),
+      ],
+      // o5_inactive: cust exists (c_noreg) but reg_id IS NULL (2nd hop missing!) with active_flag=false -> NOT(UNKNOWN AND TRUE)=NULL -> EXCLUDED!
+      [
+        ("id", @driver.SqlValue::Text("o5_inactive")),
+        ("cust_id", @driver.SqlValue::Text("c_noreg")),
+        ("tenant_id", @driver.SqlValue::Text("t1")),
+        ("active_flag", @driver.SqlValue::Bool(false)),
         ("excluded", @driver.SqlValue::Bool(false)),
         ("tag", @driver.SqlValue::Text("priv")),
       ],
@@ -574,10 +594,15 @@ async test "m02_s23_01: pure read-only zero-write (tx_attempts=0, sql_count=1), 
 
     let ids : Array[String] = []
     for row in res.rows {
-      ids.push(s23_row_text(row, "id").unwrap())
-      assert_eq(s23_row_text(row, "reg_tier"), Some("gold"))
+      let rid = s23_row_text(row, "id").unwrap()
+      ids.push(rid)
+      if rid == "o1" || rid == "o2" {
+        assert_eq(s23_row_text(row, "reg_tier"), Some("gold"))
+      } else {
+        assert_eq(s23_row_text(row, "reg_tier"), None)
+      }
     }
-    assert_eq(ids, ["o1", "o2"])
+    assert_eq(ids, ["o1", "o2", "o4", "o5"])
 
     // Verify ZERO `_Change_` rows were written
     let chg = s23_query(pg, "SELECT COUNT(*) FROM \"_Change_\"", [])

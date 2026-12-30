@@ -580,113 +580,6 @@ fn wrap_join_witness_3vl(sql : String, witness : String?) -> String {
 }
 
 ///|
-fn collect_unconditional_join_aliases(
-  expr : @ontology.Expr,
-  is_filter_context : Bool,
-  seen : Map[String, Bool],
-  out : Array[String],
-) -> Unit {
-  match expr {
-    @ontology.Expr::JoinCol(join_alias~, ..) =>
-      if !seen.contains(join_alias) {
-        seen[join_alias] = true
-        out.push(join_alias)
-      }
-    @ontology.Expr::EntityCol(row_id_expr~, ..) =>
-      collect_unconditional_join_aliases(
-        row_id_expr, is_filter_context, seen, out,
-      )
-    @ontology.Expr::Unary(op, inner) => {
-      let skip_explicit_hop = match (op, inner) {
-        (
-          @ontology.UnaryOp::IsNull
-          | @ontology.UnaryOp::IsNotNull,
-          @ontology.Expr::JoinCol(col="id", ..),
-        ) => true
-        _ => false
-      }
-      if !skip_explicit_hop {
-        collect_unconditional_join_aliases(inner, is_filter_context, seen, out)
-      }
-    }
-    @ontology.Expr::Binary(_, l, r) => {
-      collect_unconditional_join_aliases(l, is_filter_context, seen, out)
-      collect_unconditional_join_aliases(r, is_filter_context, seen, out)
-    }
-    @ontology.Expr::IfElse(cond~, ..) =>
-      // Never hoist untaken `then_expr` / `else_expr` join witnesses (`R2-C-06`)
-      collect_unconditional_join_aliases(cond, is_filter_context, seen, out)
-    @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
-      if is_filter_context {
-        collect_unconditional_join_aliases(
-          col_expr, is_filter_context, seen, out,
-        )
-      }
-      collect_unconditional_join_aliases(fallback, is_filter_context, seen, out)
-    }
-    @ontology.Expr::RoundDiv(lhs~, rhs~, ..) => {
-      collect_unconditional_join_aliases(lhs, is_filter_context, seen, out)
-      collect_unconditional_join_aliases(rhs, is_filter_context, seen, out)
-    }
-    @ontology.Expr::JsonObject(fields~) =>
-      for kv in fields {
-        collect_unconditional_join_aliases(kv.1, is_filter_context, seen, out)
-      }
-    @ontology.Expr::InParam(expr=inner, ..)
-    | @ontology.Expr::NotInParam(expr=inner, ..) =>
-      collect_unconditional_join_aliases(inner, is_filter_context, seen, out)
-    @ontology.Expr::StartsWith(expr=inner, prefix~) => {
-      collect_unconditional_join_aliases(inner, is_filter_context, seen, out)
-      collect_unconditional_join_aliases(prefix, is_filter_context, seen, out)
-    }
-    _ => ()
-  }
-}
-
-///|
-fn build_unconditional_join_witness_sql(
-  expr : @ontology.Expr,
-  chains : Map[String, Array[String]],
-  is_filter_context : Bool,
-) -> String? {
-  let seen_leaf : Map[String, Bool] = Map([])
-  let leaves : Array[String] = []
-  collect_unconditional_join_aliases(expr, is_filter_context, seen_leaf, leaves)
-  if leaves.length() == 0 {
-    return None
-  }
-  let seen_all : Map[String, Bool] = Map([])
-  let ordered : Array[String] = []
-  for leaf in leaves {
-    match chains.get(leaf) {
-      Some(ch) =>
-        for a in ch {
-          if !seen_all.contains(a) {
-            seen_all[a] = true
-            ordered.push(a)
-          }
-        }
-      None =>
-        if !seen_all.contains(leaf) {
-          seen_all[leaf] = true
-          ordered.push(leaf)
-        }
-    }
-  }
-  if ordered.length() == 0 {
-    return None
-  }
-  let buf = StringBuilder()
-  for i = 0; i < ordered.length(); i = i + 1 {
-    if i > 0 {
-      buf.write_string(" AND ")
-    }
-    buf.write_string("\{quote_pg_ident(ordered[i])}.\"id\" IS NOT NULL")
-  }
-  Some(buf.to_string())
-}
-
-///|
 fn build_chain_witness_sql(
   join_alias : String,
   chains : Map[String, Array[String]],
@@ -1226,12 +1119,14 @@ fn build_branch_aware_join_witness_sql(
 ///|
 /// Compiles a read-query expression (both `WHERE` predicates and `computed_projections`)
 /// to PostgreSQL 18 SQL with Kleene 3VL multi-hop `LEFT JOIN` existence witness protection
-/// (`D-07.2`, `DEF-C31-04`, `R2-C-06`):
+/// (`D-07.2`, `DEF-C31-04`, `R2-C-06`, `R3-D-01`, `#64`, `#66`):
 /// - Each join-referencing atom / `NULL`-absorbing op (`IsNull`, `IsNotNull`, `Coalesce`,
-///   `Min`, `Max`) binds `CASE WHEN ("<a1>"."id" IS NOT NULL AND ... AND "<ak>"."id" IS NOT NULL)
-///   THEN (...) ELSE NULL END` so absent or policy-hidden join hops evaluate to 3VL `UNKNOWN` (`NULL`);
-/// - `IfElse` and `Not(IfElse(...))` evaluate witnesses independently per branch (`cond` /
-///   `then_expr` / `else_expr`), never hoisting an untaken branch's join witness to the outer node;
+///   `Min`, `Max`, `JsonObject`, `InParam`, `NotInParam`, `StartsWith`) binds a branch-aware
+///   3VL witness so absent or policy-hidden join hops evaluate to 3VL `UNKNOWN` (`NULL`);
+/// - `IfElse` guards `w_cond` fail-closed (`IS NOT TRUE THEN NULL`) ahead of `WHEN (cs)` and
+///   evaluates branch witnesses independently (`then_expr` / `else_expr`);
+/// - `UnaryOp::Not` delegates directly to `(NOT (inner_sql))` so branch-aware `IfElse.cond`,
+///   `Coalesce`, and Kleene `And`/`Or` absorption match `Eq(inner, LitBool(false))`;
 /// - Multi-hop `VisibleOr` checks the full ancestor join chain + policy before revealing `col_expr`.
 fn compile_query_expr_3vl_sql(
   expr : @ontology.Expr,
@@ -1301,11 +1196,11 @@ fn compile_query_expr_3vl_sql(
       "((\{ls}) OR (\{rs}))"
     }
     @ontology.Expr::Unary(@ontology.UnaryOp::Not, inner) => {
-      // Kleene 3VL (`D-07.2`, `R2-C-06`): compile `inner` with per-branch 3VL witnesses,
-      // and wrap only with `inner`'s UNCONDITIONAL join witnesses (excluding untaken
-      // `IfElse` branches) so `Not(And(r.blocked=true, t.active=false))` still excludes
-      // absent `r` while `Not(IfElse(t.kind='local', false, r.tier='gold'))` never drops
-      // matching `local` rows when `r` is absent.
+      // Kleene 3VL (`D-07.2`, `R2-C-06`, `#66`): `compile_query_expr_3vl_sql(inner, ...)`
+      // already embeds exact branch-aware / Kleene / Coalesce-absorbed 3VL join witnesses
+      // (returning SQL `NULL` whenever any active join hop is absent or hidden), and SQL
+      // `NOT (NULL)` is already `NULL`. Delegating directly aligns `Not(a)` with
+      // `Eq(a, LitBool(false))` and De Morgan's Law.
       let inner_sql = compile_query_expr_3vl_sql(
         inner,
         table_alias,
@@ -1318,17 +1213,7 @@ fn compile_query_expr_3vl_sql(
         visible_or_conds~,
         join_visible_or_conds~,
       )
-      let base = "(NOT (\{inner_sql}))"
-      if attach_witnesses {
-        wrap_join_witness_3vl(
-          base,
-          build_unconditional_join_witness_sql(
-            inner, join_chains, is_filter_context,
-          ),
-        )
-      } else {
-        base
-      }
+      "(NOT (\{inner_sql}))"
     }
     @ontology.Expr::Unary(@ontology.UnaryOp::IsNull, inner) => {
       // Preserve explicit hop-absence test `JoinCol(alias, "id") IS NULL`,
@@ -1519,7 +1404,7 @@ fn compile_query_expr_3vl_sql(
             join_visible_or_conds~,
           ) {
           Some(w_cond) =>
-            "(CASE WHEN (\{cs}) THEN (\{ts}) WHEN ((NOT (\{cs})) OR (\{w_cond})) THEN (\{es}) ELSE NULL END)"
+            "(CASE WHEN ((\{w_cond}) IS NOT TRUE) THEN NULL WHEN (\{cs}) THEN (\{ts}) ELSE (\{es}) END)"
           None => "(CASE WHEN (\{cs}) THEN (\{ts}) ELSE (\{es}) END)"
         }
       } else {
@@ -1865,7 +1750,25 @@ fn compile_query_expr_3vl_sql(
           buf.write_string(format_jsonb_build_value_sql(val_expr, v_sql))
         }
         buf.write_string(")")
-        buf.to_string()
+        let base = buf.to_string()
+        if attach_witnesses {
+          wrap_join_witness_3vl(
+            base,
+            build_branch_aware_join_witness_sql(
+              expr,
+              table_alias,
+              col_types,
+              param_slots,
+              join_chains,
+              join_entities,
+              is_filter_context,
+              visible_or_conds~,
+              join_visible_or_conds~,
+            ),
+          )
+        } else {
+          base
+        }
       }
     @ontology.Expr::InParam(expr=inner, param~) => {
       let es = compile_query_expr_3vl_sql(
@@ -2183,7 +2086,7 @@ fn compile_policy_expr_sql(
         onlyby_param_map~,
         strict_onlyby_map~,
       )
-      "(NOT COALESCE((\{si}), FALSE))"
+      "(NOT (\{si}))"
     }
     @ontology.PolicyExpr::Has(entity~, predicate~) => {
       let tbl = quote_pg_ident(entity)
