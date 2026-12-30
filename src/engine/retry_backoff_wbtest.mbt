@@ -110,8 +110,8 @@ test "m01_s1_retry_backoff_wbtest: bounds, zero-base skip, overflow safety, and 
     retry_base_delay_ms=0,
     retry_max_delay_ms=0,
   )
-  assert_eq(eng1.retry_base_delay_ms, 5)
-  assert_eq(eng1.retry_max_delay_ms, 100)
+  assert_eq(eng1.retry_base_delay_ms, 120)
+  assert_eq(eng1.retry_max_delay_ms, 4000)
   assert_eq(eng2.retry_base_delay_ms, 0)
   assert_eq(eng2.retry_max_delay_ms, 0)
 

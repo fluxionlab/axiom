@@ -547,8 +547,8 @@ pub fn Engine::new(
   driver : &@driver.DatabaseDriver,
   plan : @plan.CompiledPlan,
   max_retries~ : Int32 = 8,
-  retry_base_delay_ms~ : Int32 = 5,
-  retry_max_delay_ms~ : Int32 = 100,
+  retry_base_delay_ms~ : Int32 = 120,
+  retry_max_delay_ms~ : Int32 = 4000,
 ) -> Engine raise EngineError {
   if !(driver.dialect() is @driver.Dialect::Postgres) {
     let d_name = match driver.dialect() {
@@ -726,8 +726,8 @@ pub async fn Engine::open(
   driver : &@driver.DatabaseDriver,
   plan : @plan.CompiledPlan,
   max_retries~ : Int32 = 8,
-  retry_base_delay_ms~ : Int32 = 5,
-  retry_max_delay_ms~ : Int32 = 100,
+  retry_base_delay_ms~ : Int32 = 120,
+  retry_max_delay_ms~ : Int32 = 4000,
 ) -> Engine raise EngineError {
   let eng = Engine::new(
     driver,
