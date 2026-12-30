@@ -31,10 +31,10 @@ fn compile_err(mods : Array[@ontology.SchemaModule]) -> @plan.PlanError? {
 ///|
 test "plan: duplicate entity declaration is rejected" {
   let (a1, _, _) = @ontology.define_entity(W1, "Order", fn(m) {
-    m.fact_string("id")
+    m.fact_string("ext_id")
   })
   let (a2, _, _) = @ontology.define_entity(W2, "Order", fn(m) {
-    m.fact_string("id")
+    m.fact_string("ext_id")
   })
   let m1 = @ontology.SchemaModule::new("m1", entities=[a1.build_spec()])
   let m2 = @ontology.SchemaModule::new("m2", entities=[a2.build_spec()])
@@ -69,14 +69,14 @@ test "plan: derived column cycle rejected (Scenario 56) & multi-hop transitive c
   let (cart_auth, cart_ent, (_cid, total_col)) = @ontology.define_entity(
     W1,
     "Cart",
-    fn(m) { (m.fact_string("id"), m.derived_int("total")) },
+    fn(m) { (m.fact_string("ext_id"), m.derived_int("total")) },
   )
   let (line_auth, _line_ent, (_lid, cart_fk, units_col, price_col, amount_col)) = @ontology.define_entity(
     W2,
     "Line",
     fn(m) {
       (
-        m.fact_string("id"),
+        m.fact_string("ext_id"),
         m.fact_ref(cart_ent, "cart_id"),
         m.registered_int("units"),
         m.fact_int("price"),
@@ -126,7 +126,7 @@ test "plan: same_row_scalar rejects cross-row and cross-entity reads" {
     "Emp",
     fn(m) {
       (
-        m.fact_string("id"),
+        m.fact_string("ext_id"),
         m.registered_self_ref("mgr_id"),
         m.registered_string("name"),
         m.derived_string("forged_mgr"),
@@ -155,7 +155,7 @@ test "plan: Born in cascade SCC rejected (Scenario 57 & direct Born->Born)" {
   let (inv_auth, inv_ent, (id_col, cost_col)) = @ontology.define_entity(
     W1,
     "Invoice",
-    fn(m) { (m.fact_string("id"), m.fact_int("cost")) },
+    fn(m) { (m.fact_string("ext_id"), m.fact_int("cost")) },
   )
   let birth_inv = inv_auth.export_birth(
     "birth_inv",
@@ -542,7 +542,7 @@ test "plan: DeferredMutable unique is Many (Scenario 68), rejected as FK target 
     "Account",
     fn(m) {
       (
-        m.fact_string("id"),
+        m.fact_string("ext_id"),
         m.registered_string("code"),
         m.registered_int("val"),
       )
@@ -557,7 +557,7 @@ test "plan: DeferredMutable unique is Many (Scenario 68), rejected as FK target 
   let (g_auth, _, (_gid, tot_col)) = @ontology.define_entity(W2, "Summary", fn(
     m,
   ) {
-    (m.fact_string("id"), m.derived_int("tot"))
+    (m.fact_string("ext_id"), m.derived_int("tot"))
   })
   let d_tot = g_auth.define_derived(
     tot_col,
@@ -660,14 +660,14 @@ test "plan: schema-level is_batch rejects unordered batch (Scenario 01 & 72) and
   let (slot_auth, slot_ent, (_sid, taken_col)) = @ontology.define_entity(
     W1,
     "Slot",
-    fn(m) { (m.fact_string("id"), m.derived_int("taken")) },
+    fn(m) { (m.fact_string("ext_id"), m.derived_int("taken")) },
   )
   let (bk_auth, _, (bid, slot_fk, st_col)) = @ontology.define_entity(
     W2,
     "Booking",
     fn(m) {
       (
-        m.fact_string("id"),
+        m.fact_string("ext_id"),
         m.fact_ref(slot_ent, "slot_id"),
         m.state_col("state", states=["held", "declined"], initial_states=[
           "held", "declined",
@@ -798,7 +798,7 @@ test "plan: Check(buyer != seller) disambiguation positive (S20) & negative (S50
       "Deal",
       fn(m) {
         (
-          m.fact_string("id"),
+          m.fact_string("ext_id"),
           m.fact_string("buyer", nullable=nullable_parties),
           m.fact_string("seller", nullable=nullable_parties),
           m.state_col("state", states=["active", "cancelled"], initial_states=[
@@ -890,7 +890,7 @@ test "plan: SharedTransition exemptions (S11), cross-row d_clash rejection (S65)
     m,
   ) {
     (
-      m.fact_string("id"),
+      m.fact_string("ext_id"),
       m.registered_int("n"),
       m.state_col("state", states=["s0", "s1"], initial_states=["s0"]),
     )
@@ -1026,7 +1026,7 @@ test "plan: SharedTransition exemptions (S11), cross-row d_clash rejection (S65)
   let (grp_auth, _, (_gid, tot_col)) = @ontology.define_entity(W2, "Grp", fn(
     m,
   ) {
-    (m.fact_string("id"), m.derived_int("tot"))
+    (m.fact_string("ext_id"), m.derived_int("tot"))
   })
   let d_tot = grp_auth.define_derived(
     tot_col,
@@ -1091,7 +1091,7 @@ test "plan: dual-window SCC saturation catches overlapping 1:1 SCC entry (Scenar
   ) {
     (
       m.state_col("state", states=["s0", "s1"], initial_states=["s0"]),
-      m.fact_string("id"),
+      m.fact_string("ext_id"),
     )
   })
   let (b_auth, b_ent, (_afk, b_st)) = @ontology.define_entity(W2, "NodeB", fn(
@@ -1103,7 +1103,7 @@ test "plan: dual-window SCC saturation catches overlapping 1:1 SCC entry (Scenar
     )
   })
   let (d_auth, _, (_did, d_side)) = @ontology.define_entity(W3, "Deal", fn(m) {
-    (m.fact_string("id"), m.registered_string("side"))
+    (m.fact_string("ext_id"), m.registered_string("side"))
   })
   let tr_a = a_auth.export_transition(
     "a_s1",
@@ -1320,7 +1320,7 @@ test "plan: MatchUpFk(parent_ref_col), CauseColOrder, pure blind add (S08/S16), 
     "Parent",
     fn(m) {
       (
-        m.fact_string("id"),
+        m.fact_string("ext_id"),
         m.fact_string("code"),
         m.state_col("state", states=["unpaid", "paid"], initial_states=[
           "unpaid",
@@ -1340,7 +1340,7 @@ test "plan: MatchUpFk(parent_ref_col), CauseColOrder, pure blind add (S08/S16), 
     "Payment",
     fn(m) {
       (
-        m.fact_string("id"),
+        m.fact_string("ext_id"),
         m.fact_ref(p_ent, "parent_code", parent_ref_col="code"),
         m.fact_int("paid_seq"),
         m.state_col("state", states=["open", "paid"], initial_states=["open"]),
@@ -1466,7 +1466,7 @@ test "plan: isolation derivation, G_tbl SCC gates (multi-table + self-ref Lookup
   let (iso_auth, _, (_iid, hits_col)) = @ontology.define_entity(W1, "Counter", fn(
     m,
   ) {
-    (m.fact_string("id"), m.registered_int("hits"))
+    (m.fact_string("ext_id"), m.registered_int("hits"))
   })
   let tr_hit = iso_auth.export_transition(
     "inc_hits",
@@ -1526,7 +1526,7 @@ test "plan: isolation derivation, G_tbl SCC gates (multi-table + self-ref Lookup
     "Emp",
     fn(m) {
       (
-        m.fact_string("id"),
+        m.fact_string("ext_id"),
         m.registered_self_ref("mgr_id"),
         m.registered_string("name"),
         m.derived_string("mgr_name"),
@@ -1569,10 +1569,10 @@ test "plan: isolation derivation, G_tbl SCC gates (multi-table + self-ref Lookup
   assert_true(emp_plan.listing().contains("CompiledPlan Listing"))
 
   let (ta_auth, _, (_ta_id, ta_v)) = @ontology.define_entity(W3, "TabA", fn(m) {
-    (m.fact_string("id"), m.registered_int("v"))
+    (m.fact_string("ext_id"), m.registered_int("v"))
   })
   let (tb_auth, _, (_tb_id, tb_v)) = @ontology.define_entity(W4, "TabB", fn(m) {
-    (m.fact_string("id"), m.registered_int("v"))
+    (m.fact_string("ext_id"), m.registered_int("v"))
   })
   let tr_ta = ta_auth.export_transition(
     "copy_b",
@@ -1866,7 +1866,7 @@ test "plan: depth-2 multi-state tree SCC exact B_0=17 (Scenario 37) & multi-caus
     m,
   ) {
     (
-      m.fact_string("id"),
+      m.fact_string("ext_id"),
       m.fact_ref(u_ent, "buyer"),
       m.fact_ref(u_ent, "seller"),
       m.state_col("state", states=["open", "closed"], initial_states=["open"]),
@@ -1945,7 +1945,7 @@ test "plan: multi-table G_tbl cycle (bidirectional Lookup) & many-cause MatchUpF
     "EntA",
     fn(m) {
       (
-        m.fact_string("id"),
+        m.fact_string("ext_id"),
         m.registered_string("label"),
         m.derived_string("b_label"),
       )
@@ -1956,7 +1956,7 @@ test "plan: multi-table G_tbl cycle (bidirectional Lookup) & many-cause MatchUpF
     "EntB",
     fn(m) {
       (
-        m.fact_string("id"),
+        m.fact_string("ext_id"),
         m.registered_ref(a_ent, "a_id"),
         m.registered_string("label"),
         m.derived_string("a_label"),
@@ -2015,14 +2015,14 @@ test "plan: multi-table G_tbl cycle (bidirectional Lookup) & many-cause MatchUpF
   let (p_auth, p_ent, (_pid, p_last)) = @ontology.define_entity(W3, "Parent", fn(
     m,
   ) {
-    (m.fact_string("id"), m.registered_string("last_child"))
+    (m.fact_string("ext_id"), m.registered_string("last_child"))
   })
   let (c_auth, c_ent, (_cid, _pfk, c_st)) = @ontology.define_entity(
     W4,
     "Child",
     fn(m) {
       (
-        m.fact_string("id"),
+        m.fact_string("ext_id"),
         m.fact_ref(p_ent, "parent_id"),
         m.state_col("state", states=["s0", "s1"], initial_states=["s0"]),
       )
@@ -2077,7 +2077,7 @@ test "plan: multi-table G_tbl cycle (bidirectional Lookup) & many-cause MatchUpF
 test "plan: S35 figure-8 SCC, S48 single-cause multi-target, S63 cross-layer 1:1 SCC, SharedTransition guards, SymmetricUnique & Gate isolation" {
   // 1) SharedTransition rejecting external Param input, custom body override, and MatchBorn
   let (b_auth, _, (_bid, b_n)) = @ontology.define_entity(W1, "Box", fn(m) {
-    (m.fact_string("id"), m.registered_int("n"))
+    (m.fact_string("ext_id"), m.registered_int("n"))
   })
   let sh_ext = b_auth.export_shared_transition(
     "bad_param_shared",
@@ -2180,12 +2180,16 @@ test "plan: S35 figure-8 SCC, S48 single-cause multi-target, S63 cross-layer 1:1
   let (g_auth, g_ent, (_gid, g_sum)) = @ontology.define_entity(W2, "Grp", fn(
     m,
   ) {
-    (m.fact_string("id"), m.derived_int("sum_v"))
+    (m.fact_string("ext_id"), m.derived_int("sum_v"))
   })
   let (m_auth, _, (_mid, _gfk, m_v)) = @ontology.define_entity(W3, "Mem", fn(
     m,
   ) {
-    (m.fact_string("id"), m.fact_ref(g_ent, "grp_id"), m.registered_int("v"))
+    (
+      m.fact_string("ext_id"),
+      m.fact_ref(g_ent, "grp_id"),
+      m.registered_int("v"),
+    )
   })
   let d_sum = g_auth.define_derived(
     g_sum,
@@ -2233,7 +2237,7 @@ test "plan: S35 figure-8 SCC, S48 single-cause multi-target, S63 cross-layer 1:1
     "Pair",
     fn(m) {
       (
-        m.fact_string("id"),
+        m.fact_string("ext_id"),
         m.fact_string("u1"),
         m.fact_string("u2"),
         m.registered_int("bal"),
@@ -2395,7 +2399,7 @@ test "plan: S35 figure-8 SCC, S48 single-cause multi-target, S63 cross-layer 1:1
     m.state_col("state", states=["s0", "s1"], initial_states=["s0"])
   })
   let (c_out, _, (_oid, c_out_v)) = @ontology.define_entity(W4, "Sink", fn(m) {
-    (m.fact_string("id"), m.registered_string("v"))
+    (m.fact_string("ext_id"), m.registered_string("v"))
   })
   let tr_ca = c_a.export_transition(
     "ca1",
@@ -2499,14 +2503,16 @@ test "plan: DEF-C17-01 MatchKeyOrBorn fact_init_cols clash & no pure_add exempti
   let (slot_auth, slot_ent, (_sid, _cap, taken_col)) = @ontology.define_entity(
     W1,
     "AdvSlot",
-    fn(m) { (m.fact_string("id"), m.fact_int("cap"), m.derived_int("taken")) },
+    fn(m) {
+      (m.fact_string("ext_id"), m.fact_int("cap"), m.derived_int("taken"))
+    },
   )
   let (bk_auth, _, (_bid, slot_fk, qty_col)) = @ontology.define_entity(
     W2,
     "AdvBooking",
     fn(m) {
       (
-        m.fact_string("id"),
+        m.fact_string("ext_id"),
         m.fact_ref(slot_ent, "slot_id"),
         m.registered_int("qty"),
       )
@@ -2646,14 +2652,14 @@ test "plan: DEF-C17-02 isolation upgrades on cascade reads, cross-table gate, cr
   let (cfg_auth, _, (_cid, cfg_flag)) = @ontology.define_entity(
     W1,
     "AdvConfig",
-    fn(m) { (m.fact_string("id"), m.registered_bool("flag")) },
+    fn(m) { (m.fact_string("ext_id"), m.registered_bool("flag")) },
   )
   let (ord_auth, ord_ent, (_oid, ord_st)) = @ontology.define_entity(
     W2,
     "AdvOrder",
     fn(m) {
       (
-        m.fact_string("id"),
+        m.fact_string("ext_id"),
         m.state_col("state", states=["open", "paid", "closed"], initial_states=[
           "open",
         ]),
@@ -2663,7 +2669,7 @@ test "plan: DEF-C17-02 isolation upgrades on cascade reads, cross-table gate, cr
   let (aud_auth, _, (_aid, aud_note)) = @ontology.define_entity(
     W3,
     "AdvAudit",
-    fn(m) { (m.fact_string("id"), m.registered_string("note")) },
+    fn(m) { (m.fact_string("ext_id"), m.registered_string("note")) },
   )
   let tr_pay = ord_auth.export_transition(
     "pay",
@@ -2801,7 +2807,7 @@ test "plan: DEF-C17-02 isolation upgrades on cascade reads, cross-table gate, cr
     W4,
     "AdvScalar",
     fn(m) {
-      (m.fact_string("id"), m.registered_int("v"), m.derived_int("doubled"))
+      (m.fact_string("ext_id"), m.registered_int("v"), m.derived_int("doubled"))
     },
   )
   let d_dbl = it_auth.define_derived(
@@ -2949,7 +2955,7 @@ test "plan: DEF-C17-03 G_tbl entity_lock_order respects acyclic topological orde
   let (acc_auth, _, (_aid, acc_bal)) = @ontology.define_entity(W2, "Account", fn(
     m,
   ) {
-    (m.fact_string("id"), m.registered_int("bal"))
+    (m.fact_string("ext_id"), m.registered_int("bal"))
   })
   let tr_acc = acc_auth.export_transition(
     "credit",
@@ -2988,12 +2994,12 @@ test "plan: DEF-C17-03 G_tbl entity_lock_order respects acyclic topological orde
   let (slot_auth, slot_ent, (_sid, taken_col)) = @ontology.define_entity(
     W3,
     "Slot",
-    fn(m) { (m.fact_string("id"), m.derived_int("taken")) },
+    fn(m) { (m.fact_string("ext_id"), m.derived_int("taken")) },
   )
   let (bk_auth, _, (_bid, _sfk)) = @ontology.define_entity(W4, "Booking", fn(
     m,
   ) {
-    (m.fact_string("id"), m.fact_ref(slot_ent, "slot_id"))
+    (m.fact_string("ext_id"), m.fact_ref(slot_ent, "slot_id"))
   })
   let d_taken = slot_auth.define_derived(
     taken_col,
@@ -3029,7 +3035,9 @@ test "plan: DEF-C17-04 duplicate derived/col, DerivedRole FK in SCC, custom Stat
   let (i_auth, _, (_iid, v_col, d_col)) = @ontology.define_entity(
     W1,
     "AdvItem",
-    fn(m) { (m.fact_string("id"), m.registered_int("v"), m.derived_int("d")) },
+    fn(m) {
+      (m.fact_string("ext_id"), m.registered_int("v"), m.derived_int("d"))
+    },
   )
   let d1 = i_auth.define_derived(
     d_col,
@@ -3228,7 +3236,7 @@ test "plan: DEF-C17-04 duplicate derived/col, DerivedRole FK in SCC, custom Stat
   let (nb_auth, _, (_nbid, nb_v)) = @ontology.define_entity(W4, "NonBirthEnt", fn(
     m,
   ) {
-    (m.fact_string("id"), m.registered_int("v"))
+    (m.fact_string("ext_id"), m.registered_int("v"))
   })
   let tr_nb = nb_auth.export_transition(
     "upd_only",

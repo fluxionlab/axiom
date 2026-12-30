@@ -1127,65 +1127,654 @@ fn FlowAcc::bump_trigger(
 }
 
 ///|
-/// Propagates confidentiality label `eff_lbl` across Graph 1 `closure_map` from
-/// `(target_ent, src_col)` to every downstream derived column `dcol` (`DEF-C40-03`, `R3-C-02`):
+/// Builds the direct reverse Graph-1 adjacency map (`src_col -> direct derived dependents`)
+/// from `ctx.derived_defs` (matching `validate_and_build_graph1`, including KP row-existence
+/// edges) so `propagate_derived_privacy_flow` propagates confidentiality labels step-by-step
+/// across multi-hop derived chains (`#68`).
+fn build_derived_reverse_adj(
+  ctx : CompileCtx,
+) -> Map[@ontology.ColRef, Array[@ontology.ColRef]] {
+  let host_kp_cols : Map[String, Array[@ontology.ColRef]] = Map([])
+  for dcol, def in ctx.derived_defs {
+    match def {
+      @ontology.DerivedDef::KeyedProjection(..) =>
+        match host_kp_cols.get(dcol.entity) {
+          Some(arr) => arr.push(dcol)
+          None => host_kp_cols[dcol.entity] = [dcol]
+        }
+      _ => ()
+    }
+  }
+  let rev_adj : Map[@ontology.ColRef, Array[@ontology.ColRef]] = Map([])
+  let rev_seen : Map[(@ontology.ColRef, @ontology.ColRef), Bool] = Map([])
+  fn add_edge(src : @ontology.ColRef, dst : @ontology.ColRef) -> Unit {
+    let k = (src, dst)
+    if !rev_seen.contains(k) {
+      rev_seen[k] = true
+      match rev_adj.get(src) {
+        Some(arr) => arr.push(dst)
+        None => rev_adj[src] = [dst]
+      }
+    }
+  }
+  fn add_expr_edges(
+    expr : @ontology.Expr,
+    expr_ent : String,
+    dst : @ontology.ColRef,
+  ) -> Unit {
+    for cr in @ontology.extract_expr_reads(expr) {
+      add_edge(cr, dst)
+    }
+    if expr_uses_target_pk(expr) {
+      add_edge(@ontology.ColRef::new(expr_ent, "id"), dst)
+    }
+  }
+  fn add_kp_stream_edges(
+    s_ent : String,
+    key_cols : ReadOnlyArray[String],
+    value_expr : @ontology.Expr,
+    reducer : @ontology.ProjectionReducer?,
+    filter : @ontology.Expr?,
+    dst : @ontology.ColRef,
+  ) -> Unit {
+    for kc in key_cols {
+      add_edge(@ontology.ColRef::new(s_ent, kc), dst)
+    }
+    add_expr_edges(value_expr, s_ent, dst)
+    match reducer {
+      Some(@ontology.ProjectionReducer::Sum(re)) =>
+        add_expr_edges(re, s_ent, dst)
+      Some(@ontology.ProjectionReducer::Count) | None => ()
+    }
+    match filter {
+      Some(f) => add_expr_edges(f, s_ent, dst)
+      None => ()
+    }
+  }
+  for dcol, def in ctx.derived_defs {
+    match def {
+      @ontology.DerivedDef::SameRowScalar(expr~) =>
+        add_expr_edges(expr, dcol.entity, dcol)
+      @ontology.DerivedDef::GroupAggregate(
+        source_entity~,
+        group_by_fks~,
+        agg~,
+        filter~,
+      ) => {
+        for fk in group_by_fks {
+          add_edge(@ontology.ColRef::new(source_entity, fk.child_fk_col), dcol)
+          if fk.parent_ref_col != "id" {
+            add_edge(
+              @ontology.ColRef::new(dcol.entity, fk.parent_ref_col),
+              dcol,
+            )
+          }
+        }
+        match agg {
+          @ontology.AggOp::Count => ()
+          @ontology.AggOp::Sum(e)
+          | @ontology.AggOp::Average(expr=e, ..)
+          | @ontology.AggOp::Any(e)
+          | @ontology.AggOp::Every(e) => add_expr_edges(e, source_entity, dcol)
+          @ontology.AggOp::WeightedSum(value~, weight~) => {
+            add_expr_edges(value, source_entity, dcol)
+            add_expr_edges(weight, source_entity, dcol)
+          }
+        }
+        match filter {
+          Some(f) => add_expr_edges(f, source_entity, dcol)
+          None => ()
+        }
+        if source_entity != dcol.entity {
+          for kp_cr in host_kp_cols.get(source_entity).unwrap_or([]) {
+            add_edge(kp_cr, dcol)
+          }
+        }
+      }
+      @ontology.DerivedDef::Extremum(
+        source_entity~,
+        group_by_fks~,
+        order_col~,
+        value_col~,
+        filter~,
+        ..
+      ) => {
+        for fk in group_by_fks {
+          add_edge(@ontology.ColRef::new(source_entity, fk.child_fk_col), dcol)
+          if fk.parent_ref_col != "id" {
+            add_edge(
+              @ontology.ColRef::new(dcol.entity, fk.parent_ref_col),
+              dcol,
+            )
+          }
+        }
+        add_edge(@ontology.ColRef::new(source_entity, order_col), dcol)
+        add_edge(@ontology.ColRef::new(source_entity, value_col), dcol)
+        match filter {
+          Some(f) => add_expr_edges(f, source_entity, dcol)
+          None => ()
+        }
+        if source_entity != dcol.entity {
+          for kp_cr in host_kp_cols.get(source_entity).unwrap_or([]) {
+            add_edge(kp_cr, dcol)
+          }
+        }
+      }
+      @ontology.DerivedDef::Lookup(pointer_fk~, target_entity~, target_col~) => {
+        add_edge(
+          @ontology.ColRef::new(dcol.entity, pointer_fk.child_fk_col),
+          dcol,
+        )
+        add_edge(@ontology.ColRef::new(target_entity, target_col), dcol)
+        if pointer_fk.parent_ref_col != "id" {
+          add_edge(
+            @ontology.ColRef::new(target_entity, pointer_fk.parent_ref_col),
+            dcol,
+          )
+        }
+        if target_entity != dcol.entity {
+          for kp_cr in host_kp_cols.get(target_entity).unwrap_or([]) {
+            add_edge(kp_cr, dcol)
+          }
+        }
+      }
+      @ontology.DerivedDef::KeyedProjection(
+        source_entity~,
+        key_cols~,
+        value_expr~,
+        reducer~,
+        filter~,
+        extra_sources~,
+      ) => {
+        add_kp_stream_edges(
+          source_entity, key_cols, value_expr, reducer, filter, dcol,
+        )
+        if source_entity != dcol.entity {
+          for kp_cr in host_kp_cols.get(source_entity).unwrap_or([]) {
+            add_edge(kp_cr, dcol)
+          }
+        }
+        for es in extra_sources {
+          add_kp_stream_edges(
+            es.source_entity,
+            es.key_cols,
+            es.value_expr,
+            es.reducer,
+            es.filter,
+            dcol,
+          )
+          if es.source_entity != dcol.entity {
+            for kp_cr in host_kp_cols.get(es.source_entity).unwrap_or([]) {
+              add_edge(kp_cr, dcol)
+            }
+          }
+        }
+      }
+    }
+  }
+  for _, arr in rev_adj {
+    arr.sort()
+  }
+  rev_adj
+}
+
+///|
+/// Projects a column's confidentiality label onto its visibility dimension (`vis_level`) for
+/// intrinsic `DerivedDef` control-flow propagation (`#68`).
+/// - Respects per-interaction `declassified` opt-in;
+/// - Matches `graph1.mbt` O1 by exempting pure structural addressing keys (`group_by_fks` /
+///   `pointer_fk` / `key_cols`) that are `Public` `ImmutableRef` from `shows_cols`/`CountOnly`
+///   visibility inflation;
+/// - Projects to `vis_level` (`Secret`/`SecretPersonal` -> `2`, `shows_cols`-hidden/`CountOnly`
+///   -> `1`, publicly visible `Public`/`Personal` -> `0`) because `Personal` erasure-ownership
+///   attribution on derived columns is already enforced by Graph-1 O1, while observable `_version`
+///   and KP row-existence side channels depend on hidden confidentiality (`vis_level >= 1`).
+fn derived_col_vis_label(
+  ctx : CompileCtx,
+  all_policies : Array[@ontology.PolicySpec],
+  entity : String,
+  col : String,
+  declassified : Map[@ontology.ColRef, Bool],
+  is_addressing_key~ : Bool = false,
+) -> ConfLabel {
+  let cr = @ontology.ColRef::new(entity, col)
+  if declassified.contains(cr) {
+    return ConfLabel::bottom()
+  }
+  if is_addressing_key {
+    match ctx.columns.get(cr) {
+      Some(cdecl) =>
+        match (cdecl.role, cdecl.sensitivity) {
+          (
+            @ontology.ColumnRoleKind::ImmutableRef(..),
+            @ontology.FieldSensitivity::Public,
+          ) => return ConfLabel::bottom()
+          _ => ()
+        }
+      None => ()
+    }
+  }
+  ConfLabel::from_vis(col_vis_level(ctx, all_policies, entity, col))
+}
+
+///|
+/// Joins visibility confidentiality labels (`vis_level`) of all columns referenced by `expr`
+/// other than `trigger_cr` (or including `trigger_cr` when `include_trigger == true`).
+fn expr_other_cols_confidentiality_label(
+  ctx : CompileCtx,
+  all_policies : Array[@ontology.PolicySpec],
+  expr : @ontology.Expr,
+  trigger_cr : @ontology.ColRef,
+  include_trigger : Bool,
+  declassified : Map[@ontology.ColRef, Bool],
+  target_ent : String,
+) -> ConfLabel {
+  let mut lbl = ConfLabel::bottom()
+  for cr in @ontology.extract_expr_reads(expr) {
+    if include_trigger || cr != trigger_cr {
+      lbl = lbl.join(
+        derived_col_vis_label(
+          ctx,
+          all_policies,
+          cr.entity,
+          cr.col,
+          declassified,
+        ),
+      )
+    }
+  }
+  if expr_uses_target_pk(expr) {
+    let id_cr = @ontology.ColRef::new(target_ent, "id")
+    if include_trigger || id_cr != trigger_cr {
+      lbl = lbl.join(
+        derived_col_vis_label(ctx, all_policies, target_ent, "id", declassified),
+      )
+    }
+  }
+  lbl
+}
+
+///|
+/// Computes the intrinsic control-flow confidentiality label contributed by one Graph-1
+/// derivation step `trigger_cr -> dcol` (`#68`):
+/// - `GroupAggregate`: `filter`, `group_by_fks`, and cross-column confidential reads in `agg`;
+/// - `KeyedProjection`: `filter`, `key_cols`, and cross-column confidential reads in `value_expr` / `reducer`
+///   across primary & `extra_sources`;
+/// - `Extremum`: `filter`, `order_col`, and `group_by_fks`;
+/// - `Lookup`: `pointer_fk` (`child_fk_col` and non-`"id"` `parent_ref_col`);
+/// - `SameRowScalar`: cross-column confidential reads in `expr` (propagated to any downstream
+///   cross-entity derived column).
+fn derived_step_control_label(
+  ctx : CompileCtx,
+  all_policies : Array[@ontology.PolicySpec],
+  trigger_cr : @ontology.ColRef,
+  dcol : @ontology.ColRef,
+  op_kind : String,
+  declassified : Map[@ontology.ColRef, Bool],
+) -> ConfLabel {
+  let is_delete = op_kind == "deletes"
+  match ctx.derived_defs.get(dcol) {
+    None => ConfLabel::bottom()
+    Some(@ontology.DerivedDef::SameRowScalar(expr~)) =>
+      if is_delete || @ontology.extract_expr_reads(expr).contains(trigger_cr) {
+        expr_other_cols_confidentiality_label(
+          ctx,
+          all_policies,
+          expr,
+          trigger_cr,
+          is_delete,
+          declassified,
+          dcol.entity,
+        )
+      } else {
+        ConfLabel::bottom()
+      }
+    Some(
+      @ontology.DerivedDef::GroupAggregate(
+        source_entity~,
+        group_by_fks~,
+        agg~,
+        filter~,
+      ),
+    ) => {
+      let mut lbl = ConfLabel::bottom()
+      for fk in group_by_fks {
+        lbl = lbl.join(
+          derived_col_vis_label(
+            ctx,
+            all_policies,
+            source_entity,
+            fk.child_fk_col,
+            declassified,
+            is_addressing_key=true,
+          ),
+        )
+        if fk.parent_ref_col != "id" {
+          lbl = lbl.join(
+            derived_col_vis_label(
+              ctx,
+              all_policies,
+              dcol.entity,
+              fk.parent_ref_col,
+              declassified,
+              is_addressing_key=true,
+            ),
+          )
+        }
+      }
+      match filter {
+        Some(f) => {
+          let flbl = expr_confidentiality_label(
+            ctx,
+            all_policies,
+            f,
+            declassified,
+            target_ent=Some(source_entity),
+          )
+          lbl = lbl.join(ConfLabel::from_vis(flbl.vis_level))
+        }
+        None => ()
+      }
+      match agg {
+        @ontology.AggOp::Count => ()
+        @ontology.AggOp::Sum(e)
+        | @ontology.AggOp::Average(expr=e, ..)
+        | @ontology.AggOp::Any(e)
+        | @ontology.AggOp::Every(e) =>
+          if is_delete || @ontology.extract_expr_reads(e).contains(trigger_cr) {
+            lbl = lbl.join(
+              expr_other_cols_confidentiality_label(
+                ctx, all_policies, e, trigger_cr, is_delete, declassified, source_entity,
+              ),
+            )
+          }
+        @ontology.AggOp::WeightedSum(value~, weight~) =>
+          if is_delete ||
+            @ontology.extract_expr_reads(value).contains(trigger_cr) ||
+            @ontology.extract_expr_reads(weight).contains(trigger_cr) {
+            lbl = lbl.join(
+              expr_other_cols_confidentiality_label(
+                ctx, all_policies, value, trigger_cr, is_delete, declassified, source_entity,
+              ),
+            )
+            lbl = lbl.join(
+              expr_other_cols_confidentiality_label(
+                ctx, all_policies, weight, trigger_cr, is_delete, declassified, source_entity,
+              ),
+            )
+          }
+      }
+      lbl
+    }
+    Some(
+      @ontology.DerivedDef::Extremum(
+        source_entity~,
+        group_by_fks~,
+        order_col~,
+        filter~,
+        ..
+      ),
+    ) => {
+      let mut lbl = ConfLabel::bottom()
+      for fk in group_by_fks {
+        lbl = lbl.join(
+          derived_col_vis_label(
+            ctx,
+            all_policies,
+            source_entity,
+            fk.child_fk_col,
+            declassified,
+            is_addressing_key=true,
+          ),
+        )
+        if fk.parent_ref_col != "id" {
+          lbl = lbl.join(
+            derived_col_vis_label(
+              ctx,
+              all_policies,
+              dcol.entity,
+              fk.parent_ref_col,
+              declassified,
+              is_addressing_key=true,
+            ),
+          )
+        }
+      }
+      lbl = lbl.join(
+        derived_col_vis_label(
+          ctx, all_policies, source_entity, order_col, declassified,
+        ),
+      )
+      match filter {
+        Some(f) => {
+          let flbl = expr_confidentiality_label(
+            ctx,
+            all_policies,
+            f,
+            declassified,
+            target_ent=Some(source_entity),
+          )
+          lbl = lbl.join(ConfLabel::from_vis(flbl.vis_level))
+        }
+        None => ()
+      }
+      lbl
+    }
+    Some(@ontology.DerivedDef::Lookup(pointer_fk~, target_entity~, ..)) => {
+      let mut lbl = derived_col_vis_label(
+        ctx,
+        all_policies,
+        dcol.entity,
+        pointer_fk.child_fk_col,
+        declassified,
+        is_addressing_key=true,
+      )
+      if pointer_fk.parent_ref_col != "id" {
+        lbl = lbl.join(
+          derived_col_vis_label(
+            ctx,
+            all_policies,
+            target_entity,
+            pointer_fk.parent_ref_col,
+            declassified,
+            is_addressing_key=true,
+          ),
+        )
+      }
+      lbl
+    }
+    Some(
+      @ontology.DerivedDef::KeyedProjection(
+        source_entity~,
+        key_cols~,
+        value_expr~,
+        reducer~,
+        filter~,
+        extra_sources~,
+      ),
+    ) => {
+      let mut lbl = ConfLabel::bottom()
+      fn join_stream(
+        s_ent : String,
+        s_keys : ReadOnlyArray[String],
+        s_val : @ontology.Expr,
+        s_red : @ontology.ProjectionReducer?,
+        s_filt : @ontology.Expr?,
+      ) -> Unit {
+        for kc in s_keys {
+          if kc != "id" {
+            lbl = lbl.join(
+              derived_col_vis_label(
+                ctx,
+                all_policies,
+                s_ent,
+                kc,
+                declassified,
+                is_addressing_key=true,
+              ),
+            )
+          }
+        }
+        match s_filt {
+          Some(f) => {
+            let flbl = expr_confidentiality_label(
+              ctx,
+              all_policies,
+              f,
+              declassified,
+              target_ent=Some(s_ent),
+            )
+            lbl = lbl.join(ConfLabel::from_vis(flbl.vis_level))
+          }
+          None => ()
+        }
+        if s_ent == trigger_cr.entity {
+          if is_delete ||
+            @ontology.extract_expr_reads(s_val).contains(trigger_cr) {
+            lbl = lbl.join(
+              expr_other_cols_confidentiality_label(
+                ctx, all_policies, s_val, trigger_cr, is_delete, declassified, s_ent,
+              ),
+            )
+          }
+          match s_red {
+            Some(@ontology.ProjectionReducer::Sum(re)) =>
+              if is_delete ||
+                @ontology.extract_expr_reads(re).contains(trigger_cr) {
+                lbl = lbl.join(
+                  expr_other_cols_confidentiality_label(
+                    ctx, all_policies, re, trigger_cr, is_delete, declassified, s_ent,
+                  ),
+                )
+              }
+            Some(@ontology.ProjectionReducer::Count) | None => ()
+          }
+        }
+      }
+      join_stream(source_entity, key_cols, value_expr, reducer, filter)
+      for es in extra_sources {
+        join_stream(
+          es.source_entity,
+          es.key_cols,
+          es.value_expr,
+          es.reducer,
+          es.filter,
+        )
+      }
+      lbl
+    }
+  }
+}
+
+///|
+/// Propagates confidentiality label `eff_lbl` step-by-step across Graph 1 from
+/// `(target_ent, src_col)` to every downstream derived column `dcol` (`DEF-C40-03`, `R3-C-02`, `#68`):
+/// - At each direct Graph-1 edge `u -> dcol`, joins `derived_step_control_label(u -> dcol)`
+///   (`filter`, `group_by_fks`, `key_cols`, `order_col`, `pointer_fk`, cross-col exprs) into
+///   the propagated label and carries the joined label transitively to downstream derived columns;
 /// - Updates `acc.col_write_pc[dcol]` and `acc.entity_update_pc[dcol.entity]`;
 /// - Enforces derived column sensitivity/visibility monotonicity;
 /// - If `dcol` is a `KeyedProjection` derived column, also bumps `acc.entity_born_pc[dcol.entity]`
-///   and verifies `eff_lbl.flows_to(entity_existence_label(all_policies, dcol.entity))`;
-/// - For cross-entity `dcol.entity != target_ent` with `!eff_lbl.is_bottom()`, verifies
-///   `eff_lbl.flows_to(entity_version_label(ctx, all_policies, dcol.entity))`.
+///   and verifies `step_lbl.flows_to(entity_existence_label(all_policies, dcol.entity))`;
+/// - For cross-row / cross-entity derived columns (`dcol.entity != target_ent || !is_same_row_scalar`)
+///   with `!step_lbl.is_bottom()`, verifies `step_lbl.flows_to(entity_version_label(ctx, all_policies, dcol.entity))`.
 fn propagate_derived_privacy_flow(
   ctx : CompileCtx,
   all_policies : Array[@ontology.PolicySpec],
   closure_map : Map[@ontology.ColRef, Array[@ontology.ColRef]],
+  derived_rev_adj : Map[@ontology.ColRef, Array[@ontology.ColRef]],
   inter_name : String,
   decl_name : String,
   target_ent : String,
   src_col : String,
   eff_lbl : ConfLabel,
   op_kind : String,
+  declassified : Map[@ontology.ColRef, Bool],
   acc : FlowAcc,
 ) -> Unit raise PlanError {
   let src_cr = @ontology.ColRef::new(target_ent, src_col)
+  let reached_lbl : Map[@ontology.ColRef, ConfLabel] = Map([])
+  let queue : Array[(@ontology.ColRef, ConfLabel)] = [(src_cr, eff_lbl)]
+  let mut q_head : Int32 = 0
+  while q_head < queue.length() {
+    let (u_cr, in_lbl) = queue[q_head]
+    q_head = q_head + 1
+    for dcol in derived_rev_adj.get(u_cr).unwrap_or([]) {
+      let ctrl_lbl = derived_step_control_label(
+        ctx, all_policies, u_cr, dcol, op_kind, declassified,
+      )
+      let step_lbl = in_lbl.join(ctrl_lbl)
+      let merged_lbl = match reached_lbl.get(dcol) {
+        None => step_lbl
+        Some(prev) =>
+          if step_lbl.flows_to(prev) {
+            continue
+          } else {
+            prev.join(step_lbl)
+          }
+      }
+      reached_lbl[dcol] = merged_lbl
+      queue.push((dcol, merged_lbl))
+    }
+  }
+  // Defense-in-depth: ensure every node in precomputed `closure_map[src_cr]` is covered
   for dcol in closure_map.get(src_cr).unwrap_or([]) {
-    acc.bump_col(dcol, eff_lbl)
-    FlowAcc::bump_ent(acc.entity_update_pc, dcol.entity, eff_lbl)
+    if !reached_lbl.contains(dcol) {
+      let ctrl_lbl = derived_step_control_label(
+        ctx, all_policies, src_cr, dcol, op_kind, declassified,
+      )
+      reached_lbl[dcol] = eff_lbl.join(ctrl_lbl)
+    }
+  }
+  let ordered_dcols : Array[@ontology.ColRef] = []
+  for dcol, _ in reached_lbl {
+    ordered_dcols.push(dcol)
+  }
+  ordered_dcols.sort()
+  for dcol in ordered_dcols {
+    let step_lbl = reached_lbl[dcol]
+    acc.bump_col(dcol, step_lbl)
+    FlowAcc::bump_ent(acc.entity_update_pc, dcol.entity, step_lbl)
     let d_lbl = target_col_confidentiality_label(
       ctx,
       all_policies,
       dcol.entity,
       dcol.col,
     )
-    if eff_lbl.vis_level > d_lbl.vis_level ||
-      (eff_lbl.owners.length() > 0 && d_lbl.owners.length() == 0) {
+    if step_lbl.vis_level > d_lbl.vis_level ||
+      (step_lbl.owners.length() > 0 && d_lbl.owners.length() == 0) {
       raise PlanError::ImplicitConfidentialControlFlowLeak(
         interaction=inter_name,
-        reason="decl '\{decl_name}' \{op_kind} '\{target_ent}.\{src_col}' (L=\{eff_lbl.describe()}) flowing via Graph 1 into derived column '\{dcol.entity}.\{dcol.col}' (\{d_lbl.describe()})",
+        reason="decl '\{decl_name}' \{op_kind} '\{target_ent}.\{src_col}' (L=\{step_lbl.describe()}) flowing via Graph 1 into derived column '\{dcol.entity}.\{dcol.col}' (\{d_lbl.describe()})",
       )
     }
     let is_kp = match ctx.derived_defs.get(dcol) {
       Some(@ontology.DerivedDef::KeyedProjection(..)) => true
       _ => false
     }
+    let is_same_row_scalar = match ctx.derived_defs.get(dcol) {
+      Some(@ontology.DerivedDef::SameRowScalar(..)) => true
+      _ => false
+    }
     if is_kp {
-      FlowAcc::bump_ent(acc.entity_born_pc, dcol.entity, eff_lbl)
-      if !eff_lbl.is_bottom() {
+      FlowAcc::bump_ent(acc.entity_born_pc, dcol.entity, step_lbl)
+      if !step_lbl.is_bottom() {
         let kp_exist_lbl = entity_existence_label(all_policies, dcol.entity)
-        if !eff_lbl.flows_to(kp_exist_lbl) {
+        if !step_lbl.flows_to(kp_exist_lbl) {
           raise PlanError::ImplicitConfidentialControlFlowLeak(
             interaction=inter_name,
-            reason="decl '\{decl_name}' \{op_kind} '\{target_ent}.\{src_col}' (L=\{eff_lbl.describe()}) flowing via Graph 1 into KeyedProjection host '\{dcol.entity}' (existence label \{kp_exist_lbl.describe()})",
+            reason="decl '\{decl_name}' \{op_kind} '\{target_ent}.\{src_col}' (L=\{step_lbl.describe()}) flowing via Graph 1 into KeyedProjection host '\{dcol.entity}' (existence label \{kp_exist_lbl.describe()})",
           )
         }
       }
     }
-    if dcol.entity != target_ent && !eff_lbl.is_bottom() {
+    if (dcol.entity != target_ent || !is_same_row_scalar) &&
+      !step_lbl.is_bottom() {
       let host_ver_lbl = entity_version_label(ctx, all_policies, dcol.entity)
-      if !eff_lbl.flows_to(host_ver_lbl) {
+      if !step_lbl.flows_to(host_ver_lbl) {
         raise PlanError::ImplicitConfidentialControlFlowLeak(
           interaction=inter_name,
-          reason="decl '\{decl_name}' \{op_kind} '\{target_ent}.\{src_col}' (L=\{eff_lbl.describe()}) flowing via Graph 1 into cross-entity derived column '\{dcol.entity}.\{dcol.col}', leaking observable _version on '\{dcol.entity}' (\{host_ver_lbl.describe()})",
+          reason="decl '\{decl_name}' \{op_kind} '\{target_ent}.\{src_col}' (L=\{step_lbl.describe()}) flowing via Graph 1 into cross-entity derived column '\{dcol.entity}.\{dcol.col}', leaking observable _version on '\{dcol.entity}' (\{host_ver_lbl.describe()})",
         )
       }
     }
@@ -1205,6 +1794,7 @@ fn check_stmt_privacy_flow(
   ctx : CompileCtx,
   all_policies : Array[@ontology.PolicySpec],
   closure_map : Map[@ontology.ColRef, Array[@ontology.ColRef]],
+  derived_rev_adj : Map[@ontology.ColRef, Array[@ontology.ColRef]],
   inter_name : String,
   decl_name : String,
   target_ent : String,
@@ -1260,8 +1850,8 @@ fn check_stmt_privacy_flow(
       let id_cr = @ontology.ColRef::new(target_ent, "id")
       acc.bump_col(id_cr, pc)
       propagate_derived_privacy_flow(
-        ctx, all_policies, closure_map, inter_name, decl_name, target_ent, "id",
-        pc, "deletes", acc,
+        ctx, all_policies, closure_map, derived_rev_adj, inter_name, decl_name, target_ent,
+        "id", pc, "deletes", declassified, acc,
       )
       match ctx.entities.get(target_ent) {
         Some(ent_spec) =>
@@ -1287,12 +1877,14 @@ fn check_stmt_privacy_flow(
                   ctx,
                   all_policies,
                   closure_map,
+                  derived_rev_adj,
                   inter_name,
                   decl_name,
                   target_ent,
                   c.name,
                   pc,
                   "deletes",
+                  declassified,
                   acc,
                 )
               }
@@ -1318,8 +1910,8 @@ fn check_stmt_privacy_flow(
         let id_cr = @ontology.ColRef::new(target_ent, "id")
         acc.bump_col(id_cr, pc)
         propagate_derived_privacy_flow(
-          ctx, all_policies, closure_map, inter_name, decl_name, target_ent, "id",
-          pc, "creates", acc,
+          ctx, all_policies, closure_map, derived_rev_adj, inter_name, decl_name,
+          target_ent, "id", pc, "creates", declassified, acc,
         )
       }
       if patches.length() == 0 {
@@ -1379,18 +1971,20 @@ fn check_stmt_privacy_flow(
             reason="decl '\{decl_name}' writes to '\{target_ent}.\{p.col()}' (\{tgt_lbl.describe()}) with L_pc=\{pc.describe()} ⊔ L_rhs=\{rhs_lbl.describe()} = \{eff_lbl.describe()} without explicit declassification",
           )
         }
-        // `DEF-C40-03` + `R3-C-02`: Propagate `eff_lbl` across Graph 1 transitive closure `F(w)`
+        // `DEF-C40-03` + `R3-C-02` + `#68`: Propagate `eff_lbl` across Graph 1 transitive closure `F(w)`
         // into derived columns, cross-entity `entity_update_pc` / KP `entity_born_pc` / `_version`.
         propagate_derived_privacy_flow(
           ctx,
           all_policies,
           closure_map,
+          derived_rev_adj,
           inter_name,
           decl_name,
           target_ent,
           p.col(),
           eff_lbl,
           "writes",
+          declassified,
           acc,
         )
         // Check literal state write via Set(LitString(st)) on a state column
@@ -1440,14 +2034,14 @@ fn check_stmt_privacy_flow(
         }
       }
       check_stmt_privacy_flow(
-        ctx, all_policies, closure_map, inter_name, decl_name, target_ent, can_born,
-        can_update, row_selection_is_conditional, then_branch, next_pc, declassified,
-        arg_field_lbl, cause_ctx, acc,
+        ctx, all_policies, closure_map, derived_rev_adj, inter_name, decl_name, target_ent,
+        can_born, can_update, row_selection_is_conditional, then_branch, next_pc,
+        declassified, arg_field_lbl, cause_ctx, acc,
       )
       check_stmt_privacy_flow(
-        ctx, all_policies, closure_map, inter_name, decl_name, target_ent, can_born,
-        can_update, row_selection_is_conditional, else_branch, next_pc, declassified,
-        arg_field_lbl, cause_ctx, acc,
+        ctx, all_policies, closure_map, derived_rev_adj, inter_name, decl_name, target_ent,
+        can_born, can_update, row_selection_is_conditional, else_branch, next_pc,
+        declassified, arg_field_lbl, cause_ctx, acc,
       )
     }
     @ontology.TransitionStmt::KeyOrBornBranch(on_born~, on_existing~) => {
@@ -1468,13 +2062,13 @@ fn check_stmt_privacy_flow(
       let branch_cond_sel = row_selection_is_conditional ||
         !exist_id_lbl.is_bottom()
       check_stmt_privacy_flow(
-        ctx, all_policies, closure_map, inter_name, decl_name, target_ent, true,
-        false, branch_cond_sel, on_born, branch_pc, declassified, arg_field_lbl,
+        ctx, all_policies, closure_map, derived_rev_adj, inter_name, decl_name, target_ent,
+        true, false, branch_cond_sel, on_born, branch_pc, declassified, arg_field_lbl,
         cause_ctx, acc,
       )
       check_stmt_privacy_flow(
-        ctx, all_policies, closure_map, inter_name, decl_name, target_ent, false,
-        true, branch_cond_sel, on_existing, branch_pc, declassified, arg_field_lbl,
+        ctx, all_policies, closure_map, derived_rev_adj, inter_name, decl_name, target_ent,
+        false, true, branch_cond_sel, on_existing, branch_pc, declassified, arg_field_lbl,
         cause_ctx, acc,
       )
     }
@@ -1835,6 +2429,7 @@ fn validate_all_interactions_privacy_flow(
   all_timers : Array[@ontology.TimerDecl],
   all_external_processes : Array[@ontology.ExternalProcessDecl],
 ) -> Unit raise PlanError {
+  let derived_rev_adj = build_derived_reverse_adj(ctx)
   // Index cascade rules by cause trigger node for fixed-point label propagation
   let rules_by_trigger : Map[TriggerNode, Array[@ontology.CascadeRuleDecl]] = Map([],
   )
@@ -2038,6 +2633,7 @@ fn validate_all_interactions_privacy_flow(
         ctx,
         all_policies,
         closure_map,
+        derived_rev_adj,
         inter.name,
         act.name(),
         act.target_ent(),
@@ -2145,6 +2741,7 @@ fn validate_all_interactions_privacy_flow(
             ctx,
             all_policies,
             closure_map,
+            derived_rev_adj,
             inter.name,
             r.name(),
             r.target_ent(),
@@ -3782,6 +4379,7 @@ fn build_subject_erasure_plans(
     })
 
     // Simple cycle-free DFS enumerating all 1-hop & multi-hop descendant paths to `subj`
+    // (including 1+-hop self-referential paths starting at `subj`, never 0-hop root paths, `#67`).
     let desc_paths_raw : Array[(String, String, ReadOnlyArray[SubjectPathHop])] = []
     let desc_seen : Map[String, Bool] = Map([])
     fn record_desc_path(hops : Array[SubjectPathHop]) -> Unit {
@@ -3789,18 +4387,15 @@ fn build_subject_erasure_plans(
         return
       }
       let start_e = hops[0].from_entity
-      if start_e == subj {
-        return
-      }
       let pkey = "\{start_e}|\{encode_subject_path_key(hops)}"
       if !desc_seen.contains(pkey) {
         desc_seen[pkey] = true
         desc_paths_raw.push((start_e, pkey, ReadOnlyArray::from_array(hops)))
       }
     }
-    // Always include all declared `targets` paths (covering any custom last-hop Personal path)
+    // Always include all declared `targets` paths with >= 1 hop (covering any custom last-hop or self-referential Personal path)
     for tgt in targets {
-      if tgt.entity != subj && tgt.path_hops.length() > 0 {
+      if tgt.path_hops.length() > 0 {
         let copy : Array[SubjectPathHop] = []
         for h in tgt.path_hops {
           copy.push(h)
@@ -3845,9 +4440,6 @@ fn build_subject_erasure_plans(
       }
     }
     for ent_name in ctx.entity_names {
-      if ent_name == subj {
-        continue
-      }
       let visited : Map[String, Bool] = Map([(ent_name, true)])
       let cur_path : Array[SubjectPathHop] = []
       dfs_desc_paths(ent_name, visited, cur_path)

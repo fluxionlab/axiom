@@ -256,6 +256,17 @@ fn is_array_param_type(ty : @ontology.ColumnValueType) -> Bool {
 }
 
 ///|
+fn is_reserved_system_column_name(name : String) -> Bool {
+  name == "id" ||
+  name == "_version" ||
+  name == "_erased" ||
+  name == "_kp_multiplicity" ||
+  name.has_prefix("_timer_") ||
+  name.has_prefix("_ep_fence_") ||
+  name.has_prefix("_acc_")
+}
+
+///|
 fn is_partial_unique_scalar_col_type(ty : @ontology.ColumnValueType) -> Bool {
   match ty {
     @ontology.ColumnValueType::Text
@@ -467,6 +478,7 @@ fn validate_write_expr(
   target_ent : String,
   decl_name : String,
   param_types~ : Map[String, @ontology.ColumnValueType] = Map([]),
+  validate_params~ : Bool = true,
 ) -> Unit raise PlanError {
   match expr {
     @ontology.Expr::LitInt(_)
@@ -480,13 +492,15 @@ fn validate_write_expr(
     | @ontology.Expr::CallerId
     | @ontology.Expr::NowMs => ()
     @ontology.Expr::Param(p) =>
-      match param_types.get(p) {
-        Some(ty) if is_array_param_type(ty) =>
-          raise PlanError::InvalidCauseTrigger(
-            decl=decl_name,
-            reason="array parameter '\{p}' can only be used inside InParam or NotInParam",
-          )
-        _ => ()
+      if validate_params {
+        match param_types.get(p) {
+          Some(ty) if is_array_param_type(ty) =>
+            raise PlanError::InvalidCauseTrigger(
+              decl=decl_name,
+              reason="array parameter '\{p}' can only be used inside InParam or NotInParam",
+            )
+          _ => ()
+        }
       }
     @ontology.Expr::TargetCol(entity~, col~) => {
       if entity != target_ent {
@@ -561,6 +575,7 @@ fn validate_write_expr(
         target_ent,
         decl_name,
         param_types~,
+        validate_params~,
       )
     }
     @ontology.Expr::Unary(_, inner) =>
@@ -572,6 +587,7 @@ fn validate_write_expr(
         target_ent,
         decl_name,
         param_types~,
+        validate_params~,
       )
     @ontology.Expr::Binary(_, lhs, rhs) => {
       validate_write_expr(
@@ -582,6 +598,7 @@ fn validate_write_expr(
         target_ent,
         decl_name,
         param_types~,
+        validate_params~,
       )
       validate_write_expr(
         ctx,
@@ -591,6 +608,7 @@ fn validate_write_expr(
         target_ent,
         decl_name,
         param_types~,
+        validate_params~,
       )
     }
     @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
@@ -602,6 +620,7 @@ fn validate_write_expr(
         target_ent,
         decl_name,
         param_types~,
+        validate_params~,
       )
       validate_write_expr(
         ctx,
@@ -611,6 +630,7 @@ fn validate_write_expr(
         target_ent,
         decl_name,
         param_types~,
+        validate_params~,
       )
       validate_write_expr(
         ctx,
@@ -620,6 +640,7 @@ fn validate_write_expr(
         target_ent,
         decl_name,
         param_types~,
+        validate_params~,
       )
     }
     @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
@@ -631,6 +652,7 @@ fn validate_write_expr(
         target_ent,
         decl_name,
         param_types~,
+        validate_params~,
       )
       validate_write_expr(
         ctx,
@@ -640,6 +662,7 @@ fn validate_write_expr(
         target_ent,
         decl_name,
         param_types~,
+        validate_params~,
       )
     }
     @ontology.Expr::RoundDiv(lhs~, rhs~, out_scale~, ..) => {
@@ -656,6 +679,7 @@ fn validate_write_expr(
         target_ent,
         decl_name,
         param_types~,
+        validate_params~,
       )
       validate_write_expr(
         ctx,
@@ -665,6 +689,7 @@ fn validate_write_expr(
         target_ent,
         decl_name,
         param_types~,
+        validate_params~,
       )
     }
     @ontology.Expr::JsonObject(fields~) => {
@@ -682,6 +707,7 @@ fn validate_write_expr(
           target_ent,
           decl_name,
           param_types~,
+          validate_params~,
         )
       }
     }
@@ -694,12 +720,22 @@ fn validate_write_expr(
         target_ent,
         decl_name,
         param_types~,
+        validate_params~,
       )
-      match
-        check_in_param_types(ctx, "InParam", inner, param, param_types, Map([])) {
-        Some(reason) =>
-          raise PlanError::InvalidCauseTrigger(decl=decl_name, reason~)
-        None => ()
+      if validate_params {
+        match
+          check_in_param_types(
+            ctx,
+            "InParam",
+            inner,
+            param,
+            param_types,
+            Map([]),
+          ) {
+          Some(reason) =>
+            raise PlanError::InvalidCauseTrigger(decl=decl_name, reason~)
+          None => ()
+        }
       }
     }
     @ontology.Expr::NotInParam(expr=inner, param~) => {
@@ -711,19 +747,22 @@ fn validate_write_expr(
         target_ent,
         decl_name,
         param_types~,
+        validate_params~,
       )
-      match
-        check_in_param_types(
-          ctx,
-          "NotInParam",
-          inner,
-          param,
-          param_types,
-          Map([]),
-        ) {
-        Some(reason) =>
-          raise PlanError::InvalidCauseTrigger(decl=decl_name, reason~)
-        None => ()
+      if validate_params {
+        match
+          check_in_param_types(
+            ctx,
+            "NotInParam",
+            inner,
+            param,
+            param_types,
+            Map([]),
+          ) {
+          Some(reason) =>
+            raise PlanError::InvalidCauseTrigger(decl=decl_name, reason~)
+          None => ()
+        }
       }
     }
     @ontology.Expr::StartsWith(expr=inner, prefix~) => {
@@ -735,6 +774,7 @@ fn validate_write_expr(
         target_ent,
         decl_name,
         param_types~,
+        validate_params~,
       )
       validate_write_expr(
         ctx,
@@ -744,6 +784,7 @@ fn validate_write_expr(
         target_ent,
         decl_name,
         param_types~,
+        validate_params~,
       )
       match check_starts_with_types(ctx, inner, prefix, param_types, Map([])) {
         Some(reason) =>
@@ -1052,6 +1093,7 @@ fn validate_write_stmt(
   written_state_cols_seen : Map[String, Bool],
   written_state_cols : Array[String],
   param_types~ : Map[String, @ontology.ColumnValueType] = Map([]),
+  validate_params~ : Bool = true,
 ) -> Unit raise PlanError {
   match stmt {
     @ontology.TransitionStmt::Skip | @ontology.TransitionStmt::Refuse(..) => ()
@@ -1090,6 +1132,7 @@ fn validate_write_stmt(
               target_ent,
               decl_name,
               param_types~,
+              validate_params~,
             )
             if is_st_col {
               if !written_state_cols_seen.contains(p.col()) {
@@ -1132,6 +1175,7 @@ fn validate_write_stmt(
               target_ent,
               decl_name,
               param_types~,
+              validate_params~,
             )
           @ontology.FieldPatchKind::SetState(state~) =>
             if is_st_col {
@@ -1171,6 +1215,7 @@ fn validate_write_stmt(
         target_ent,
         decl_name,
         param_types~,
+        validate_params~,
       )
       validate_write_stmt(
         ctx,
@@ -1187,6 +1232,7 @@ fn validate_write_stmt(
         written_state_cols_seen,
         written_state_cols,
         param_types~,
+        validate_params~,
       )
       validate_write_stmt(
         ctx,
@@ -1203,6 +1249,7 @@ fn validate_write_stmt(
         written_state_cols_seen,
         written_state_cols,
         param_types~,
+        validate_params~,
       )
     }
     @ontology.TransitionStmt::KeyOrBornBranch(on_born~, on_existing~) => {
@@ -1221,6 +1268,7 @@ fn validate_write_stmt(
         written_state_cols_seen,
         written_state_cols,
         param_types~,
+        validate_params~,
       )
       validate_write_stmt(
         ctx,
@@ -1237,9 +1285,172 @@ fn validate_write_stmt(
         written_state_cols_seen,
         written_state_cols,
         param_types~,
+        validate_params~,
       )
     }
   }
+}
+
+///|
+fn validate_stmt_expr_params(
+  ctx : CompileCtx,
+  stmt : @ontology.TransitionStmt,
+  cause_ent : String,
+  target_ent : String,
+  decl_name : String,
+  param_types : Map[String, @ontology.ColumnValueType],
+) -> Unit raise PlanError {
+  match stmt {
+    @ontology.TransitionStmt::Skip
+    | @ontology.TransitionStmt::Refuse(..)
+    | @ontology.TransitionStmt::Delete(_) => ()
+    @ontology.TransitionStmt::Patch(patches) =>
+      for p in patches {
+        match p.kind() {
+          @ontology.FieldPatchKind::Set(expr~, ..) =>
+            validate_write_expr(
+              ctx,
+              expr,
+              false,
+              cause_ent,
+              target_ent,
+              decl_name,
+              param_types~,
+              validate_params=true,
+            )
+          @ontology.FieldPatchKind::AddDelta(delta~) =>
+            validate_write_expr(
+              ctx,
+              delta,
+              false,
+              cause_ent,
+              target_ent,
+              decl_name,
+              param_types~,
+              validate_params=true,
+            )
+          @ontology.FieldPatchKind::SetState(..) => ()
+        }
+      }
+    @ontology.TransitionStmt::Branch(cond~, then_branch~, else_branch~) => {
+      validate_write_expr(
+        ctx,
+        cond,
+        false,
+        cause_ent,
+        target_ent,
+        decl_name,
+        param_types~,
+        validate_params=true,
+      )
+      validate_stmt_expr_params(
+        ctx, then_branch, cause_ent, target_ent, decl_name, param_types,
+      )
+      validate_stmt_expr_params(
+        ctx, else_branch, cause_ent, target_ent, decl_name, param_types,
+      )
+    }
+    @ontology.TransitionStmt::KeyOrBornBranch(on_born~, on_existing~) => {
+      validate_stmt_expr_params(
+        ctx, on_born, cause_ent, target_ent, decl_name, param_types,
+      )
+      validate_stmt_expr_params(
+        ctx, on_existing, cause_ent, target_ent, decl_name, param_types,
+      )
+    }
+  }
+}
+
+///|
+fn validate_cascade_rule_params(
+  ctx : CompileCtx,
+  rule : @ontology.CascadeRuleDecl,
+  decl_label : String,
+  param_types : Map[String, @ontology.ColumnValueType],
+) -> Unit raise PlanError {
+  let cause_ent = rule.cause_ent()
+  let target_ent = rule.target_ent()
+  match rule.match_spec() {
+    @ontology.MatchSpec::MatchByColEq(scalar~, extra_filter~, ..) => {
+      match scalar {
+        @ontology.ScalarRef::ParamScalar(p) =>
+          match param_types.get(p) {
+            Some(vt) =>
+              if is_array_param_type(vt) {
+                raise PlanError::InvalidCauseTrigger(
+                  decl=decl_label,
+                  reason="MatchByColEq ParamScalar '\{p}' cannot use array parameter type (only allowed in InParam/NotInParam)",
+                )
+              }
+            None => ()
+          }
+        _ => ()
+      }
+      match extra_filter {
+        Some(ef) =>
+          validate_write_expr(
+            ctx,
+            ef,
+            false,
+            cause_ent,
+            target_ent,
+            decl_label,
+            param_types~,
+            validate_params=true,
+          )
+        None => ()
+      }
+    }
+    @ontology.MatchSpec::MatchBorn(id_expr~)
+    | @ontology.MatchSpec::MatchKeyOrBorn(id_expr~) =>
+      validate_write_expr(
+        ctx,
+        id_expr,
+        false,
+        cause_ent,
+        target_ent,
+        decl_label,
+        param_types~,
+        validate_params=true,
+      )
+    _ => ()
+  }
+  match rule.order() {
+    Some(@ontology.OrderSpec::ArgOrder(expr~)) =>
+      validate_write_expr(
+        ctx,
+        expr,
+        false,
+        cause_ent,
+        target_ent,
+        decl_label,
+        param_types~,
+        validate_params=true,
+      )
+    _ => ()
+  }
+  match rule.param_expr() {
+    Some(pe) =>
+      validate_write_expr(
+        ctx,
+        pe,
+        false,
+        cause_ent,
+        target_ent,
+        decl_label,
+        param_types~,
+        validate_params=true,
+      )
+    None => ()
+  }
+  validate_stmt_expr_params(
+    ctx,
+    rule.body(),
+    cause_ent,
+    target_ent,
+    decl_label,
+    param_types,
+  )
 }
 
 ///|
@@ -1526,6 +1737,7 @@ fn normalize_and_validate_decl(
             target_ent,
             name,
             param_types~,
+            validate_params=is_action,
           )
         None => ()
       }
@@ -1540,6 +1752,7 @@ fn normalize_and_validate_decl(
         target_ent,
         name,
         param_types~,
+        validate_params=is_action,
       )
     _ => ()
   }
@@ -1553,6 +1766,7 @@ fn normalize_and_validate_decl(
         target_ent,
         name,
         param_types~,
+        validate_params=is_action,
       )
     _ => ()
   }
@@ -1566,6 +1780,7 @@ fn normalize_and_validate_decl(
         target_ent,
         name,
         param_types~,
+        validate_params=is_action,
       )
     None => ()
   }
@@ -1580,7 +1795,7 @@ fn normalize_and_validate_decl(
     body,
     is_action,
     is_key_or_born,
-    is_pure_born,
+    is_pure_born || is_key_or_born,
     !is_pure_born && !is_key_or_born,
     target_spec.owner_id(),
     cause_ent,
@@ -1590,6 +1805,7 @@ fn normalize_and_validate_decl(
     written_state_cols_seen,
     written_state_cols,
     param_types~,
+    validate_params=is_action,
   )
   let effects = @ontology.extract_body_effects(
     target_spec.owner_id(),
@@ -2218,6 +2434,12 @@ pub fn compile_modules(
         })
       }
       for c in ent.columns() {
+        if is_reserved_system_column_name(c.name) {
+          raise PlanError::InvalidCauseTrigger(
+            decl="entity:\{ent.name()}.\{c.name}",
+            reason="column name '\{c.name}' on entity '\{ent.name()}' is reserved by the engine (id, _version, _erased, _kp_multiplicity, _timer_*, _ep_fence_*, _acc_*)",
+          )
+        }
         let cr = @ontology.ColRef::new(ent.name(), c.name)
         if ctx.columns.contains(cr) {
           raise PlanError::DuplicateColumnDeclaration(
@@ -2487,13 +2709,16 @@ pub fn compile_modules(
   // Pass 1: Normalize and validate all CascadeRuleDecls and Interaction ActionDecls.
   let shared_tag_registry : Map[Int32, (String?, String?)] = Map([])
   let norm_rules : Array[NormDecl] = []
+  let rule_by_uid : Map[String, @ontology.CascadeRuleDecl] = Map([])
   let all_norm_decls : Array[NormDecl] = []
 
   for r_idx = 0; r_idx < ctx.all_rules.length(); r_idx = r_idx + 1 {
     let r = ctx.all_rules[r_idx]
+    let uid = "rule:\{r_idx}:\{r.name()}"
+    rule_by_uid[uid] = r
     let nr = normalize_and_validate_decl(
       ctx,
-      "rule:\{r_idx}:\{r.name()}",
+      uid,
       r.name(),
       false,
       r.cause_ent(),
@@ -2729,28 +2954,22 @@ pub fn compile_modules(
       cascade_graph_base.max_layers,
       closure_map,
     )
-    // `R3-A-07`: Validate reachable cascade rules' MatchByColEq(ParamScalar) against this interaction's param types.
+    // `R3-A-07` & Issue #74: Validate reachable cascade rules' MatchByColEq(ParamScalar),
+    // match_spec expressions, order, param_expr, and body expressions against this interaction's param types.
     let inter_pt : Map[String, @ontology.ColumnValueType] = Map([])
     for p in ctx.all_interactions[i_idx].params {
       inter_pt[p.name] = p.value_type
     }
     for rr in reach_rules {
-      match rr.match_spec {
-        @ontology.MatchSpec::MatchByColEq(
-          scalar=@ontology.ScalarRef::ParamScalar(p),
-          ..
-        ) =>
-          match inter_pt.get(p) {
-            Some(vt) =>
-              if is_array_param_type(vt) {
-                raise PlanError::InvalidCauseTrigger(
-                  decl="\{ctx.all_interactions[i_idx].name}:\{rr.name}",
-                  reason="MatchByColEq ParamScalar '\{p}' cannot use array parameter type (only allowed in InParam/NotInParam)",
-                )
-              }
-            None => ()
-          }
-        _ => ()
+      match rule_by_uid.get(rr.uid) {
+        Some(rule) =>
+          validate_cascade_rule_params(
+            ctx,
+            rule,
+            "\{ctx.all_interactions[i_idx].name}:\{rr.name}",
+            inter_pt,
+          )
+        None => ()
       }
     }
     interaction_layer_plans.push(lplans)
@@ -2778,6 +2997,19 @@ pub fn compile_modules(
           cascade_graph_base.max_layers,
           closure_map,
         )
+        let empty_pt : Map[String, @ontology.ColumnValueType] = Map([])
+        for rr in reach_rules {
+          match rule_by_uid.get(rr.uid) {
+            Some(rule) =>
+              validate_cascade_rule_params(
+                ctx,
+                rule,
+                "__timer__:\{tt.timer_name}:\{rr.name}",
+                empty_pt,
+              )
+            None => ()
+          }
+        }
         timer_syn_layers[tt.timer_name] = lplans
         timer_syn_layer_decls[tt.timer_name] = ldecls
         timer_syn_checks[tt.timer_name] = visited
