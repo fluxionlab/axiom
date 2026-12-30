@@ -382,6 +382,38 @@ fn m3s3_tps(ops : Int32, dt_ms : Int64) -> Double {
 }
 
 ///|
+fn m3s3_median_ratio(ratios : Array[Double]) -> Double {
+  let sorted = ratios.copy()
+  sorted.sort()
+  let n = sorted.length()
+  if n == 0 {
+    0.0
+  } else if n % 2 == 1 {
+    sorted[n / 2]
+  } else {
+    (sorted[n / 2 - 1] + sorted[n / 2]) / 2.0
+  }
+}
+
+///|
+fn m3s3_format_ratios(ratios : Array[Double]) -> String {
+  let buf = StringBuilder()
+  buf.write_string("[")
+  for i = 0; i < ratios.length(); i = i + 1 {
+    if i > 0 {
+      buf.write_string(", ")
+    }
+    let scaled = (ratios[i] * 100.0).to_int()
+    let whole = scaled / 100
+    let frac = scaled % 100
+    let frac_s = if frac < 10 { "0\{frac}" } else { "\{frac}" }
+    buf.write_string("\{whole}.\{frac_s}x")
+  }
+  buf.write_string("]")
+  buf.to_string()
+}
+
+///|
 /// Scenario 1 (`REQ-09` / `D-09`):
 /// 16-concurrency x 600 requests on a single hot key under default `max_retries=8` across all
 /// three `ReadCommitted` topologies (Booking single hot slot, Double-parent diamond same `(d, w)`,
@@ -844,11 +876,18 @@ async test "m03_s3_01_hot_key_16x600_zero_failure: Booking, Diamond, and Escrow 
 ///   (B2) Double-parent diamond mixed distinct `(demand_k, wallet_k)` with ~5% group-wide
 ///        `Exclusive` cancellations (`close_demand`/`freeze_wallet` + cascade);
 ///   (C) Escrow account distinct `account_k` (`post_ledger_entry`).
-/// All four workloads MUST achieve `tps_16 > tps_1 * 1.5`, 0 failures, 0 `40P01` deadlocks,
+/// Uses 6 counterbalanced interleaved paired rounds (`r % 2 == 0`: `c1 -> c16`; `r % 2 == 1`:
+/// `c16 -> c1`; 80 ops/round x 6 rounds = 480 ops per conc level) so non-stationary background
+/// CPU/DDL bursts under full parallel `scripts/ci.sh` execution cannot bias a single disjoint
+/// `(c1, c16)` epoch while any genuine serialization bottleneck still fails every round (`<= 1.0x`).
+/// All four workloads MUST achieve `median_ratio > 1.5`, 0 failures, 0 `40P01` deadlocks,
 /// and 100% exact post-run invariants.
 async test "m03_s3_02_distinct_keys_scaling_1_to_16: Booking, Diamond (pure & mixed Exclusive), and Escrow scale > 1.5x from conc=1 to conc=16" {
   let lanes = 16
-  let ops_per_lane = 30
+  let rounds = 6
+  let ops_per_lane_per_round = 5
+  let ops_per_lane = rounds * ops_per_lane_per_round // 30 ops/lane
+  let ops_per_round = lanes * ops_per_lane_per_round // 80 ops/round
   let total_ops = lanes * ops_per_lane // 480 ops per conc level
 
   // -------------------------------------------------------------------------
@@ -897,82 +936,108 @@ async test "m03_s3_02_distinct_keys_scaling_1_to_16: Booking, Diamond (pure & mi
     let _ = pg.execute("ANALYZE", [])
     m3s3_warm_pool(pg, 16)
 
-    // conc = 1
-    let mut c1_errs = 0
-    let t1_start = @async.now()
-    for k = 0; k < lanes; k = k + 1 {
-      for i = 0; i < ops_per_lane; i = i + 1 {
-        try {
-          let _ = eng.dispatch(
-            "book_one",
-            input=@engine.DispatchInput::new(
-              params=Map([
-                ("booking_id", @driver.SqlValue::Text("bk_c1_\{k}_\{i}")),
-                ("slot_id", @driver.SqlValue::Text("s_c1_\{k}")),
-              ]),
-              caller_id=Some("m_c1_\{k}"),
-            ),
-          )
-        } catch {
-          _ => c1_errs = c1_errs + 1
-        }
-      }
-    }
-    let dt1 = @async.now() - t1_start
-
-    // conc = 16
+    let c1_errs_ref : Ref[Int32] = { val: 0, }
     let c16_errs_w : Array[Int32] = Array::make(lanes, 0)
     let c16_first_err : Ref[String] = { val: "", }
-    let t16_start = @async.now()
-    @async.with_task_group(fn(group) {
-      for k = 0; k < lanes; k = k + 1 {
-        let lane = k
-        group.spawn_bg(async fn() {
-          for i = 0; i < ops_per_lane; i = i + 1 {
+    let mut dt1 : Int64 = 0L
+    let mut dt16 : Int64 = 0L
+    let ratios : Array[Double] = []
+
+    for r = 0; r < rounds; r = r + 1 {
+      let i_start = r * ops_per_lane_per_round
+      let i_end = i_start + ops_per_lane_per_round
+      let run_c1 = async fn() -> Int64 {
+        let t0 = @async.now()
+        for k = 0; k < lanes; k = k + 1 {
+          for i = i_start; i < i_end; i = i + 1 {
             try {
               let _ = eng.dispatch(
                 "book_one",
                 input=@engine.DispatchInput::new(
                   params=Map([
-                    (
-                      "booking_id",
-                      @driver.SqlValue::Text("bk_c16_\{lane}_\{i}"),
-                    ),
-                    ("slot_id", @driver.SqlValue::Text("s_c16_\{lane}")),
+                    ("booking_id", @driver.SqlValue::Text("bk_c1_\{k}_\{i}")),
+                    ("slot_id", @driver.SqlValue::Text("s_c1_\{k}")),
                   ]),
-                  caller_id=Some("m_c16_\{lane}"),
+                  caller_id=Some("m_c1_\{k}"),
                 ),
               )
             } catch {
-              err => {
-                c16_errs_w[lane] = c16_errs_w[lane] + 1
-                if c16_first_err.val == "" {
-                  c16_first_err.val = "\{err}"
-                }
-              }
+              _ => c1_errs_ref.val = c1_errs_ref.val + 1
             }
           }
-        })
+        }
+        @async.now() - t0
       }
-    })
-    let dt16 = @async.now() - t16_start
+      let run_c16 = async fn() -> Int64 {
+        let t0 = @async.now()
+        @async.with_task_group(fn(group) {
+          for k = 0; k < lanes; k = k + 1 {
+            let lane = k
+            group.spawn_bg(async fn() {
+              for i = i_start; i < i_end; i = i + 1 {
+                try {
+                  let _ = eng.dispatch(
+                    "book_one",
+                    input=@engine.DispatchInput::new(
+                      params=Map([
+                        (
+                          "booking_id",
+                          @driver.SqlValue::Text("bk_c16_\{lane}_\{i}"),
+                        ),
+                        ("slot_id", @driver.SqlValue::Text("s_c16_\{lane}")),
+                      ]),
+                      caller_id=Some("m_c16_\{lane}"),
+                    ),
+                  )
+                } catch {
+                  err => {
+                    c16_errs_w[lane] = c16_errs_w[lane] + 1
+                    if c16_first_err.val == "" {
+                      c16_first_err.val = "\{err}"
+                    }
+                  }
+                }
+              }
+            })
+          }
+        })
+        @async.now() - t0
+      }
+      let (r_dt1, r_dt16) = if r % 2 == 0 {
+        let d1 = run_c1()
+        let d16 = run_c16()
+        (d1, d16)
+      } else {
+        let d16 = run_c16()
+        let d1 = run_c1()
+        (d1, d16)
+      }
+      dt1 = dt1 + r_dt1
+      dt16 = dt16 + r_dt16
+      ratios.push(
+        m3s3_tps(ops_per_round, r_dt16) / m3s3_tps(ops_per_round, r_dt1),
+      )
+    }
+
+    let c1_errs = c1_errs_ref.val
     let mut c16_errs = 0
     for k = 0; k < lanes; k = k + 1 {
       c16_errs = c16_errs + c16_errs_w[k]
     }
     let tps1 = m3s3_tps(total_ops, dt1)
     let tps16 = m3s3_tps(total_ops, dt16)
-    let ratio = tps16 / tps1
+    let agg_ratio = tps16 / tps1
+    let med_ratio = m3s3_median_ratio(ratios)
     println(
-      "[m03_s3_02][booking-distinct] ops=\{total_ops} c1_ms=\{dt1} tps_1=\{tps1} c16_ms=\{dt16} tps_16=\{tps16} ratio=\{ratio}x errs=(\{c1_errs},\{c16_errs})",
+      "[m03_s3_02][booking-distinct] ops=\{total_ops} rounds=\{rounds} c1_ms=\{dt1} tps_1=\{tps1} c16_ms=\{dt16} tps_16=\{tps16} agg_ratio=\{agg_ratio}x median_ratio=\{med_ratio}x round_ratios=\{m3s3_format_ratios(ratios)} errs=(\{c1_errs},\{c16_errs})",
     )
     assert_eq(c1_errs, 0)
     if c16_errs != 0 {
       fail("booking distinct conc=16 errors=\{c16_errs}: \{c16_first_err.val}")
     }
-    if !(tps16 > tps1 * 1.5) {
+    if !(med_ratio > 1.5) {
       fail(
-        "booking distinct scaling failed: tps_16=\{tps16} <= 1.5 * tps_1=\{tps1} (ratio=\{ratio}x)",
+        "booking distinct scaling failed: median_ratio=\{med_ratio}x <= 1.5x (agg_ratio=\{agg_ratio}x, tps_16=\{tps16}, tps_1=\{tps1}, rounds=\{m3s3_format_ratios(ratios)})",
       )
     }
     for run_tag in ["c1", "c16"] {
@@ -987,7 +1052,8 @@ async test "m03_s3_02_distinct_keys_scaling_1_to_16: Booking, Diamond (pure & mi
   // -------------------------------------------------------------------------
   // Topology B1 & B2: Double-parent diamond distinct `(d_k, w_k)`
   //   B1: pure `place_bid` (`Shared`)
-  //   B2: mixed `place_bid` (`Shared`) + 5% (24/480) `close_demand`/`freeze_wallet` (`Exclusive`)
+  //   B2: mixed `place_bid` (`Shared`) + 5% (24/480 = 4/80 per round) Exclusive
+  //       `close_demand`/`freeze_wallet` + cascade
   // -------------------------------------------------------------------------
   @driver.with_isolated_pg_db("m3s3_02_dia", max_connections=18, async fn(
     pg_raw,
@@ -1060,155 +1126,134 @@ async test "m03_s3_02_distinct_keys_scaling_1_to_16: Booking, Diamond (pure & mi
     m3s3_warm_pool(pg, 16)
 
     // --- B1: Pure distinct `(d_k, w_k)` ---
-    let mut b1_c1_errs = 0
-    let b1_t1_start = @async.now()
-    for k = 0; k < lanes; k = k + 1 {
-      for i = 0; i < ops_per_lane; i = i + 1 {
-        try {
-          let _ = eng.dispatch(
-            "place_bid",
-            input=@engine.DispatchInput::new(
-              params=Map([
-                ("bid_id", @driver.SqlValue::Text("bp_c1_\{k}_\{i}")),
-                ("demand_id", @driver.SqlValue::Text("d_p_c1_\{k}")),
-                ("wallet_id", @driver.SqlValue::Text("w_p_c1_\{k}")),
-                ("amt", @driver.SqlValue::Int(10L)),
-              ]),
-            ),
-          )
-        } catch {
-          _ => b1_c1_errs = b1_c1_errs + 1
-        }
-      }
-    }
-    let b1_dt1 = @async.now() - b1_t1_start
-
+    let b1_c1_errs_ref : Ref[Int32] = { val: 0, }
     let b1_c16_errs_w : Array[Int32] = Array::make(lanes, 0)
     let b1_first_err : Ref[String] = { val: "", }
-    let b1_t16_start = @async.now()
-    @async.with_task_group(fn(group) {
-      for k = 0; k < lanes; k = k + 1 {
-        let lane = k
-        group.spawn_bg(async fn() {
-          for i = 0; i < ops_per_lane; i = i + 1 {
+    let mut b1_dt1 : Int64 = 0L
+    let mut b1_dt16 : Int64 = 0L
+    let b1_ratios : Array[Double] = []
+
+    for r = 0; r < rounds; r = r + 1 {
+      let i_start = r * ops_per_lane_per_round
+      let i_end = i_start + ops_per_lane_per_round
+      let run_c1 = async fn() -> Int64 {
+        let t0 = @async.now()
+        for k = 0; k < lanes; k = k + 1 {
+          for i = i_start; i < i_end; i = i + 1 {
             try {
               let _ = eng.dispatch(
                 "place_bid",
                 input=@engine.DispatchInput::new(
                   params=Map([
-                    ("bid_id", @driver.SqlValue::Text("bp_c16_\{lane}_\{i}")),
-                    ("demand_id", @driver.SqlValue::Text("d_p_c16_\{lane}")),
-                    ("wallet_id", @driver.SqlValue::Text("w_p_c16_\{lane}")),
+                    ("bid_id", @driver.SqlValue::Text("bp_c1_\{k}_\{i}")),
+                    ("demand_id", @driver.SqlValue::Text("d_p_c1_\{k}")),
+                    ("wallet_id", @driver.SqlValue::Text("w_p_c1_\{k}")),
                     ("amt", @driver.SqlValue::Int(10L)),
                   ]),
                 ),
               )
             } catch {
-              err => {
-                b1_c16_errs_w[lane] = b1_c16_errs_w[lane] + 1
-                if b1_first_err.val == "" {
-                  b1_first_err.val = "\{err}"
-                }
-              }
+              _ => b1_c1_errs_ref.val = b1_c1_errs_ref.val + 1
             }
           }
-        })
+        }
+        @async.now() - t0
       }
-    })
-    let b1_dt16 = @async.now() - b1_t16_start
+      let run_c16 = async fn() -> Int64 {
+        let t0 = @async.now()
+        @async.with_task_group(fn(group) {
+          for k = 0; k < lanes; k = k + 1 {
+            let lane = k
+            group.spawn_bg(async fn() {
+              for i = i_start; i < i_end; i = i + 1 {
+                try {
+                  let _ = eng.dispatch(
+                    "place_bid",
+                    input=@engine.DispatchInput::new(
+                      params=Map([
+                        (
+                          "bid_id",
+                          @driver.SqlValue::Text("bp_c16_\{lane}_\{i}"),
+                        ),
+                        ("demand_id", @driver.SqlValue::Text("d_p_c16_\{lane}")),
+                        ("wallet_id", @driver.SqlValue::Text("w_p_c16_\{lane}")),
+                        ("amt", @driver.SqlValue::Int(10L)),
+                      ]),
+                    ),
+                  )
+                } catch {
+                  err => {
+                    b1_c16_errs_w[lane] = b1_c16_errs_w[lane] + 1
+                    if b1_first_err.val == "" {
+                      b1_first_err.val = "\{err}"
+                    }
+                  }
+                }
+              }
+            })
+          }
+        })
+        @async.now() - t0
+      }
+      let (r_dt1, r_dt16) = if r % 2 == 0 {
+        let d1 = run_c1()
+        let d16 = run_c16()
+        (d1, d16)
+      } else {
+        let d16 = run_c16()
+        let d1 = run_c1()
+        (d1, d16)
+      }
+      b1_dt1 = b1_dt1 + r_dt1
+      b1_dt16 = b1_dt16 + r_dt16
+      b1_ratios.push(
+        m3s3_tps(ops_per_round, r_dt16) / m3s3_tps(ops_per_round, r_dt1),
+      )
+    }
+
+    let b1_c1_errs = b1_c1_errs_ref.val
     let mut b1_c16_errs = 0
     for k = 0; k < lanes; k = k + 1 {
       b1_c16_errs = b1_c16_errs + b1_c16_errs_w[k]
     }
     let b1_tps1 = m3s3_tps(total_ops, b1_dt1)
     let b1_tps16 = m3s3_tps(total_ops, b1_dt16)
-    let b1_ratio = b1_tps16 / b1_tps1
+    let b1_agg_ratio = b1_tps16 / b1_tps1
+    let b1_med_ratio = m3s3_median_ratio(b1_ratios)
     println(
-      "[m03_s3_02][diamond-pure] ops=\{total_ops} c1_ms=\{b1_dt1} tps_1=\{b1_tps1} c16_ms=\{b1_dt16} tps_16=\{b1_tps16} ratio=\{b1_ratio}x errs=(\{b1_c1_errs},\{b1_c16_errs})",
+      "[m03_s3_02][diamond-pure] ops=\{total_ops} rounds=\{rounds} c1_ms=\{b1_dt1} tps_1=\{b1_tps1} c16_ms=\{b1_dt16} tps_16=\{b1_tps16} agg_ratio=\{b1_agg_ratio}x median_ratio=\{b1_med_ratio}x round_ratios=\{m3s3_format_ratios(b1_ratios)} errs=(\{b1_c1_errs},\{b1_c16_errs})",
     )
     assert_eq(b1_c1_errs, 0)
     if b1_c16_errs != 0 {
       fail("diamond pure conc=16 errors=\{b1_c16_errs}: \{b1_first_err.val}")
     }
-    if !(b1_tps16 > b1_tps1 * 1.5) {
+    if !(b1_med_ratio > 1.5) {
       fail(
-        "diamond pure scaling failed: tps_16=\{b1_tps16} <= 1.5 * tps_1=\{b1_tps1} (ratio=\{b1_ratio}x)",
+        "diamond pure scaling failed: median_ratio=\{b1_med_ratio}x <= 1.5x (agg_ratio=\{b1_agg_ratio}x, tps_16=\{b1_tps16}, tps_1=\{b1_tps1}, rounds=\{m3s3_format_ratios(b1_ratios)})",
       )
     }
 
-    // --- B2: Mixed distinct `(d_k, w_k)` + 5% (24/480) Exclusive `close_demand`/`freeze_wallet` ---
-    // Lanes 0..7 do 2 Exclusive ops (at i==10 and i==20) + 28 Shared ops;
-    // Lanes 8..15 do 1 Exclusive op (at i==15) + 29 Shared ops => 16 + 8 = 24 Exclusive ops (5.0%).
-    let mut b2_c1_errs = 0
-    let b2_t1_start = @async.now()
-    for k = 0; k < lanes; k = k + 1 {
-      for i = 0; i < ops_per_lane; i = i + 1 {
-        let excl_idx : Int32? = if k < 8 && i == 10 {
-          Some(k * 2)
-        } else if k < 8 && i == 20 {
-          Some(k * 2 + 1)
-        } else if k >= 8 && i == 15 {
-          Some(16 + (k - 8))
-        } else {
-          None
-        }
-        try {
-          match excl_idx {
-            Some(j) =>
-              if j % 2 == 0 {
-                let _ = eng.dispatch(
-                  "close_demand",
-                  input=@engine.DispatchInput::new(
-                    params=Map([
-                      ("demand_id", @driver.SqlValue::Text("dx_mc1_\{j}")),
-                    ]),
-                  ),
-                )
-              } else {
-                let _ = eng.dispatch(
-                  "freeze_wallet",
-                  input=@engine.DispatchInput::new(
-                    params=Map([
-                      ("wallet_id", @driver.SqlValue::Text("wx_mc1_\{j}")),
-                    ]),
-                  ),
-                )
-              }
-            None => {
-              let _ = eng.dispatch(
-                "place_bid",
-                input=@engine.DispatchInput::new(
-                  params=Map([
-                    ("bid_id", @driver.SqlValue::Text("bm_c1_\{k}_\{i}")),
-                    ("demand_id", @driver.SqlValue::Text("d_m_c1_\{k}")),
-                    ("wallet_id", @driver.SqlValue::Text("w_m_c1_\{k}")),
-                    ("amt", @driver.SqlValue::Int(10L)),
-                  ]),
-                ),
-              )
-            }
-          }
-        } catch {
-          _ => b2_c1_errs = b2_c1_errs + 1
-        }
-      }
-    }
-    let b2_dt1 = @async.now() - b2_t1_start
-
+    // --- B2: Mixed distinct `(d_k, w_k)` + 5% (4/80 per round = 24/480) Exclusive ---
+    // In each round r (0..5), lanes 0, 4, 8, 12 execute 1 Exclusive op at i == i_start + 2
+    // (target index j = r * 4 + lane / 4, covering j = 0..23 across the 6 rounds = 5.0% every round).
+    let b2_c1_errs_ref : Ref[Int32] = { val: 0, }
     let b2_c16_errs_w : Array[Int32] = Array::make(lanes, 0)
     let b2_first_err : Ref[String] = { val: "", }
-    let b2_t16_start = @async.now()
-    @async.with_task_group(fn(group) {
-      for k = 0; k < lanes; k = k + 1 {
-        let lane = k
-        group.spawn_bg(async fn() {
-          for i = 0; i < ops_per_lane; i = i + 1 {
-            let excl_idx : Int32? = if lane < 8 && i == 10 {
-              Some(lane * 2)
-            } else if lane < 8 && i == 20 {
-              Some(lane * 2 + 1)
-            } else if lane >= 8 && i == 15 {
-              Some(16 + (lane - 8))
+    let mut b2_dt1 : Int64 = 0L
+    let mut b2_dt16 : Int64 = 0L
+    let b2_ratios : Array[Double] = []
+
+    for r = 0; r < rounds; r = r + 1 {
+      let round_idx = r
+      let i_start = r * ops_per_lane_per_round
+      let i_end = i_start + ops_per_lane_per_round
+      let excl_i = i_start + 2
+      let run_c1 = async fn() -> Int64 {
+        let t0 = @async.now()
+        for k = 0; k < lanes; k = k + 1 {
+          for i = i_start; i < i_end; i = i + 1 {
+            let excl_idx : Int32? = if k % 4 == 0 && i == excl_i {
+              Some(round_idx * 4 + k / 4)
             } else {
               None
             }
@@ -1220,7 +1265,7 @@ async test "m03_s3_02_distinct_keys_scaling_1_to_16: Booking, Diamond (pure & mi
                       "close_demand",
                       input=@engine.DispatchInput::new(
                         params=Map([
-                          ("demand_id", @driver.SqlValue::Text("dx_mc16_\{j}")),
+                          ("demand_id", @driver.SqlValue::Text("dx_mc1_\{j}")),
                         ]),
                       ),
                     )
@@ -1229,7 +1274,7 @@ async test "m03_s3_02_distinct_keys_scaling_1_to_16: Booking, Diamond (pure & mi
                       "freeze_wallet",
                       input=@engine.DispatchInput::new(
                         params=Map([
-                          ("wallet_id", @driver.SqlValue::Text("wx_mc16_\{j}")),
+                          ("wallet_id", @driver.SqlValue::Text("wx_mc1_\{j}")),
                         ]),
                       ),
                     )
@@ -1239,12 +1284,9 @@ async test "m03_s3_02_distinct_keys_scaling_1_to_16: Booking, Diamond (pure & mi
                     "place_bid",
                     input=@engine.DispatchInput::new(
                       params=Map([
-                        (
-                          "bid_id",
-                          @driver.SqlValue::Text("bm_c16_\{lane}_\{i}"),
-                        ),
-                        ("demand_id", @driver.SqlValue::Text("d_m_c16_\{lane}")),
-                        ("wallet_id", @driver.SqlValue::Text("w_m_c16_\{lane}")),
+                        ("bid_id", @driver.SqlValue::Text("bm_c1_\{k}_\{i}")),
+                        ("demand_id", @driver.SqlValue::Text("d_m_c1_\{k}")),
+                        ("wallet_id", @driver.SqlValue::Text("w_m_c1_\{k}")),
                         ("amt", @driver.SqlValue::Int(10L)),
                       ]),
                     ),
@@ -1252,35 +1294,124 @@ async test "m03_s3_02_distinct_keys_scaling_1_to_16: Booking, Diamond (pure & mi
                 }
               }
             } catch {
-              err => {
-                b2_c16_errs_w[lane] = b2_c16_errs_w[lane] + 1
-                if b2_first_err.val == "" {
-                  b2_first_err.val = "\{err}"
-                }
-              }
+              _ => b2_c1_errs_ref.val = b2_c1_errs_ref.val + 1
             }
           }
-        })
+        }
+        @async.now() - t0
       }
-    })
-    let b2_dt16 = @async.now() - b2_t16_start
+      let run_c16 = async fn() -> Int64 {
+        let t0 = @async.now()
+        @async.with_task_group(fn(group) {
+          for k = 0; k < lanes; k = k + 1 {
+            let lane = k
+            group.spawn_bg(async fn() {
+              for i = i_start; i < i_end; i = i + 1 {
+                let excl_idx : Int32? = if lane % 4 == 0 && i == excl_i {
+                  Some(round_idx * 4 + lane / 4)
+                } else {
+                  None
+                }
+                try {
+                  match excl_idx {
+                    Some(j) =>
+                      if j % 2 == 0 {
+                        let _ = eng.dispatch(
+                          "close_demand",
+                          input=@engine.DispatchInput::new(
+                            params=Map([
+                              (
+                                "demand_id",
+                                @driver.SqlValue::Text("dx_mc16_\{j}"),
+                              ),
+                            ]),
+                          ),
+                        )
+                      } else {
+                        let _ = eng.dispatch(
+                          "freeze_wallet",
+                          input=@engine.DispatchInput::new(
+                            params=Map([
+                              (
+                                "wallet_id",
+                                @driver.SqlValue::Text("wx_mc16_\{j}"),
+                              ),
+                            ]),
+                          ),
+                        )
+                      }
+                    None => {
+                      let _ = eng.dispatch(
+                        "place_bid",
+                        input=@engine.DispatchInput::new(
+                          params=Map([
+                            (
+                              "bid_id",
+                              @driver.SqlValue::Text("bm_c16_\{lane}_\{i}"),
+                            ),
+                            (
+                              "demand_id",
+                              @driver.SqlValue::Text("d_m_c16_\{lane}"),
+                            ),
+                            (
+                              "wallet_id",
+                              @driver.SqlValue::Text("w_m_c16_\{lane}"),
+                            ),
+                            ("amt", @driver.SqlValue::Int(10L)),
+                          ]),
+                        ),
+                      )
+                    }
+                  }
+                } catch {
+                  err => {
+                    b2_c16_errs_w[lane] = b2_c16_errs_w[lane] + 1
+                    if b2_first_err.val == "" {
+                      b2_first_err.val = "\{err}"
+                    }
+                  }
+                }
+              }
+            })
+          }
+        })
+        @async.now() - t0
+      }
+      let (r_dt1, r_dt16) = if r % 2 == 0 {
+        let d1 = run_c1()
+        let d16 = run_c16()
+        (d1, d16)
+      } else {
+        let d16 = run_c16()
+        let d1 = run_c1()
+        (d1, d16)
+      }
+      b2_dt1 = b2_dt1 + r_dt1
+      b2_dt16 = b2_dt16 + r_dt16
+      b2_ratios.push(
+        m3s3_tps(ops_per_round, r_dt16) / m3s3_tps(ops_per_round, r_dt1),
+      )
+    }
+
+    let b2_c1_errs = b2_c1_errs_ref.val
     let mut b2_c16_errs = 0
     for k = 0; k < lanes; k = k + 1 {
       b2_c16_errs = b2_c16_errs + b2_c16_errs_w[k]
     }
     let b2_tps1 = m3s3_tps(total_ops, b2_dt1)
     let b2_tps16 = m3s3_tps(total_ops, b2_dt16)
-    let b2_ratio = b2_tps16 / b2_tps1
+    let b2_agg_ratio = b2_tps16 / b2_tps1
+    let b2_med_ratio = m3s3_median_ratio(b2_ratios)
     println(
-      "[m03_s3_02][diamond-mixed-5pct-excl] ops=\{total_ops} c1_ms=\{b2_dt1} tps_1=\{b2_tps1} c16_ms=\{b2_dt16} tps_16=\{b2_tps16} ratio=\{b2_ratio}x errs=(\{b2_c1_errs},\{b2_c16_errs})",
+      "[m03_s3_02][diamond-mixed-5pct-excl] ops=\{total_ops} rounds=\{rounds} c1_ms=\{b2_dt1} tps_1=\{b2_tps1} c16_ms=\{b2_dt16} tps_16=\{b2_tps16} agg_ratio=\{b2_agg_ratio}x median_ratio=\{b2_med_ratio}x round_ratios=\{m3s3_format_ratios(b2_ratios)} errs=(\{b2_c1_errs},\{b2_c16_errs})",
     )
     assert_eq(b2_c1_errs, 0)
     if b2_c16_errs != 0 {
       fail("diamond mixed conc=16 errors=\{b2_c16_errs}: \{b2_first_err.val}")
     }
-    if !(b2_tps16 > b2_tps1 * 1.5) {
+    if !(b2_med_ratio > 1.5) {
       fail(
-        "diamond mixed scaling failed: tps_16=\{b2_tps16} <= 1.5 * tps_1=\{b2_tps1} (ratio=\{b2_ratio}x)",
+        "diamond mixed scaling failed: median_ratio=\{b2_med_ratio}x <= 1.5x (agg_ratio=\{b2_agg_ratio}x, tps_16=\{b2_tps16}, tps_1=\{b2_tps1}, rounds=\{m3s3_format_ratios(b2_ratios)})",
       )
     }
 
@@ -1343,83 +1474,112 @@ async test "m03_s3_02_distinct_keys_scaling_1_to_16: Booking, Diamond (pure & mi
     let _ = pg.execute("ANALYZE", [])
     m3s3_warm_pool(pg, 16)
 
-    // conc = 1
-    let mut c1_errs = 0
-    let t1_start = @async.now()
-    for k = 0; k < lanes; k = k + 1 {
-      for i = 0; i < ops_per_lane; i = i + 1 {
-        try {
-          let _ = eng.dispatch(
-            "post_ledger_entry",
-            input=@engine.DispatchInput::new(
-              params=Map([
-                ("id", @driver.SqlValue::Text("le_c1_\{k}_\{i}")),
-                ("account_id", @driver.SqlValue::Text("acc_c1_\{k}")),
-                ("entry_seq", @driver.SqlValue::Int((i + 2).to_int64())),
-                ("signed_delta", pay_dec(100L)),
-              ]),
-              now_ms=200000L + (k * 100 + i).to_int64(),
-            ),
-          )
-        } catch {
-          _ => c1_errs = c1_errs + 1
-        }
-      }
-    }
-    let dt1 = @async.now() - t1_start
-
-    // conc = 16
+    let c1_errs_ref : Ref[Int32] = { val: 0, }
     let c16_errs_w : Array[Int32] = Array::make(lanes, 0)
     let c16_first_err : Ref[String] = { val: "", }
-    let t16_start = @async.now()
-    @async.with_task_group(fn(group) {
-      for k = 0; k < lanes; k = k + 1 {
-        let lane = k
-        group.spawn_bg(async fn() {
-          for i = 0; i < ops_per_lane; i = i + 1 {
+    let mut dt1 : Int64 = 0L
+    let mut dt16 : Int64 = 0L
+    let ratios : Array[Double] = []
+
+    for r = 0; r < rounds; r = r + 1 {
+      let i_start = r * ops_per_lane_per_round
+      let i_end = i_start + ops_per_lane_per_round
+      let run_c1 = async fn() -> Int64 {
+        let t0 = @async.now()
+        for k = 0; k < lanes; k = k + 1 {
+          for i = i_start; i < i_end; i = i + 1 {
             try {
               let _ = eng.dispatch(
                 "post_ledger_entry",
                 input=@engine.DispatchInput::new(
                   params=Map([
-                    ("id", @driver.SqlValue::Text("le_c16_\{lane}_\{i}")),
-                    ("account_id", @driver.SqlValue::Text("acc_c16_\{lane}")),
+                    ("id", @driver.SqlValue::Text("le_c1_\{k}_\{i}")),
+                    ("account_id", @driver.SqlValue::Text("acc_c1_\{k}")),
                     ("entry_seq", @driver.SqlValue::Int((i + 2).to_int64())),
                     ("signed_delta", pay_dec(100L)),
                   ]),
-                  now_ms=300000L + (lane * 100 + i).to_int64(),
+                  now_ms=200000L + (k * 100 + i).to_int64(),
                 ),
               )
             } catch {
-              err => {
-                c16_errs_w[lane] = c16_errs_w[lane] + 1
-                if c16_first_err.val == "" {
-                  c16_first_err.val = "\{err}"
-                }
-              }
+              _ => c1_errs_ref.val = c1_errs_ref.val + 1
             }
           }
-        })
+        }
+        @async.now() - t0
       }
-    })
-    let dt16 = @async.now() - t16_start
+      let run_c16 = async fn() -> Int64 {
+        let t0 = @async.now()
+        @async.with_task_group(fn(group) {
+          for k = 0; k < lanes; k = k + 1 {
+            let lane = k
+            group.spawn_bg(async fn() {
+              for i = i_start; i < i_end; i = i + 1 {
+                try {
+                  let _ = eng.dispatch(
+                    "post_ledger_entry",
+                    input=@engine.DispatchInput::new(
+                      params=Map([
+                        ("id", @driver.SqlValue::Text("le_c16_\{lane}_\{i}")),
+                        (
+                          "account_id",
+                          @driver.SqlValue::Text("acc_c16_\{lane}"),
+                        ),
+                        ("entry_seq", @driver.SqlValue::Int((i + 2).to_int64())),
+                        ("signed_delta", pay_dec(100L)),
+                      ]),
+                      now_ms=300000L + (lane * 100 + i).to_int64(),
+                    ),
+                  )
+                } catch {
+                  err => {
+                    c16_errs_w[lane] = c16_errs_w[lane] + 1
+                    if c16_first_err.val == "" {
+                      c16_first_err.val = "\{err}"
+                    }
+                  }
+                }
+              }
+            })
+          }
+        })
+        @async.now() - t0
+      }
+      let (r_dt1, r_dt16) = if r % 2 == 0 {
+        let d1 = run_c1()
+        let d16 = run_c16()
+        (d1, d16)
+      } else {
+        let d16 = run_c16()
+        let d1 = run_c1()
+        (d1, d16)
+      }
+      dt1 = dt1 + r_dt1
+      dt16 = dt16 + r_dt16
+      ratios.push(
+        m3s3_tps(ops_per_round, r_dt16) / m3s3_tps(ops_per_round, r_dt1),
+      )
+    }
+
+    let c1_errs = c1_errs_ref.val
     let mut c16_errs = 0
     for k = 0; k < lanes; k = k + 1 {
       c16_errs = c16_errs + c16_errs_w[k]
     }
     let tps1 = m3s3_tps(total_ops, dt1)
     let tps16 = m3s3_tps(total_ops, dt16)
-    let ratio = tps16 / tps1
+    let agg_ratio = tps16 / tps1
+    let med_ratio = m3s3_median_ratio(ratios)
     println(
-      "[m03_s3_02][escrow-distinct] ops=\{total_ops} c1_ms=\{dt1} tps_1=\{tps1} c16_ms=\{dt16} tps_16=\{tps16} ratio=\{ratio}x errs=(\{c1_errs},\{c16_errs})",
+      "[m03_s3_02][escrow-distinct] ops=\{total_ops} rounds=\{rounds} c1_ms=\{dt1} tps_1=\{tps1} c16_ms=\{dt16} tps_16=\{tps16} agg_ratio=\{agg_ratio}x median_ratio=\{med_ratio}x round_ratios=\{m3s3_format_ratios(ratios)} errs=(\{c1_errs},\{c16_errs})",
     )
     assert_eq(c1_errs, 0)
     if c16_errs != 0 {
       fail("escrow distinct conc=16 errors=\{c16_errs}: \{c16_first_err.val}")
     }
-    if !(tps16 > tps1 * 1.5) {
+    if !(med_ratio > 1.5) {
       fail(
-        "escrow distinct scaling failed: tps_16=\{tps16} <= 1.5 * tps_1=\{tps1} (ratio=\{ratio}x)",
+        "escrow distinct scaling failed: median_ratio=\{med_ratio}x <= 1.5x (agg_ratio=\{agg_ratio}x, tps_16=\{tps16}, tps_1=\{tps1}, rounds=\{m3s3_format_ratios(ratios)})",
       )
     }
     let acc_rows = eng.read_table("pay_escrow_account")
