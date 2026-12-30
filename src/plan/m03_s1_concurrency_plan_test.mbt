@@ -1552,3 +1552,781 @@ test "m03_s1_07: D-08 Layer-2 SDG dangerous cycle filter rescues 1-way atomic wr
     @plan.IsolationLevel::Serializable,
   )
 }
+
+///|
+fn assert_nogate_never_escalates(plan : @plan.CompiledPlan) -> Unit raise {
+  for ip in plan.interactions() {
+    if ip.group_gate_mode == @plan.GroupGateMode::NoGate {
+      for pl in ip.unified_prelocks {
+        assert_false(pl.escalate_on_missing)
+      }
+      match plan.conflict_group(ip.conflict_group_id) {
+        Some(cg) => if cg.whole_group_rc { assert_eq(cg.gate_id, None) }
+        None => ()
+      }
+    } else {
+      match plan.conflict_group(ip.conflict_group_id) {
+        Some(cg) => assert_true(cg.gate_id is Some(_))
+        None => fail("missing conflict group for \{ip.name}")
+      }
+    }
+  }
+}
+
+///|
+fn prelock_has_expr(
+  ip : @plan.CompiledInteractionPlan,
+  entity : String,
+  target_expr : @ontology.Expr,
+) -> Bool {
+  for pl in ip.unified_prelocks {
+    if pl.entity == entity {
+      for src in pl.row_id_sources {
+        match src {
+          @plan.PrelockRowIdSource::ExprSource(expr~, ..) =>
+            if expr == target_expr {
+              return true
+            }
+          _ => ()
+        }
+      }
+    }
+  }
+  false
+}
+
+///|
+test "m03_s1_08: DEF-M03-S1-01 row-level prelock coverage across mutable Lookup update, root MatchKeyOrBorn+Lookup, MatchBorn downward cascade, MatchBorn reverse Lookup, and multi-action interactions" {
+  // -------------------------------------------------------------------------
+  // Probe 1A: Mutable Lookup `pointer_fk` update with static `Param("new_tid")` +
+  // unrelated `caller_policy` reading `EntityCol(target, Param("caller_tid"), "code")`.
+  // MUST either prelock BOTH `Param("new_tid")` & `Param("caller_tid")` OR demote to Exclusive!
+  // -------------------------------------------------------------------------
+  let (t1_auth, t1_ent, t1_code) = @ontology.define_entity(M3W1::W, "m3_p1_t", fn(
+    m,
+  ) {
+    m.fact_string("code")
+  })
+  let _ = t1_ent
+  let (h1_auth, _h1_ent, (h1_tid, h1_tcode, h1_alt)) = @ontology.define_entity(
+    M3W2::W,
+    "m3_p1_h",
+    fn(m) {
+      (
+        m.registered_string("tid"),
+        m.derived_string("t_code"),
+        m.registered_string("alt_tid"),
+      )
+    },
+  )
+  let d1_lkp = h1_auth.define_derived(
+    h1_tcode,
+    @ontology.DerivedDef::Lookup(
+      pointer_fk=@ontology.FkPair::new("tid"),
+      target_entity="m3_p1_t",
+      target_col="code",
+    ),
+  )
+  let b_t1 = t1_auth.export_birth(
+    "b_t1",
+    body=@ontology.patch_stmt([
+      @ontology.birth_set(t1_auth, t1_code, @ontology.Expr::Param("code")),
+    ]),
+  )
+  let tr_repoint_static = h1_auth.export_transition(
+    "tr_repoint_static",
+    body=@ontology.patch_stmt([
+      @ontology.patch_set(h1_auth, h1_tid, @ontology.Expr::Param("new_tid")),
+    ]),
+  )
+  let tr_repoint_dynamic = h1_auth.export_transition(
+    "tr_repoint_dynamic",
+    body=@ontology.patch_stmt([
+      @ontology.patch_set(h1_auth, h1_tid, @ontology.field_expr(h1_alt)),
+    ]),
+  )
+  let pol_t1_caller = @ontology.PolicyExpr::Predicate(
+    @ontology.Expr::Binary(
+      @ontology.BinaryOp::Eq,
+      @ontology.Expr::EntityCol(
+        entity="m3_p1_t",
+        row_id_expr=@ontology.Expr::Param("caller_tid"),
+        col="code",
+      ),
+      @ontology.Expr::LitString("ok"),
+    ),
+  )
+  let plan_p1 = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "m3_probe1_mod",
+      entities=[
+        t1_auth.build_spec(),
+        h1_auth.build_spec(
+          foreign_keys=[
+            {
+              name: "fk_m3_p1_h_tid",
+              child_fk_col: "tid",
+              target_entity: "m3_p1_t",
+              parent_ref_col: "id",
+            },
+          ],
+          derived=[d1_lkp],
+        ),
+      ],
+      interactions=[
+        @ontology.InteractionDecl::new(
+          "create_t1",
+          params=[
+            m3_param("id", @ontology.ColumnValueType::Text),
+            m3_param("code", @ontology.ColumnValueType::Text),
+          ],
+          actions=[
+            @ontology.bind_birth_action(
+              "a_bt1",
+              b_t1,
+              id_expr=@ontology.Expr::Param("id"),
+            ),
+          ],
+        ),
+        @ontology.InteractionDecl::new(
+          "repoint_static",
+          params=[
+            m3_param("hid", @ontology.ColumnValueType::Text),
+            m3_param("new_tid", @ontology.ColumnValueType::Text),
+            m3_param("caller_tid", @ontology.ColumnValueType::Text),
+          ],
+          reverify_caller_in_tx=true,
+          caller_policy=Some(pol_t1_caller),
+          actions=[
+            @ontology.bind_action(
+              "a_rp_s",
+              tr_repoint_static,
+              match_spec=@ontology.MatchSpec::MatchByColEq(
+                target_col="id",
+                scalar=@ontology.ScalarRef::ParamScalar("hid"),
+                extra_filter=None,
+              ),
+            ),
+          ],
+        ),
+        @ontology.InteractionDecl::new(
+          "repoint_dynamic",
+          params=[
+            m3_param("hid", @ontology.ColumnValueType::Text),
+            m3_param("caller_tid", @ontology.ColumnValueType::Text),
+          ],
+          reverify_caller_in_tx=true,
+          caller_policy=Some(pol_t1_caller),
+          actions=[
+            @ontology.bind_action(
+              "a_rp_d",
+              tr_repoint_dynamic,
+              match_spec=@ontology.MatchSpec::MatchByColEq(
+                target_col="id",
+                scalar=@ontology.ScalarRef::ParamScalar("hid"),
+                extra_filter=None,
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  ])
+  let ip_rps = plan_p1.interaction("repoint_static").unwrap()
+  let ip_rpd = plan_p1.interaction("repoint_dynamic").unwrap()
+  // Static repoint: if Shared, MUST prelock BOTH `Param("new_tid")` AND `Param("caller_tid")`!
+  match ip_rps.group_gate_mode {
+    @plan.GroupGateMode::Shared(..) => {
+      assert_true(
+        prelock_has_expr(ip_rps, "m3_p1_t", @ontology.Expr::Param("new_tid")),
+      )
+      assert_true(
+        prelock_has_expr(ip_rps, "m3_p1_t", @ontology.Expr::Param("caller_tid")),
+      )
+    }
+    @plan.GroupGateMode::Exclusive(..) => ()
+    @plan.GroupGateMode::NoGate =>
+      fail("repoint_static cannot be NoGate with create_t1 root birth")
+  }
+  // Dynamic repoint (`tid = TargetCol(h, "alt_tid")`): CANNOT prelock target -> MUST be Exclusive!
+  match ip_rpd.group_gate_mode {
+    @plan.GroupGateMode::Exclusive(..) => ()
+    _ =>
+      fail(
+        "Probe 1B: dynamic Lookup pointer_fk update must fail-closed to Exclusive",
+      )
+  }
+  assert_nogate_never_escalates(plan_p1)
+
+  // -------------------------------------------------------------------------
+  // Probe 2: Root-anchor `MatchKeyOrBorn` with forward `Lookup` + unrelated `Target` `caller_policy`.
+  // `on_born` sets `tid = Param("new_tid")` while `caller_policy` reads `Param("caller_tid")`.
+  // MUST prelock `Param("new_tid")` (or demote to Exclusive)!
+  // -------------------------------------------------------------------------
+  let (t2_auth, t2_ent, t2_code) = @ontology.define_entity(M3W1::W, "m3_p2_t", fn(
+    m,
+  ) {
+    m.fact_string("code")
+  })
+  let (h2_auth, _h2_ent, (h2_tid, h2_tcode, h2_cnt)) = @ontology.define_entity(
+    M3W2::W,
+    "m3_p2_h",
+    fn(m) {
+      (
+        m.fact_ref(t2_ent, "tid"),
+        m.derived_string("t_code"),
+        m.registered_int("cnt"),
+      )
+    },
+  )
+  let d2_lkp = h2_auth.define_derived(
+    h2_tcode,
+    @ontology.DerivedDef::Lookup(
+      pointer_fk=@ontology.FkPair::new("tid"),
+      target_entity="m3_p2_t",
+      target_col="code",
+    ),
+  )
+  let b_t2 = t2_auth.export_birth(
+    "b_t2",
+    body=@ontology.patch_stmt([
+      @ontology.birth_set(t2_auth, t2_code, @ontology.Expr::Param("code")),
+    ]),
+  )
+  let kob_h2 = h2_auth.export_birth(
+    "kob_h2",
+    is_key_or_born=true,
+    body=@ontology.TransitionStmt::KeyOrBornBranch(
+      on_born=@ontology.patch_stmt([
+        @ontology.birth_set(h2_auth, h2_tid, @ontology.Expr::Param("new_tid")),
+        @ontology.birth_set(h2_auth, h2_cnt, @ontology.Expr::LitInt(1L)),
+      ]),
+      on_existing=@ontology.patch_stmt([
+        @ontology.patch_add(h2_auth, h2_cnt, @ontology.Expr::LitInt(1L)),
+      ]),
+    ),
+  )
+  let pol_t2_caller = @ontology.PolicyExpr::Predicate(
+    @ontology.Expr::Binary(
+      @ontology.BinaryOp::Eq,
+      @ontology.Expr::EntityCol(
+        entity="m3_p2_t",
+        row_id_expr=@ontology.Expr::Param("caller_tid"),
+        col="code",
+      ),
+      @ontology.Expr::LitString("ok"),
+    ),
+  )
+  let plan_p2 = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "m3_probe2_mod",
+      entities=[
+        t2_auth.build_spec(),
+        h2_auth.build_spec(
+          foreign_keys=[
+            {
+              name: "fk_m3_p2_h_tid",
+              child_fk_col: "tid",
+              target_entity: "m3_p2_t",
+              parent_ref_col: "id",
+            },
+          ],
+          derived=[d2_lkp],
+        ),
+      ],
+      interactions=[
+        @ontology.InteractionDecl::new(
+          "create_t2",
+          params=[
+            m3_param("id", @ontology.ColumnValueType::Text),
+            m3_param("code", @ontology.ColumnValueType::Text),
+          ],
+          actions=[
+            @ontology.bind_birth_action(
+              "a_bt2",
+              b_t2,
+              id_expr=@ontology.Expr::Param("id"),
+            ),
+          ],
+        ),
+        @ontology.InteractionDecl::new(
+          "upsert_h2",
+          params=[
+            m3_param("hid", @ontology.ColumnValueType::Text),
+            m3_param("new_tid", @ontology.ColumnValueType::Text),
+            m3_param("caller_tid", @ontology.ColumnValueType::Text),
+          ],
+          reverify_caller_in_tx=true,
+          caller_policy=Some(pol_t2_caller),
+          actions=[
+            @ontology.bind_birth_action(
+              "a_uh2",
+              kob_h2,
+              id_expr=@ontology.Expr::Param("hid"),
+            ),
+          ],
+        ),
+      ],
+    ),
+  ])
+  let ip_uh2 = plan_p2.interaction("upsert_h2").unwrap()
+  match ip_uh2.group_gate_mode {
+    @plan.GroupGateMode::Shared(..) => {
+      assert_true(
+        prelock_has_expr(ip_uh2, "m3_p2_t", @ontology.Expr::Param("new_tid")),
+      )
+      assert_true(
+        prelock_has_expr(ip_uh2, "m3_p2_t", @ontology.Expr::Param("caller_tid")),
+      )
+    }
+    @plan.GroupGateMode::Exclusive(..) => ()
+    @plan.GroupGateMode::NoGate => fail("Probe 2: upsert_h2 cannot be NoGate")
+  }
+  assert_nogate_never_escalates(plan_p2)
+
+  // -------------------------------------------------------------------------
+  // Probe 3: Root-anchor `MatchBorn` + downward `CausePkScalar` cascade +
+  // unrelated `Root` `caller_policy` reading `Param("other_rid")`.
+  // `birth_r` does NOT lock `Param("rid")` -> MUST Fail-Closed to Exclusive!
+  // Also tests multi-action `[MatchConst(r, "r0"), MatchBorn(r, Param("rid"))]`.
+  // -------------------------------------------------------------------------
+  let (r3_auth, r3_ent, r3_st) = @ontology.define_entity(M3W1::W, "m3_p3_r", fn(
+    m,
+  ) {
+    m.state_col("state", states=["init", "closed"], initial_states=["init"])
+  })
+  let (c3_auth, _c3_ent, (c3_rid, c3_st)) = @ontology.define_entity(
+    M3W2::W,
+    "m3_p3_c",
+    fn(m) {
+      (
+        m.fact_ref(r3_ent, "rid"),
+        m.state_col("state", states=["pending", "synced"], initial_states=[
+          "pending",
+        ]),
+      )
+    },
+  )
+  let b_r3 = r3_auth.export_birth(
+    "b_r3",
+    body=@ontology.patch_stmt([@ontology.birth_state(r3_auth, r3_st, "init")]),
+  )
+  let t_close_r3 = r3_auth.export_transition(
+    "t_close_r3",
+    from_states=Some(["init"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(r3_auth, r3_st, "closed")]),
+  )
+  let b_c3 = c3_auth.export_birth(
+    "b_c3",
+    body=@ontology.patch_stmt([
+      @ontology.birth_set(c3_auth, c3_rid, @ontology.Expr::Param("rid")),
+      @ontology.birth_state(c3_auth, c3_st, "pending"),
+    ]),
+  )
+  let t_sync_c3 = c3_auth.export_transition(
+    "t_sync_c3",
+    from_states=Some(["pending"]),
+    body=@ontology.patch_stmt([@ontology.patch_state(c3_auth, c3_st, "synced")]),
+  )
+  let pol_r3_other = @ontology.PolicyExpr::Predicate(
+    @ontology.Expr::Binary(
+      @ontology.BinaryOp::Eq,
+      @ontology.Expr::EntityCol(
+        entity="m3_p3_r",
+        row_id_expr=@ontology.Expr::Param("other_rid"),
+        col="state",
+      ),
+      @ontology.Expr::LitString("init"),
+    ),
+  )
+  let plan_p3 = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "m3_probe3_mod",
+      entities=[r3_auth.build_spec(), c3_auth.build_spec()],
+      interactions=[
+        @ontology.InteractionDecl::new(
+          "birth_r3",
+          params=[
+            m3_param("rid", @ontology.ColumnValueType::Text),
+            m3_param("other_rid", @ontology.ColumnValueType::Text),
+          ],
+          reverify_caller_in_tx=true,
+          caller_policy=Some(pol_r3_other),
+          actions=[
+            @ontology.bind_birth_action(
+              "a_br3",
+              b_r3,
+              id_expr=@ontology.Expr::Param("rid"),
+            ),
+          ],
+        ),
+        @ontology.InteractionDecl::new(
+          "multi_close_and_birth_r3",
+          params=[m3_param("rid", @ontology.ColumnValueType::Text)],
+          actions=[
+            @ontology.bind_action(
+              "a_cr3",
+              t_close_r3,
+              match_spec=@ontology.MatchSpec::MatchConst(const_pk="r0"),
+              order=Some(@ontology.OrderSpec::ConstOrder(1L)),
+              binding_ordinal=0,
+            ),
+            @ontology.bind_birth_action(
+              "a_br3_m",
+              b_r3,
+              id_expr=@ontology.Expr::Param("rid"),
+              order=Some(@ontology.OrderSpec::ConstOrder(2L)),
+              binding_ordinal=1,
+            ),
+          ],
+        ),
+        @ontology.InteractionDecl::new(
+          "add_c3",
+          params=[
+            m3_param("cid", @ontology.ColumnValueType::Text),
+            m3_param("rid", @ontology.ColumnValueType::Text),
+          ],
+          actions=[
+            @ontology.bind_birth_action(
+              "a_bc3",
+              b_c3,
+              id_expr=@ontology.Expr::Param("cid"),
+            ),
+          ],
+        ),
+      ],
+      cascade_rules=[
+        @ontology.bind_transition_on_enter(
+          "r_sync_on_r3_init",
+          r3_ent,
+          cause_state="init",
+          t_sync_c3,
+          match_spec=@ontology.MatchSpec::MatchByColEq(
+            target_col="rid",
+            scalar=@ontology.ScalarRef::CausePkScalar,
+            extra_filter=None,
+          ),
+          order=Some(@ontology.OrderSpec::ConstOrder(1L)),
+        ),
+      ],
+    ),
+  ])
+  let ip_br3 = plan_p3.interaction("birth_r3").unwrap()
+  let ip_mbr3 = plan_p3.interaction("multi_close_and_birth_r3").unwrap()
+  match ip_br3.group_gate_mode {
+    @plan.GroupGateMode::Exclusive(..) => ()
+    _ =>
+      fail(
+        "Probe 3A: root MatchBorn with downward CausePkScalar cascade must fail-closed to Exclusive",
+      )
+  }
+  match ip_mbr3.group_gate_mode {
+    @plan.GroupGateMode::Exclusive(..) => ()
+    _ =>
+      fail(
+        "Probe 3B: multi-action with root MatchBorn + downward cascade must fail-closed to Exclusive",
+      )
+  }
+  assert_nogate_never_escalates(plan_p3)
+
+  // -------------------------------------------------------------------------
+  // Probe 4: Root-anchor `MatchBorn` triggering active `LookupReverseRefresh`
+  // (`t4.code` is mutable -> `rev_act=true`) + unrelated `Target` `caller_policy`,
+  // PLUS multi-action `[MatchConst(t4, "t0"), MatchBorn(t4, Param("tid"))]`.
+  // `birth_t4` does NOT lock `Param("tid")` -> MUST Fail-Closed to Exclusive!
+  // -------------------------------------------------------------------------
+  let (t4_auth, t4_ent, t4_code) = @ontology.define_entity(M3W1::W, "m3_p4_t", fn(
+    m,
+  ) {
+    m.registered_string("code")
+  })
+  let (h4_auth, _h4_ent, (h4_tid, h4_tcode)) = @ontology.define_entity(
+    M3W2::W,
+    "m3_p4_h",
+    fn(m) { (m.fact_ref(t4_ent, "tid"), m.derived_string("t_code")) },
+  )
+  let d4_lkp = h4_auth.define_derived(
+    h4_tcode,
+    @ontology.DerivedDef::Lookup(
+      pointer_fk=@ontology.FkPair::new("tid"),
+      target_entity="m3_p4_t",
+      target_col="code",
+    ),
+  )
+  let b_t4 = t4_auth.export_birth(
+    "b_t4",
+    body=@ontology.patch_stmt([
+      @ontology.birth_set(t4_auth, t4_code, @ontology.Expr::Param("code")),
+    ]),
+  )
+  let tr_upd_t4 = t4_auth.export_transition(
+    "tr_upd_t4",
+    body=@ontology.patch_stmt([
+      @ontology.patch_set(t4_auth, t4_code, @ontology.Expr::Param("code")),
+    ]),
+  )
+  let b_h4 = h4_auth.export_birth(
+    "b_h4",
+    body=@ontology.patch_stmt([
+      @ontology.birth_set(h4_auth, h4_tid, @ontology.Expr::Param("tid")),
+    ]),
+  )
+  let pol_t4_other = @ontology.PolicyExpr::Predicate(
+    @ontology.Expr::Binary(
+      @ontology.BinaryOp::Eq,
+      @ontology.Expr::EntityCol(
+        entity="m3_p4_t",
+        row_id_expr=@ontology.Expr::Param("other_tid"),
+        col="code",
+      ),
+      @ontology.Expr::LitString("ok"),
+    ),
+  )
+  let plan_p4 = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "m3_probe4_mod",
+      entities=[t4_auth.build_spec(), h4_auth.build_spec(derived=[d4_lkp])],
+      interactions=[
+        @ontology.InteractionDecl::new(
+          "birth_t4",
+          params=[
+            m3_param("tid", @ontology.ColumnValueType::Text),
+            m3_param("other_tid", @ontology.ColumnValueType::Text),
+            m3_param("code", @ontology.ColumnValueType::Text),
+          ],
+          reverify_caller_in_tx=true,
+          caller_policy=Some(pol_t4_other),
+          actions=[
+            @ontology.bind_birth_action(
+              "a_bt4",
+              b_t4,
+              id_expr=@ontology.Expr::Param("tid"),
+            ),
+          ],
+        ),
+        @ontology.InteractionDecl::new(
+          "upd_t4",
+          params=[
+            m3_param("tid", @ontology.ColumnValueType::Text),
+            m3_param("code", @ontology.ColumnValueType::Text),
+          ],
+          actions=[
+            @ontology.bind_action(
+              "a_ut4",
+              tr_upd_t4,
+              match_spec=@ontology.MatchSpec::MatchByColEq(
+                target_col="id",
+                scalar=@ontology.ScalarRef::ParamScalar("tid"),
+                extra_filter=None,
+              ),
+            ),
+          ],
+        ),
+        @ontology.InteractionDecl::new(
+          "multi_upd_and_birth_t4",
+          params=[
+            m3_param("tid", @ontology.ColumnValueType::Text),
+            m3_param("code", @ontology.ColumnValueType::Text),
+          ],
+          actions=[
+            @ontology.bind_action(
+              "a_ut4_m",
+              tr_upd_t4,
+              match_spec=@ontology.MatchSpec::MatchConst(const_pk="t0"),
+              order=Some(@ontology.OrderSpec::ConstOrder(1L)),
+              binding_ordinal=0,
+            ),
+            @ontology.bind_birth_action(
+              "a_bt4_m",
+              b_t4,
+              id_expr=@ontology.Expr::Param("tid"),
+              order=Some(@ontology.OrderSpec::ConstOrder(2L)),
+              binding_ordinal=1,
+            ),
+          ],
+        ),
+        @ontology.InteractionDecl::new(
+          "birth_h4",
+          params=[
+            m3_param("hid", @ontology.ColumnValueType::Text),
+            m3_param("tid", @ontology.ColumnValueType::Text),
+          ],
+          actions=[
+            @ontology.bind_birth_action(
+              "a_bh4",
+              b_h4,
+              id_expr=@ontology.Expr::Param("hid"),
+            ),
+          ],
+        ),
+      ],
+    ),
+  ])
+  let ip_bt4 = plan_p4.interaction("birth_t4").unwrap()
+  let ip_mbt4 = plan_p4.interaction("multi_upd_and_birth_t4").unwrap()
+  let ip_ut4 = plan_p4.interaction("upd_t4").unwrap()
+  match ip_bt4.group_gate_mode {
+    @plan.GroupGateMode::Exclusive(..) => ()
+    _ =>
+      fail(
+        "Probe 4A: root MatchBorn triggering active LookupReverseRefresh must fail-closed to Exclusive",
+      )
+  }
+  match ip_mbt4.group_gate_mode {
+    @plan.GroupGateMode::Exclusive(..) => ()
+    _ =>
+      fail(
+        "Probe 4B: multi-action MatchConst + MatchBorn triggering active LookupReverseRefresh must fail-closed to Exclusive",
+      )
+  }
+  // Contrast: normal `upd_t4(tid)` locks `Param("tid")` explicitly -> remains Shared!
+  match ip_ut4.group_gate_mode {
+    @plan.GroupGateMode::Shared(..) => ()
+    _ =>
+      fail(
+        "Probe 4 contrast: upd_t4 explicitly locking root target must stay Shared",
+      )
+  }
+  assert_nogate_never_escalates(plan_p4)
+}
+
+///|
+test "m03_s1_09: DEF-M03-S1-02 invariant escalate_on_missing == true ==> group_gate_mode != NoGate across single-anchor trees and cross-row prelocks" {
+  // 1. Single-anchor tree with 0 root births, 0 Exclusive, 0 child reverse lookups -> NoGate + escalate_on_missing == false!
+  let (p_auth, p_ent, p_cnt) = @ontology.define_entity(M3W1::W, "m3_ng_p", fn(
+    m,
+  ) {
+    m.derived_int("cnt")
+  })
+  let (c_auth, _c_ent, c_pid) = @ontology.define_entity(M3W2::W, "m3_ng_c", fn(
+    m,
+  ) {
+    m.fact_ref(p_ent, "pid")
+  })
+  let d_cnt = p_auth.define_derived(
+    p_cnt,
+    @ontology.DerivedDef::GroupAggregate(
+      source_entity="m3_ng_c",
+      group_by_fks=ReadOnlyArray::from_array([@ontology.FkPair::new("pid")]),
+      agg=@ontology.AggOp::Count,
+      filter=None,
+    ),
+  )
+  let b_c = c_auth.export_birth(
+    "b_c",
+    body=@ontology.patch_stmt([
+      @ontology.birth_set(c_auth, c_pid, @ontology.Expr::Param("pid")),
+    ]),
+  )
+  let plan_ng = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "m3_ng_mod",
+      entities=[p_auth.build_spec(derived=[d_cnt]), c_auth.build_spec()],
+      interactions=[
+        @ontology.InteractionDecl::new(
+          "add_c",
+          params=[
+            m3_param("id", @ontology.ColumnValueType::Text),
+            m3_param("pid", @ontology.ColumnValueType::Text),
+          ],
+          actions=[
+            @ontology.bind_birth_action(
+              "a_bc",
+              b_c,
+              id_expr=@ontology.Expr::Param("id"),
+            ),
+          ],
+        ),
+      ],
+    ),
+  ])
+  let ip_ng = plan_ng.interaction("add_c").unwrap()
+  assert_eq(ip_ng.group_gate_mode, @plan.GroupGateMode::NoGate)
+  assert_eq(ip_ng.unified_prelocks.length(), 1)
+  assert_false(ip_ng.unified_prelocks[0].escalate_on_missing)
+  assert_nogate_never_escalates(plan_ng)
+
+  // 2. Single-entity cross-row EntityCol prelock (0 root births -> NoGate + escalate_on_missing == false)
+  let (cfg_auth, _cfg_ent, cfg_flag) = @ontology.define_entity(
+    M3W3::W,
+    "m3_ng_cfg",
+    fn(m) { m.registered_bool("flag") },
+  )
+  let tr_copy = cfg_auth.export_transition(
+    "tr_copy",
+    body=@ontology.patch_stmt([
+      @ontology.patch_set(
+        cfg_auth,
+        cfg_flag,
+        @ontology.Expr::EntityCol(
+          entity="m3_ng_cfg",
+          row_id_expr=@ontology.Expr::LitString("c2"),
+          col="flag",
+        ),
+      ),
+    ]),
+  )
+  let plan_cfg = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "m3_ng_cfg_mod",
+      entities=[cfg_auth.build_spec()],
+      interactions=[
+        @ontology.InteractionDecl::new("copy_cfg", actions=[
+          @ontology.bind_action(
+            "a_cp",
+            tr_copy,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="c1"),
+          ),
+        ]),
+      ],
+    ),
+  ])
+  let ip_cfg = plan_cfg.interaction("copy_cfg").unwrap()
+  assert_eq(ip_cfg.group_gate_mode, @plan.GroupGateMode::NoGate)
+  assert_eq(ip_cfg.unified_prelocks.length(), 1)
+  assert_false(ip_cfg.unified_prelocks[0].escalate_on_missing)
+  assert_nogate_never_escalates(plan_cfg)
+
+  // 3. Same single-anchor tree WITH root birth `create_p` -> Shared(gid) + escalate_on_missing == true!
+  let b_p = p_auth.export_birth("b_p", body=@ontology.patch_stmt([]))
+  let plan_with_birth = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "m3_ng_with_birth",
+      entities=[p_auth.build_spec(derived=[d_cnt]), c_auth.build_spec()],
+      interactions=[
+        @ontology.InteractionDecl::new(
+          "create_p",
+          params=[m3_param("id", @ontology.ColumnValueType::Text)],
+          actions=[
+            @ontology.bind_birth_action(
+              "a_bp",
+              b_p,
+              id_expr=@ontology.Expr::Param("id"),
+            ),
+          ],
+        ),
+        @ontology.InteractionDecl::new(
+          "add_c",
+          params=[
+            m3_param("id", @ontology.ColumnValueType::Text),
+            m3_param("pid", @ontology.ColumnValueType::Text),
+          ],
+          actions=[
+            @ontology.bind_birth_action(
+              "a_bc2",
+              b_c,
+              id_expr=@ontology.Expr::Param("id"),
+            ),
+          ],
+        ),
+      ],
+    ),
+  ])
+  let ip_add_b = plan_with_birth.interaction("add_c").unwrap()
+  match ip_add_b.group_gate_mode {
+    @plan.GroupGateMode::Shared(..) => ()
+    _ => fail("expected Shared group gate when root birth exists")
+  }
+  assert_true(ip_add_b.unified_prelocks[0].escalate_on_missing)
+  assert_nogate_never_escalates(plan_with_birth)
+}

@@ -836,6 +836,10 @@ fn extract_static_birth_col_exprs(
         if p.entity() == ent && p.col() == col {
           match p.kind() {
             @ontology.FieldPatchKind::Set(expr~, ..) => {
+              match expr {
+                @ontology.Expr::LitNull => return None
+                _ => ()
+              }
               if expr_has_dynamic_row_dep(expr) {
                 return None
               }
@@ -874,6 +878,88 @@ fn extract_static_birth_col_exprs(
       }
     @ontology.TransitionStmt::KeyOrBornBranch(on_born~, ..) =>
       extract_static_birth_col_exprs(on_born, ent, col, is_batch)
+  }
+}
+
+///|
+/// Extracts all non-null pure input expressions assigned to column `(ent, col)` by `Patch`
+/// statements in a `TransitionStmt`.
+/// - When `for_on_born == true`, recurses into `KeyOrBornBranch.on_born` (used for nullable
+///   `Lookup` pointers during birth, where omitting the column or setting `LitNull` leaves the
+///   pointer NULL and requires no target row lock).
+/// - When `for_on_born == false`, recurses into `KeyOrBornBranch.on_existing` (used for
+///   non-birth updates of mutable `Lookup` pointers).
+/// Returns `None` if any `Patch` touching `(ent, col)` uses a non-`Set` patch or a dynamic
+/// row-dependent expression (or `ArgField` when `!is_batch`).
+fn extract_static_patch_col_exprs(
+  stmt : @ontology.TransitionStmt,
+  ent : String,
+  col : String,
+  is_batch : Bool,
+  for_on_born : Bool,
+) -> Array[@ontology.Expr]? {
+  match stmt {
+    @ontology.TransitionStmt::Skip
+    | @ontology.TransitionStmt::Refuse(..)
+    | @ontology.TransitionStmt::Delete(_) => Some([])
+    @ontology.TransitionStmt::Patch(patches) => {
+      let out : Array[@ontology.Expr] = []
+      for p in patches {
+        if p.entity() == ent && p.col() == col {
+          match p.kind() {
+            @ontology.FieldPatchKind::Set(expr~, ..) =>
+              match expr {
+                @ontology.Expr::LitNull => ()
+                _ => {
+                  if expr_has_dynamic_row_dep(expr) {
+                    return None
+                  }
+                  if !is_batch && expr_uses_arg_field(expr) {
+                    return None
+                  }
+                  if !out.contains(expr) {
+                    out.push(expr)
+                  }
+                }
+              }
+            _ => return None
+          }
+        }
+      }
+      Some(out)
+    }
+    @ontology.TransitionStmt::Branch(then_branch~, else_branch~, ..) =>
+      match
+        (
+          extract_static_patch_col_exprs(
+            then_branch, ent, col, is_batch, for_on_born,
+          ),
+          extract_static_patch_col_exprs(
+            else_branch, ent, col, is_batch, for_on_born,
+          ),
+        ) {
+        (Some(a), Some(b)) => {
+          let out : Array[@ontology.Expr] = []
+          for e in a {
+            if !out.contains(e) {
+              out.push(e)
+            }
+          }
+          for e in b {
+            if !out.contains(e) {
+              out.push(e)
+            }
+          }
+          Some(out)
+        }
+        _ => None
+      }
+    @ontology.TransitionStmt::KeyOrBornBranch(on_born~, on_existing~) =>
+      if for_on_born {
+        extract_static_patch_col_exprs(on_born, ent, col, is_batch, true)
+      } else {
+        extract_static_patch_col_exprs(on_existing, ent, col, is_batch, false)
+      }
   }
 }
 
@@ -1911,6 +1997,25 @@ fn derive_concurrency_and_isolation_plan(
         let mut used_child_rev_lookup = false
         let prelock_sources : Map[String, Array[PrelockRowIdSource]] = Map([])
         let prelock_escalate : Map[String, Bool] = Map([])
+        // Action-level tracking strictly separated from `caller_policy`/`EntityCol` prelocks
+        // (`DEF-M03-S1-01`: prevents entity-level `prelock_sources.contains(ent)` Fail-Open).
+        let action_locked_roots : Map[String, Bool] = Map([])
+        let root_pure_born_ents : Map[String, Bool] = Map([])
+        let resolved_action_lookup_fwd : Map[(Int32, @ontology.ColRef), Bool] = Map([],
+        )
+
+        fn is_anchor_parent(
+          child_ent : String,
+          fk_col : String,
+          parent_ent : String,
+        ) -> Bool {
+          for lk in anchor_parents.get(child_ent).unwrap_or([]) {
+            if lk.fk_col == fk_col && lk.parent_ent == parent_ent {
+              return true
+            }
+          }
+          false
+        }
 
         fn add_prelock(
           ent : String,
@@ -1948,8 +2053,10 @@ fn derive_concurrency_and_isolation_plan(
           }
         }
 
-        // Helper: resolve birth anchors & lookup pointers for birthing `child_ent`
+        // Helper: resolve birth anchors & forward lookup pointers for birthing `child_ent`
+        // (covers both `MatchBorn` and the `on_born` branch of root-anchor `MatchKeyOrBorn`).
         fn resolve_birth_target(
+          a_idx : Int32,
           child_ent : String,
           stmt : @ontology.TransitionStmt,
           is_batch : Bool,
@@ -1977,6 +2084,7 @@ fn derive_concurrency_and_isolation_plan(
                   return false
                 }
                 if is_root_anchor.contains(lk.parent_ent) {
+                  action_locked_roots[lk.parent_ent] = true
                   for e in exprs {
                     add_prelock(
                       lk.parent_ent,
@@ -1999,6 +2107,7 @@ fn derive_concurrency_and_isolation_plan(
                     if ch.1.length() != 1 {
                       return false
                     }
+                    action_locked_roots[ch.0] = true
                     for e in exprs {
                       used_child_rev_lookup = true
                       add_prelock(
@@ -2026,18 +2135,40 @@ fn derive_concurrency_and_isolation_plan(
                     let lcr = @ontology.ColRef::new(child_ent, dd.col())
                     if ctx.lookup_forward_active.get(lcr).unwrap_or(true) {
                       if pointer_fk.parent_ref_col != "id" ||
-                        !is_root_anchor.contains(target_entity) {
+                        !is_root_anchor.contains(target_entity) ||
+                        acts_birthing_ent.contains(target_entity) {
                         return false
                       }
-                      match
+                      let ptr_cr = @ontology.ColRef::new(
+                        child_ent,
+                        pointer_fk.child_fk_col,
+                      )
+                      let ptr_nullable = match ctx.columns.get(ptr_cr) {
+                        Some(cd) => cd.nullable
+                        None => false
+                      }
+                      let extracted = if ptr_nullable {
+                        extract_static_patch_col_exprs(
+                          stmt,
+                          child_ent,
+                          pointer_fk.child_fk_col,
+                          is_batch,
+                          true,
+                        )
+                      } else {
                         extract_static_birth_col_exprs(
                           stmt,
                           child_ent,
                           pointer_fk.child_fk_col,
                           is_batch,
-                        ) {
+                        )
+                      }
+                      match extracted {
                         None => return false
-                        Some(exprs) =>
+                        Some(exprs) => {
+                          if !ptr_nullable && exprs.length() == 0 {
+                            return false
+                          }
                           for e in exprs {
                             add_prelock(
                               target_entity,
@@ -2048,6 +2179,8 @@ fn derive_concurrency_and_isolation_plan(
                               true,
                             )
                           }
+                          resolved_action_lookup_fwd[(a_idx, lcr)] = true
+                        }
                       }
                     }
                   }
@@ -2059,7 +2192,67 @@ fn derive_concurrency_and_isolation_plan(
           true
         }
 
-        // Check (c): resolve root action anchors
+        // Helper: resolve non-birth / `on_existing` updates to mutable forward `Lookup` pointers
+        // (`DEF-M03-S1-01` Probe 1 & Probe 2: extract exact new `pointer_fk` expressions into
+        // `prelock_sources[target_entity]`; Fail-Closed to `Exclusive` on dynamic row deps).
+        fn resolve_mutable_lookup_updates(
+          a_idx : Int32,
+          host_ent : String,
+          stmt : @ontology.TransitionStmt,
+          w_cols : ReadOnlyArray[@ontology.ColRef],
+          is_batch : Bool,
+        ) -> Bool {
+          match ctx.entities.get(host_ent) {
+            Some(spec) =>
+              for dd in spec.derived() {
+                match dd.def() {
+                  @ontology.DerivedDef::Lookup(pointer_fk~, target_entity~, ..) => {
+                    let lcr = @ontology.ColRef::new(host_ent, dd.col())
+                    let ptr_cr = @ontology.ColRef::new(
+                      host_ent,
+                      pointer_fk.child_fk_col,
+                    )
+                    if ctx.lookup_forward_active.get(lcr).unwrap_or(true) &&
+                      w_cols.contains(ptr_cr) {
+                      if pointer_fk.parent_ref_col != "id" ||
+                        !is_root_anchor.contains(target_entity) ||
+                        acts_birthing_ent.contains(target_entity) {
+                        return false
+                      }
+                      match
+                        extract_static_patch_col_exprs(
+                          stmt,
+                          host_ent,
+                          pointer_fk.child_fk_col,
+                          is_batch,
+                          false,
+                        ) {
+                        None => return false
+                        Some(exprs) => {
+                          for e in exprs {
+                            add_prelock(
+                              target_entity,
+                              PrelockRowIdSource::ExprSource(
+                                expr=e,
+                                is_batch_arg=is_batch && expr_uses_arg_field(e),
+                              ),
+                              true,
+                            )
+                          }
+                          resolved_action_lookup_fwd[(a_idx, lcr)] = true
+                        }
+                      }
+                    }
+                  }
+                  _ => ()
+                }
+              }
+            None => ()
+          }
+          true
+        }
+
+        // Check (c): resolve root action anchors & exact forward Lookup targets
         if can_be_shared {
           for a_idx = 0; a_idx < acts.length(); a_idx = a_idx + 1 {
             let norm_a = acts[a_idx]
@@ -2076,7 +2269,15 @@ fn derive_concurrency_and_isolation_plan(
                   can_be_shared = false
                   break
                 }
-                if !resolve_birth_target(ent, raw_a.body(), norm_a.is_batch) {
+                if is_root_anchor.contains(ent) {
+                  root_pure_born_ents[ent] = true
+                }
+                if !resolve_birth_target(
+                    a_idx,
+                    ent,
+                    raw_a.body(),
+                    norm_a.is_batch,
+                  ) {
                   can_be_shared = false
                   break
                 }
@@ -2088,6 +2289,7 @@ fn derive_concurrency_and_isolation_plan(
                   break
                 }
                 if is_root_anchor.contains(ent) {
+                  action_locked_roots[ent] = true
                   add_prelock(
                     ent,
                     PrelockRowIdSource::ExprSource(
@@ -2097,6 +2299,24 @@ fn derive_concurrency_and_isolation_plan(
                     ),
                     true,
                   )
+                  // Probe 2 (`DEF-M03-S1-01`): root-anchor `MatchKeyOrBorn` MUST resolve BOTH
+                  // `on_born` forward `Lookup` pointers AND `on_existing` mutable `Lookup` updates.
+                  if !resolve_birth_target(
+                      a_idx,
+                      ent,
+                      raw_a.body(),
+                      norm_a.is_batch,
+                    ) ||
+                    !resolve_mutable_lookup_updates(
+                      a_idx,
+                      ent,
+                      raw_a.body(),
+                      norm_a.w_cols,
+                      norm_a.is_batch,
+                    ) {
+                    can_be_shared = false
+                    break
+                  }
                 } else {
                   // Non-root child MatchKeyOrBorn: `on_existing` could belong to a different parent
                   // than `on_born`'s FK param -> Fail-Closed Exclusive.
@@ -2107,6 +2327,7 @@ fn derive_concurrency_and_isolation_plan(
               @ontology.MatchSpec::MatchConst(const_pk~) => {
                 let pk_expr = @ontology.Expr::LitString(const_pk)
                 if is_root_anchor.contains(ent) {
+                  action_locked_roots[ent] = true
                   let esc = raw_a.on_zero_match_refuse() is Some(_) ||
                     group_born_ents.contains(ent)
                   add_prelock(
@@ -2129,6 +2350,7 @@ fn derive_concurrency_and_isolation_plan(
                       break
                     }
                     used_child_rev_lookup = true
+                    action_locked_roots[ch.0] = true
                     add_prelock(
                       ch.0,
                       PrelockRowIdSource::ChildFkReverseLookup(
@@ -2140,6 +2362,17 @@ fn derive_concurrency_and_isolation_plan(
                       true,
                     )
                   }
+                }
+                if can_be_shared &&
+                  !resolve_mutable_lookup_updates(
+                    a_idx,
+                    ent,
+                    raw_a.body(),
+                    norm_a.w_cols,
+                    norm_a.is_batch,
+                  ) {
+                  can_be_shared = false
+                  break
                 }
               }
               @ontology.MatchSpec::MatchByColEq(
@@ -2162,6 +2395,7 @@ fn derive_concurrency_and_isolation_plan(
                   Some(sc_expr) =>
                     if target_col == "id" {
                       if is_root_anchor.contains(ent) {
+                        action_locked_roots[ent] = true
                         let esc = raw_a.on_zero_match_refuse() is Some(_) ||
                           extra_filter is Some(_) ||
                           group_born_ents.contains(ent)
@@ -2185,6 +2419,7 @@ fn derive_concurrency_and_isolation_plan(
                             break
                           }
                           used_child_rev_lookup = true
+                          action_locked_roots[ch.0] = true
                           add_prelock(
                             ch.0,
                             PrelockRowIdSource::ChildFkReverseLookup(
@@ -2207,6 +2442,7 @@ fn derive_concurrency_and_isolation_plan(
                         is_root_anchor.contains(ap[0].parent_ent) &&
                         chains.length() == 1 &&
                         chains[0].0 == ap[0].parent_ent {
+                        action_locked_roots[ap[0].parent_ent] = true
                         add_prelock(
                           ap[0].parent_ent,
                           PrelockRowIdSource::ExprSource(
@@ -2220,6 +2456,17 @@ fn derive_concurrency_and_isolation_plan(
                         break
                       }
                     }
+                }
+                if can_be_shared &&
+                  !resolve_mutable_lookup_updates(
+                    a_idx,
+                    ent,
+                    raw_a.body(),
+                    norm_a.w_cols,
+                    norm_a.is_batch,
+                  ) {
+                  can_be_shared = false
+                  break
                 }
               }
               _ => {
@@ -2431,17 +2678,16 @@ fn derive_concurrency_and_isolation_plan(
             }
           }
 
-          // Check OutcomeSpec::Projected references an entity covered by this interaction
+          // Check OutcomeSpec::Projected references an entity mutated by this interaction
+          // (`DEF-M03-S1-01`: never satisfy via unrelated `caller_policy`/`EntityCol` prelock)
           if can_be_shared {
             match inter.outcome {
               @ontology.OutcomeSpec::Projected(entity~, cols~) => {
-                let mut ok_ent = prelock_sources.contains(entity)
-                if !ok_ent {
-                  for a in acts {
-                    if a.target_ent == entity {
-                      ok_ent = true
-                      break
-                    }
+                let mut ok_ent = false
+                for a in acts {
+                  if a.target_ent == entity {
+                    ok_ent = true
+                    break
                   }
                 }
                 if !ok_ent {
@@ -2469,32 +2715,34 @@ fn derive_concurrency_and_isolation_plan(
         }
 
         // Check (e): verify all reachable cascades & IVM refreshes stay strictly within held anchors
-        // (`D-08.3`, `D-08.4`, `D-08.6`)
+        // (`D-08.3`, `D-08.4`, `D-08.6`, `DEF-M03-S1-01`)
         if can_be_shared {
           for r in reach_rules {
             match r.match_spec {
               @ontology.MatchSpec::MatchSelf => ()
               @ontology.MatchSpec::MatchUpFk(fk_col~, parent_ref_col~) => {
+                // Upward FK cascade `cause_ent -> target_ent`: safe ONLY if `(fk_col, target_ent)`
+                // is an immutable non-null anchor parent of `cause_ent`, `target_ent` is not
+                // simultaneously born, and every root chain of `target_ent` is action-locked
+                // (never borrowed from an unrelated `caller_policy`/`EntityCol` prelock).
                 let mut parent_covered = false
-                if parent_ref_col == "id" {
-                  if prelock_sources.contains(r.target_ent) {
+                if parent_ref_col == "id" &&
+                  is_anchor_parent(r.cause_ent, fk_col, r.target_ent) &&
+                  !acts_birthing_ent.contains(r.target_ent) {
+                  let chains = root_chains_by_ent
+                    .get(r.target_ent)
+                    .unwrap_or([])
+                  if chains.length() > 0 {
                     parent_covered = true
-                  } else {
-                    let chains = root_chains_by_ent
-                      .get(r.target_ent)
-                      .unwrap_or([])
-                    if chains.length() > 0 {
-                      parent_covered = true
-                      for ch in chains {
-                        if !prelock_sources.contains(ch.0) {
-                          parent_covered = false
-                          break
-                        }
+                    for ch in chains {
+                      if !action_locked_roots.contains(ch.0) ||
+                        root_pure_born_ents.contains(ch.0) {
+                        parent_covered = false
+                        break
                       }
                     }
                   }
                 }
-                let _ = fk_col
                 if !parent_covered {
                   can_be_shared = false
                   break
@@ -2505,12 +2753,15 @@ fn derive_concurrency_and_isolation_plan(
                 scalar=@ontology.ScalarRef::CausePkScalar,
                 ..
               ) => {
-                // Downward fan-out `cause_ent -> target_ent`: safe ONLY if `cause_ent` is a held
-                // root anchor AND `target_ent` has ONLY `cause_ent` via `target_col` as its anchor!
+                // Downward fan-out `cause_ent -> target_ent` (`DEF-M03-S1-01` Probe 3):
+                // safe ONLY if `cause_ent` is an action-locked root anchor (NOT pure `MatchBorn`
+                // and NEVER borrowed from an unrelated `caller_policy`/`EntityCol` prelock) AND
+                // `target_ent` has ONLY `cause_ent` via `target_col` as its anchor!
                 let ap = anchor_parents.get(r.target_ent).unwrap_or([])
                 let chains = root_chains_by_ent.get(r.target_ent).unwrap_or([])
                 if !(is_root_anchor.contains(r.cause_ent) &&
-                  prelock_sources.contains(r.cause_ent) &&
+                  action_locked_roots.contains(r.cause_ent) &&
+                  !root_pure_born_ents.contains(r.cause_ent) &&
                   ap.length() == 1 &&
                   ap[0].fk_col == target_col &&
                   ap[0].parent_ent == r.cause_ent &&
@@ -2528,7 +2779,7 @@ fn derive_concurrency_and_isolation_plan(
           }
         }
 
-        // Verify all IVM & Lookup refreshes triggered by writes in `i` (`D-08.6`)
+        // Verify all IVM & Lookup refreshes triggered by writes in `i` (`D-08.6`, `DEF-M03-S1-01`)
         if can_be_shared {
           let i_all_decls : Array[NormDecl] = []
           for a in acts {
@@ -2561,7 +2812,13 @@ fn derive_concurrency_and_isolation_plan(
               ) =>
                 if i_written_ents.contains(source_entity) {
                   if group_by_fks.length() != 1 ||
-                    group_by_fks[0].parent_ref_col != "id" {
+                    group_by_fks[0].parent_ref_col != "id" ||
+                    !is_anchor_parent(
+                      source_entity,
+                      group_by_fks[0].child_fk_col,
+                      host_ent,
+                    ) ||
+                    i_born_ents.contains(host_ent) {
                     can_be_shared = false
                     break
                   }
@@ -2571,7 +2828,8 @@ fn derive_concurrency_and_isolation_plan(
                     break
                   }
                   for ch in chains {
-                    if !prelock_sources.contains(ch.0) {
+                    if !action_locked_roots.contains(ch.0) ||
+                      root_pure_born_ents.contains(ch.0) {
                       can_be_shared = false
                       break
                     }
@@ -2611,19 +2869,62 @@ fn derive_concurrency_and_isolation_plan(
                   target_entity,
                   pointer_fk.parent_ref_col,
                 )
-                // Forward Lookup refresh: host writes/births pointer_fk -> target must be prelocked (E4 / D.6)
+                // Forward Lookup refresh (`DEF-M03-S1-01` Probes 1 & 2, E4 / D.6):
+                // EVERY action writing/birthing `ptr_cr` must have explicitly resolved its exact
+                // `pointer_fk` expression(s) into `prelock_sources[target_entity]`, and NO cascade
+                // rule may mutate `ptr_cr` or birth `host_ent`.
                 if ctx.lookup_forward_active.get(col_ref).unwrap_or(true) &&
                   (
                     node_writes[u].contains(ptr_cr) ||
                     i_born_ents.contains(host_ent)
                   ) {
-                  if !prelock_sources.contains(target_entity) {
+                  let mut fwd_ok = true
+                  for r in reach_rules {
+                    if r.target_ent == host_ent &&
+                      (
+                        r.w_cols.contains(ptr_cr) ||
+                        r.fact_init_cols.contains(ptr_cr) ||
+                        r.pure_born() ||
+                        r.key_or_born()
+                      ) {
+                      fwd_ok = false
+                      break
+                    }
+                  }
+                  if fwd_ok {
+                    let mut matched_writer = false
+                    for a_idx = 0; a_idx < acts.length(); a_idx = a_idx + 1 {
+                      let a = acts[a_idx]
+                      if a.target_ent == host_ent &&
+                        (
+                          a.w_cols.contains(ptr_cr) ||
+                          a.fact_init_cols.contains(ptr_cr) ||
+                          a.pure_born() ||
+                          a.key_or_born()
+                        ) {
+                        matched_writer = true
+                        if !resolved_action_lookup_fwd.contains(
+                            (a_idx, col_ref),
+                          ) {
+                          fwd_ok = false
+                          break
+                        }
+                      }
+                    }
+                    if !matched_writer {
+                      fwd_ok = false
+                    }
+                  }
+                  if !fwd_ok {
                     can_be_shared = false
                     break
                   }
                 }
-                // Reverse Lookup refresh: target modifies target_col/parent_ref or deletes target ->
-                // safe as Shared ONLY if host is exclusively anchored to target via immutable non-null FK!
+                // Reverse Lookup refresh (`DEF-M03-S1-01` Probe 4):
+                // target modifies target_col/parent_ref or births/deletes target ->
+                // safe as Shared ONLY if `target_entity` is an action-locked root anchor (NOT
+                // pure `MatchBorn` and NEVER borrowed from an unrelated `caller_policy` prelock)
+                // AND `host_ent` is exclusively anchored to `target_entity` via immutable non-null FK!
                 if ctx.lookup_reverse_active.get(col_ref).unwrap_or(true) &&
                   (
                     node_writes[u].contains(tgt_cr) ||
@@ -2633,7 +2934,8 @@ fn derive_concurrency_and_isolation_plan(
                   let ap = anchor_parents.get(host_ent).unwrap_or([])
                   let chains = root_chains_by_ent.get(host_ent).unwrap_or([])
                   if !(is_root_anchor.contains(target_entity) &&
-                    prelock_sources.contains(target_entity) &&
+                    action_locked_roots.contains(target_entity) &&
+                    !root_pure_born_ents.contains(target_entity) &&
                     ap.length() == 1 &&
                     ap[0].fk_col == pointer_fk.child_fk_col &&
                     ap[0].parent_ent == target_entity &&
@@ -2650,15 +2952,38 @@ fn derive_concurrency_and_isolation_plan(
             }
           }
 
-          // D.4: verify every deletable FK parent of any written/born child is in PreLockSet
+          // D.4: verify every deletable FK parent of any written/born child is action-locked via
+          // an immutable non-null anchor link (never borrowed from unrelated `caller_policy` prelock)
           if can_be_shared {
             for we, _ in i_written_ents {
               match ctx.entities.get(we) {
                 Some(spec) =>
                   for fk in spec.foreign_keys() {
                     if deletable.contains(fk.target_entity) {
-                      if !prelock_sources.contains(fk.target_entity) {
+                      if !is_anchor_parent(
+                          we,
+                          fk.child_fk_col,
+                          fk.target_entity,
+                        ) ||
+                        i_born_ents.contains(fk.target_entity) {
                         can_be_shared = false
+                        break
+                      }
+                      let chains = root_chains_by_ent
+                        .get(fk.target_entity)
+                        .unwrap_or([])
+                      if chains.length() == 0 {
+                        can_be_shared = false
+                        break
+                      }
+                      for ch in chains {
+                        if !action_locked_roots.contains(ch.0) ||
+                          root_pure_born_ents.contains(ch.0) {
+                          can_be_shared = false
+                          break
+                        }
+                      }
+                      if !can_be_shared {
                         break
                       }
                     }
@@ -2874,7 +3199,22 @@ fn derive_concurrency_and_isolation_plan(
                 GroupGateMode::Exclusive(gate_id=ggid)
               }
           }
-          let prelocks = per_node_prelocks[rn_pos]
+          // `DEF-M03-S1-02` (`D-07.3` static invariant):
+          // Under `GroupGateMode::NoGate` (`ConflictGroupPlan.gate_id == None`), there is no
+          // group gate table to escalate to — and `use_no_gate` has already proved zero root
+          // births, zero child reverse lookups, and zero `Exclusive` interactions in the single-
+          // anchor tree — so `escalate_on_missing` MUST be `false` on every `UnifiedPrelockSpec`.
+          let prelocks : Array[UnifiedPrelockSpec] = match mode {
+            GroupGateMode::NoGate => {
+              let cleared : Array[UnifiedPrelockSpec] = []
+              for pl in per_node_prelocks[rn_pos] {
+                cleared.push({ ..pl, escalate_on_missing: false, })
+              }
+              cleared
+            }
+            GroupGateMode::Shared(..) | GroupGateMode::Exclusive(..) =>
+              per_node_prelocks[rn_pos]
+          }
           // D-11: determine whether this interaction relies on M-03-S2 runtime protocol
           let mut has_war_cycle = false
           for lp in interaction_layers[i] {
@@ -3217,6 +3557,46 @@ fn derive_concurrency_and_isolation_plan(
         erasure_isolation_verified: erasure_ok,
         fail_closed_reason,
       })
+    }
+  }
+
+  // Post-construction static invariant guard (`DEF-M03-S1-02`, `D-07.3`):
+  // Enforce `escalate_on_missing == true ==> group_gate_mode != GroupGateMode::NoGate`
+  // AND `group_gate_mode != NoGate ==> ConflictGroupPlan.gate_id is Some(_)` across ALL
+  // compiled interactions; any unexpected violation fails closed to `Serializable`.
+  let group_gate_by_id : Map[Int32, Int64?] = Map([])
+  for cg in conflict_groups {
+    group_gate_by_id[cg.group_id] = cg.gate_id
+  }
+  for i = 0; i < num_int; i = i + 1 {
+    let o = outcomes[i]
+    let gate_opt = group_gate_by_id.get(o.conflict_group_id).unwrap_or(None)
+    let mut invariant_ok = true
+    match o.group_gate_mode {
+      GroupGateMode::NoGate => {
+        if gate_opt is Some(_) {
+          invariant_ok = false
+        }
+        for pl in o.unified_prelocks {
+          if pl.escalate_on_missing {
+            invariant_ok = false
+            break
+          }
+        }
+      }
+      GroupGateMode::Shared(gate_id~) | GroupGateMode::Exclusive(gate_id~) =>
+        if gate_opt != Some(gate_id) {
+          invariant_ok = false
+        }
+    }
+    if !invariant_ok {
+      outcomes[i] = {
+        isolation: IsolationLevel::Serializable,
+        conflict_group_id: o.conflict_group_id,
+        group_gate_mode: GroupGateMode::NoGate,
+        unified_prelocks: ReadOnlyArray::from_array([]),
+        requires_step2_runtime_protocol: false,
+      }
     }
   }
 
