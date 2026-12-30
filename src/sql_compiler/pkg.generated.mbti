@@ -171,6 +171,8 @@ pub fn compile_partial_unique_ddl(@plan.CompiledUniqueConstraint, Map[@ontology.
 
 pub fn compile_plan(@plan.CompiledPlan) -> CompiledSqlBundle
 
+pub fn compile_policy_expr_sql(@ontology.PolicyExpr, table_alias? : String, col_types? : Map[@ontology.ColRef, @ontology.ColumnValueType], param_slots? : Map[String, String], join_chains? : Map[String, Array[String]], join_entities? : Map[String, String], fk_targets? : Map[@ontology.ColRef, String], subject_entities? : ReadOnlyArray[String], onlyby_param_map? : Map[String, String], strict_onlyby_map? : Bool) -> String
+
 pub fn compile_read_query(@plan.CompiledPlan, @ontology.QuerySpec, @plan.CompiledQueryPlan, cursor_null_mask? : ReadOnlyArray[Bool]?, limit_override? : Int32?, offset? : Int32?, optional_eq_filters? : ReadOnlyArray[(String, @ontology.ColumnValueType)], order_by_override? : ReadOnlyArray[(String, @ontology.SortDir)]?) -> CompiledReadQuery
 
 pub fn compile_record_reached_cause_change_sql() -> String

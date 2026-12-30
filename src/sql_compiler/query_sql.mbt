@@ -1984,13 +1984,23 @@ fn compile_is_live_exists_sql(
 }
 
 ///|
-fn compile_policy_expr_sql(
+/// Compiles a closed `@ontology.PolicyExpr` to a Kleene 3VL PostgreSQL 18 SQL
+/// boolean expression (`TRUE` / `FALSE` / `NULL::boolean`).
+///
+/// Shared as the single authoritative policy compiler across read-side `Engine::query`,
+/// `LEFT JOIN` / `RelExists` / `VisibleOr` pushdown, write-side `OutcomeSpec::Projected`,
+/// and write-side `enforce_caller_policy_in_tx`.
+///
+/// `PolicyExpr::OnlyBy(col)` compiles to pure equality `qual_col = slot` when bound or
+/// `NULL::boolean` when unmapped/missing so `NOT(OnlyBy(...))` preserves Kleene `UNKNOWN`
+/// and fails closed under top-level `WHERE` / `IS TRUE` evaluation.
+pub fn compile_policy_expr_sql(
   pol : @ontology.PolicyExpr,
-  table_alias : String,
-  col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
-  param_slots : Map[String, String],
-  join_chains : Map[String, Array[String]],
-  join_entities : Map[String, String],
+  table_alias~ : String = "t",
+  col_types~ : Map[@ontology.ColRef, @ontology.ColumnValueType] = Map([]),
+  param_slots~ : Map[String, String] = Map([]),
+  join_chains~ : Map[String, Array[String]] = Map([]),
+  join_entities~ : Map[String, String] = Map([]),
   fk_targets~ : Map[@ontology.ColRef, String] = Map([]),
   subject_entities~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
   onlyby_param_map~ : Map[String, String] = Map([]),
@@ -2011,22 +2021,21 @@ fn compile_policy_expr_sql(
       match resolved_param {
         Some(pname) =>
           match param_slots.get(pname) {
-            Some(slot) =>
-              "((\{slot}) IS NOT NULL AND \{qual_col(table_alias, col)} = \{slot})"
-            None => "FALSE"
+            Some(slot) => "(\{qual_col(table_alias, col)} = \{slot})"
+            None => "NULL::boolean"
           }
-        None => "FALSE"
+        None => "NULL::boolean"
       }
     }
     @ontology.PolicyExpr::OnlyToExclude => "FALSE"
     @ontology.PolicyExpr::And(a, b) => {
       let sa = compile_policy_expr_sql(
         a,
-        table_alias,
-        col_types,
-        param_slots,
-        join_chains,
-        join_entities,
+        table_alias~,
+        col_types~,
+        param_slots~,
+        join_chains~,
+        join_entities~,
         fk_targets~,
         subject_entities~,
         onlyby_param_map~,
@@ -2034,11 +2043,11 @@ fn compile_policy_expr_sql(
       )
       let sb = compile_policy_expr_sql(
         b,
-        table_alias,
-        col_types,
-        param_slots,
-        join_chains,
-        join_entities,
+        table_alias~,
+        col_types~,
+        param_slots~,
+        join_chains~,
+        join_entities~,
         fk_targets~,
         subject_entities~,
         onlyby_param_map~,
@@ -2049,11 +2058,11 @@ fn compile_policy_expr_sql(
     @ontology.PolicyExpr::Or(a, b) => {
       let sa = compile_policy_expr_sql(
         a,
-        table_alias,
-        col_types,
-        param_slots,
-        join_chains,
-        join_entities,
+        table_alias~,
+        col_types~,
+        param_slots~,
+        join_chains~,
+        join_entities~,
         fk_targets~,
         subject_entities~,
         onlyby_param_map~,
@@ -2061,11 +2070,11 @@ fn compile_policy_expr_sql(
       )
       let sb = compile_policy_expr_sql(
         b,
-        table_alias,
-        col_types,
-        param_slots,
-        join_chains,
-        join_entities,
+        table_alias~,
+        col_types~,
+        param_slots~,
+        join_chains~,
+        join_entities~,
         fk_targets~,
         subject_entities~,
         onlyby_param_map~,
@@ -2076,11 +2085,11 @@ fn compile_policy_expr_sql(
     @ontology.PolicyExpr::Not(inner) => {
       let si = compile_policy_expr_sql(
         inner,
-        table_alias,
-        col_types,
-        param_slots,
-        join_chains,
-        join_entities,
+        table_alias~,
+        col_types~,
+        param_slots~,
+        join_chains~,
+        join_entities~,
         fk_targets~,
         subject_entities~,
         onlyby_param_map~,
@@ -2092,11 +2101,9 @@ fn compile_policy_expr_sql(
       let tbl = quote_pg_ident(entity)
       let inner = compile_policy_expr_sql(
         predicate,
-        "_hp",
-        col_types,
-        param_slots,
-        Map([]),
-        Map([]),
+        table_alias="_hp",
+        col_types~,
+        param_slots~,
         fk_targets~,
         subject_entities~,
         onlyby_param_map~,
@@ -2170,8 +2177,6 @@ pub fn compile_entity_policies_sql(
   onlyby_param_map~ : Map[String, String] = Map([]),
   strict_onlyby_map~ : Bool = false,
 ) -> String? {
-  let empty_chains : Map[String, Array[String]] = Map([])
-  let empty_jents : Map[String, String] = Map([])
   let allow_parts : Array[String] = []
   let excl_parts : Array[String] = []
   let mut has_unconditional_allow = false
@@ -2185,11 +2190,9 @@ pub fn compile_entity_policies_sql(
           allow_parts.push(
             compile_policy_expr_sql(
               pol.predicate,
-              table_alias,
-              col_types,
-              param_slots,
-              empty_chains,
-              empty_jents,
+              table_alias~,
+              col_types~,
+              param_slots~,
               fk_targets~,
               subject_entities~,
               onlyby_param_map~,
@@ -2200,11 +2203,9 @@ pub fn compile_entity_policies_sql(
       @ontology.PolicyMode::OnlyBy(col~) => {
         let by_eq = compile_policy_expr_sql(
           @ontology.PolicyExpr::OnlyBy(col~),
-          table_alias,
-          col_types,
-          param_slots,
-          empty_chains,
-          empty_jents,
+          table_alias~,
+          col_types~,
+          param_slots~,
           fk_targets~,
           subject_entities~,
           onlyby_param_map~,
@@ -2215,11 +2216,9 @@ pub fn compile_entity_policies_sql(
         } else {
           let extra = compile_policy_expr_sql(
             pol.predicate,
-            table_alias,
-            col_types,
-            param_slots,
-            empty_chains,
-            empty_jents,
+            table_alias~,
+            col_types~,
+            param_slots~,
             fk_targets~,
             subject_entities~,
             onlyby_param_map~,
@@ -2231,11 +2230,9 @@ pub fn compile_entity_policies_sql(
       @ontology.PolicyMode::OnlyToExclude => {
         let ex = compile_policy_expr_sql(
           pol.predicate,
-          table_alias,
-          col_types,
-          param_slots,
-          empty_chains,
-          empty_jents,
+          table_alias~,
+          col_types~,
+          param_slots~,
           fk_targets~,
           subject_entities~,
           onlyby_param_map~,
@@ -2248,11 +2245,9 @@ pub fn compile_entity_policies_sql(
           allow_parts.push(
             compile_policy_expr_sql(
               pol.predicate,
-              table_alias,
-              col_types,
-              param_slots,
-              empty_chains,
-              empty_jents,
+              table_alias~,
+              col_types~,
+              param_slots~,
               fk_targets~,
               subject_entities~,
               onlyby_param_map~,
@@ -2422,19 +2417,15 @@ fn build_visible_or_conds(
       @ontology.PolicyMode::OnlyToExclude => ()
     }
   }
-  let empty_chains : Map[String, Array[String]] = Map([])
-  let empty_jents : Map[String, String] = Map([])
   let excl_parts : Array[String] = []
   for pol in policies {
     match pol.mode {
       @ontology.PolicyMode::OnlyToExclude => {
         let ex = compile_policy_expr_sql(
           pol.predicate,
-          table_alias,
-          col_types,
-          param_slots,
-          empty_chains,
-          empty_jents,
+          table_alias~,
+          col_types~,
+          param_slots~,
           fk_targets~,
           subject_entities~,
           onlyby_param_map~,
@@ -2522,11 +2513,9 @@ fn build_visible_or_conds(
             branch_conds.push(
               compile_policy_expr_sql(
                 pol.predicate,
-                table_alias,
-                col_types,
-                param_slots,
-                empty_chains,
-                empty_jents,
+                table_alias~,
+                col_types~,
+                param_slots~,
                 fk_targets~,
                 subject_entities~,
                 onlyby_param_map~,
@@ -2537,11 +2526,9 @@ fn build_visible_or_conds(
         @ontology.PolicyMode::OnlyBy(col~) => {
           let by_eq = compile_policy_expr_sql(
             @ontology.PolicyExpr::OnlyBy(col~),
-            table_alias,
-            col_types,
-            param_slots,
-            empty_chains,
-            empty_jents,
+            table_alias~,
+            col_types~,
+            param_slots~,
             fk_targets~,
             subject_entities~,
             onlyby_param_map~,
@@ -2552,11 +2539,9 @@ fn build_visible_or_conds(
           } else {
             let extra = compile_policy_expr_sql(
               pol.predicate,
-              table_alias,
-              col_types,
-              param_slots,
-              empty_chains,
-              empty_jents,
+              table_alias~,
+              col_types~,
+              param_slots~,
               fk_targets~,
               subject_entities~,
               onlyby_param_map~,

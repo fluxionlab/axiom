@@ -5421,49 +5421,23 @@ async fn Engine::execute_dispatch_body_in_tx(
           }
         }
         let binder = ParamBinder::new(2)
-        // Exhaustive over all `@ontology.PolicyExpr` constructors (zero wildcards, `DEF-C31-03`)
-        fn bind_outcome_policy_params(p : @ontology.PolicyExpr) -> Unit {
-          match p {
-            @ontology.PolicyExpr::AllowAll
-            | @ontology.PolicyExpr::DenyAll
-            | @ontology.PolicyExpr::OnlyToExclude => ()
-            @ontology.PolicyExpr::Predicate(expr) =>
-              binder.bind_expr_params(
-                expr,
-                input,
-                param_types,
-                col_types=self.col_types,
-                inferred_ty=Some(@ontology.ColumnValueType::Bool),
-              )
-            @ontology.PolicyExpr::OnlyBy(col~) => {
-              let v = input.params.get(col).unwrap_or(@driver.SqlValue::Null)
-              let _ = binder.bind_value(col, v, hint_ty=param_types.get(col))
-            }
-            @ontology.PolicyExpr::IsLive(subject_expr~, ..)
-            | @ontology.PolicyExpr::IsLiveEntity(subject_expr~, ..) =>
-              binder.bind_expr_params(
-                subject_expr,
-                input,
-                param_types,
-                col_types=self.col_types,
-                inferred_ty=Some(@ontology.ColumnValueType::Text),
-              )
-            @ontology.PolicyExpr::And(a, b) | @ontology.PolicyExpr::Or(a, b) => {
-              bind_outcome_policy_params(a)
-              bind_outcome_policy_params(b)
-            }
-            @ontology.PolicyExpr::Not(a) => bind_outcome_policy_params(a)
-            @ontology.PolicyExpr::Has(predicate~, ..) =>
-              bind_outcome_policy_params(predicate)
-          }
-        }
         for pol in ent_policies {
-          bind_outcome_policy_params(pol.predicate)
+          binder.bind_policy_expr_params(
+            pol.predicate,
+            input,
+            param_types,
+            col_types=self.col_types,
+            current_entity=Some(entity),
+          )
           match pol.mode {
-            @ontology.PolicyMode::OnlyBy(col~) => {
-              let v = input.params.get(col).unwrap_or(@driver.SqlValue::Null)
-              let _ = binder.bind_value(col, v, hint_ty=param_types.get(col))
-            }
+            @ontology.PolicyMode::OnlyBy(col~) =>
+              binder.bind_policy_expr_params(
+                @ontology.PolicyExpr::OnlyBy(col~),
+                input,
+                param_types,
+                col_types=self.col_types,
+                current_entity=Some(entity),
+              )
             _ => ()
           }
         }
@@ -5875,140 +5849,25 @@ async fn Engine::enforce_caller_policy_in_tx(
   }
 
   let binder = ParamBinder::new(1)
-  fn compile_policy_sql(
-    p : @ontology.PolicyExpr,
-    table_alias : String,
-  ) -> String {
-    match p {
-      @ontology.PolicyExpr::AllowAll => "TRUE"
-      @ontology.PolicyExpr::DenyAll => "FALSE"
-      @ontology.PolicyExpr::Predicate(expr) => {
-        binder.bind_expr_params(
-          expr,
-          input,
-          param_types,
-          col_types=self.col_types,
-          inferred_ty=Some(@ontology.ColumnValueType::Bool),
-        )
-        @sql_compiler.compile_expr_sql(
-          expr,
-          table_alias~,
-          col_types=self.col_types,
-          param_slots=binder.slots,
-        )
-      }
-      @ontology.PolicyExpr::And(a, b) => {
-        let sa = compile_policy_sql(a, table_alias)
-        let sb = compile_policy_sql(b, table_alias)
-        "((\{sa}) AND (\{sb}))"
-      }
-      @ontology.PolicyExpr::Or(a, b) => {
-        let sa = compile_policy_sql(a, table_alias)
-        let sb = compile_policy_sql(b, table_alias)
-        "((\{sa}) OR (\{sb}))"
-      }
-      @ontology.PolicyExpr::Not(a) => {
-        let sa = compile_policy_sql(a, table_alias)
-        "(NOT (\{sa}))"
-      }
-      @ontology.PolicyExpr::Has(entity~, predicate~) => {
-        let tbl = @sql_compiler.quote_pg_ident(entity)
-        let inner = compile_policy_sql(predicate, "_hp")
-        "EXISTS (SELECT 1 FROM \{tbl} AS _hp WHERE (\{inner}) IS TRUE)"
-      }
-      @ontology.PolicyExpr::IsLive(subject_expr~, ..) => {
-        binder.bind_expr_params(
-          subject_expr,
-          input,
-          param_types,
-          col_types=self.col_types,
-          inferred_ty=Some(@ontology.ColumnValueType::Text),
-        )
-        let s = @sql_compiler.compile_expr_sql(
-          subject_expr,
-          table_alias~,
-          col_types=self.col_types,
-          param_slots=binder.slots,
-        )
-        let subj_ents = self.plan.subject_entities()
-        match subject_expr {
-          @ontology.Expr::TargetCol(entity~, col~) =>
-            match self.fk_targets.get(@ontology.ColRef::new(entity, col)) {
-              Some(tgt) => {
-                let tbl = @sql_compiler.quote_pg_ident(tgt)
-                "EXISTS (SELECT 1 FROM \{tbl} AS _lv WHERE _lv.\"id\" = (\{s}) AND _lv.\"_erased\" = FALSE)"
-              }
-              None => "FALSE"
-            }
-          @ontology.Expr::CallerId =>
-            // `DEF-C40-04`: Fail-Closed (never silently degrade to `IS NOT NULL`!)
-            if subj_ents.length() == 1 {
-              let tbl = @sql_compiler.quote_pg_ident(subj_ents[0])
-              "EXISTS (SELECT 1 FROM \{tbl} AS _lv WHERE _lv.\"id\" = (\{s}) AND _lv.\"_erased\" = FALSE)"
-            } else {
-              "FALSE"
-            }
-          _ => "FALSE"
-        }
-      }
-      @ontology.PolicyExpr::IsLiveEntity(
-        subject_entity~,
-        subject_expr~,
-        live_col~,
-        live_states~,
-      ) => {
-        binder.bind_expr_params(
-          subject_expr,
-          input,
-          param_types,
-          col_types=self.col_types,
-          inferred_ty=Some(@ontology.ColumnValueType::Text),
-        )
-        let s = @sql_compiler.compile_expr_sql(
-          subject_expr,
-          table_alias~,
-          col_types=self.col_types,
-          param_slots=binder.slots,
-        )
-        let tbl = @sql_compiler.quote_pg_ident(subject_entity)
-        let buf = StringBuilder()
-        buf.write_string(
-          "EXISTS (SELECT 1 FROM \{tbl} AS _lv WHERE _lv.\"id\" = (\{s}) AND _lv.\"_erased\" = FALSE",
-        )
-        match live_col {
-          Some(lc) =>
-            if live_states.length() > 0 {
-              buf.write_string(
-                " AND _lv.\{@sql_compiler.quote_pg_ident(lc)} IN (",
-              )
-              for i = 0; i < live_states.length(); i = i + 1 {
-                if i > 0 {
-                  buf.write_string(", ")
-                }
-                buf.write_string(@sql_compiler.quote_pg_literal(live_states[i]))
-              }
-              buf.write_string(")")
-            }
-          None => ()
-        }
-        buf.write_string(")")
-        buf.to_string()
-      }
-      @ontology.PolicyExpr::OnlyBy(col~) => {
-        let v = input.params.get(col).unwrap_or(@driver.SqlValue::Null)
-        let slot = binder.bind_value(col, v, hint_ty=param_types.get(col))
-        if table_alias.length() > 0 {
-          "(\{table_alias}.\{@sql_compiler.quote_pg_ident(col)} = \{slot})"
-        } else {
-          "(\{@sql_compiler.quote_pg_ident(col)} = \{slot})"
-        }
-      }
-      @ontology.PolicyExpr::OnlyToExclude => "FALSE"
-    }
+  for chk in ordered_checks {
+    binder.bind_policy_expr_params(
+      chk.1,
+      input,
+      param_types,
+      col_types=self.col_types,
+    )
   }
+  let subject_entities = self.plan.subject_entities()
   if ordered_checks.length() == 1 {
     let (code, pe) = ordered_checks[0]
-    let policy_sql = compile_policy_sql(pe, "")
+    let policy_sql = @sql_compiler.compile_policy_expr_sql(
+      pe,
+      table_alias="",
+      col_types=self.col_types,
+      param_slots=binder.slots,
+      fk_targets=self.fk_targets,
+      subject_entities~,
+    )
     let rows = tx.query(
       "SELECT ((\{policy_sql}) IS TRUE) AS _allowed",
       binder.params,
@@ -6029,7 +5888,14 @@ async fn Engine::enforce_caller_policy_in_tx(
     let case_buf = StringBuilder()
     case_buf.write_string("SELECT (CASE")
     for ci = 0; ci < ordered_checks.length(); ci = ci + 1 {
-      let g_sql = compile_policy_sql(ordered_checks[ci].1, "")
+      let g_sql = @sql_compiler.compile_policy_expr_sql(
+        ordered_checks[ci].1,
+        table_alias="",
+        col_types=self.col_types,
+        param_slots=binder.slots,
+        fk_targets=self.fk_targets,
+        subject_entities~,
+      )
       case_buf.write_string(" WHEN NOT ((\{g_sql}) IS TRUE) THEN \{ci}::bigint")
     }
     case_buf.write_string(" ELSE -1::bigint END) AS _failed_idx")

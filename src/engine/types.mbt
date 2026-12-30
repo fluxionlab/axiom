@@ -537,7 +537,7 @@ pub struct Engine {
   ]
   priv external_process_by_name : Map[String, @ontology.ExternalProcessDecl]
   priv fk_targets : Map[@ontology.ColRef, String]
-  priv executed_op_tags_set : Map[@sql_compiler.PlanOpTag, Bool]
+  priv executed_op_tag_counts_map : Map[@sql_compiler.PlanOpTag, Int32]
 }
 
 ///|
@@ -655,7 +655,7 @@ pub fn Engine::new(
     external_processes_by_ent,
     external_process_by_name,
     fk_targets,
-    executed_op_tags_set: Map([]),
+    executed_op_tag_counts_map: Map([]),
   }
 }
 
@@ -775,13 +775,15 @@ fn Engine::record_executed_op_tag(
   self : Engine,
   tag : @sql_compiler.PlanOpTag,
 ) -> Unit {
-  self.executed_op_tags_set[tag] = true
+  let cur = self.executed_op_tag_counts_map.get(tag).unwrap_or(0)
+  self.executed_op_tag_counts_map[tag] = cur + 1
 }
 
 ///|
-/// Resets the recorded set of `PlanOpTag`s observed during actual PostgreSQL SQL execution.
+/// Resets the recorded `PlanOpTag` set and execution counts observed during actual
+/// PostgreSQL SQL execution.
 pub fn Engine::reset_executed_op_tags(self : Engine) -> Unit {
-  self.executed_op_tags_set.clear()
+  self.executed_op_tag_counts_map.clear()
 }
 
 ///|
@@ -791,11 +793,30 @@ pub fn Engine::executed_op_tags(
   self : Engine,
 ) -> ReadOnlyArray[@sql_compiler.PlanOpTag] {
   let tags : Array[@sql_compiler.PlanOpTag] = []
-  for tag, _ in self.executed_op_tags_set {
-    tags.push(tag)
+  for tag, count in self.executed_op_tag_counts_map {
+    if count > 0 {
+      tags.push(tag)
+    }
   }
   tags.sort_by(Compare::compare)
   ReadOnlyArray::from_array(tags)
+}
+
+///|
+/// Returns the deterministically sorted `(PlanOpTag, count)` pairs for all SQL plan
+/// operators actually executed against PostgreSQL on this `Engine` since construction
+/// or the last `reset_executed_op_tags()`.
+pub fn Engine::executed_op_tag_counts(
+  self : Engine,
+) -> ReadOnlyArray[(@sql_compiler.PlanOpTag, Int32)] {
+  let pairs : Array[(@sql_compiler.PlanOpTag, Int32)] = []
+  for tag, count in self.executed_op_tag_counts_map {
+    if count > 0 {
+      pairs.push((tag, count))
+    }
+  }
+  pairs.sort_by(fn(a, b) { Compare::compare(a.0, b.0) })
+  ReadOnlyArray::from_array(pairs)
 }
 
 ///|

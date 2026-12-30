@@ -118,6 +118,7 @@ pub async fn Engine::dispatch(Self, String, input? : DispatchInput) -> DispatchR
 pub async fn Engine::erase_subject(Self, subject_entity~ : String, subject_id~ : String, now_ms? : Int64) -> SubjectErasureResult raise EngineError
 pub async fn Engine::execute_mixed_fold_set_publish_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, Int32, Array[(String, Map[String, @driver.SqlValue])], Array[(String, Map[String, @driver.SqlValue])], ReadOnlyArray[@sql_compiler.SetBranchSpec], extra_set_params? : Array[@driver.SqlValue]) -> Array[(String, String)] raise EngineError
 pub async fn Engine::execute_ordered_lateral_lock(Self, @kernel.Cap, &@driver.TransactionConn, String, Array[String], ref_col? : String, for_share? : Bool) -> Array[String] raise EngineError
+pub fn Engine::executed_op_tag_counts(Self) -> ReadOnlyArray[(@sql_compiler.PlanOpTag, Int32)]
 pub fn Engine::executed_op_tags(Self) -> ReadOnlyArray[@sql_compiler.PlanOpTag]
 pub async fn Engine::fail_external_process(Self, failures~ : Array[(String, String, Bool)], lease_owner~ : String, now_ms~ : Int64) -> Array[ExternalProcessFailResult] raise EngineError
 pub async fn Engine::fail_outbox(Self, failures~ : Array[(String, String)], lease_owner~ : String, now_ms~ : Int64) -> Array[OutboxFailResult] raise EngineError

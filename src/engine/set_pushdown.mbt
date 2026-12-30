@@ -509,6 +509,92 @@ fn ParamBinder::bind_expr_params(
 }
 
 ///|
+/// Exhaustively binds parameters for a `@ontology.PolicyExpr` so callers can pass
+/// `self.slots` directly into `@sql_compiler.compile_policy_expr_sql` /
+/// `@sql_compiler.compile_entity_policies_sql` (single authoritative policy compiler).
+/// For `PolicyExpr::OnlyBy(col)`, missing params are intentionally left unbound so
+/// `@sql_compiler.compile_policy_expr_sql` emits Kleene 3VL `NULL::boolean` (fail-closed
+/// even under `NOT(OnlyBy)`).
+fn ParamBinder::bind_policy_expr_params(
+  self : ParamBinder,
+  pol : @ontology.PolicyExpr,
+  input : DispatchInput,
+  param_types : Map[String, @ontology.ColumnValueType],
+  col_types~ : Map[@ontology.ColRef, @ontology.ColumnValueType] = Map([]),
+  current_entity~ : String? = None,
+) -> Unit {
+  match pol {
+    @ontology.PolicyExpr::AllowAll
+    | @ontology.PolicyExpr::DenyAll
+    | @ontology.PolicyExpr::OnlyToExclude => ()
+    @ontology.PolicyExpr::Predicate(expr) =>
+      self.bind_expr_params(
+        expr,
+        input,
+        param_types,
+        col_types~,
+        inferred_ty=Some(@ontology.ColumnValueType::Bool),
+      )
+    @ontology.PolicyExpr::OnlyBy(col~) =>
+      match input.params.get(col) {
+        Some(v) => {
+          let hint_ty = match param_types.get(col) {
+            Some(ty) => Some(ty)
+            None =>
+              match current_entity {
+                Some(ent) => col_types.get(@ontology.ColRef::new(ent, col))
+                None => None
+              }
+          }
+          let _ = self.bind_value(col, v, hint_ty~)
+        }
+        None => ()
+      }
+    @ontology.PolicyExpr::IsLive(subject_expr~, ..)
+    | @ontology.PolicyExpr::IsLiveEntity(subject_expr~, ..) =>
+      self.bind_expr_params(
+        subject_expr,
+        input,
+        param_types,
+        col_types~,
+        inferred_ty=Some(@ontology.ColumnValueType::Text),
+      )
+    @ontology.PolicyExpr::And(a, b) | @ontology.PolicyExpr::Or(a, b) => {
+      self.bind_policy_expr_params(
+        a,
+        input,
+        param_types,
+        col_types~,
+        current_entity~,
+      )
+      self.bind_policy_expr_params(
+        b,
+        input,
+        param_types,
+        col_types~,
+        current_entity~,
+      )
+    }
+    @ontology.PolicyExpr::Not(a) =>
+      self.bind_policy_expr_params(
+        a,
+        input,
+        param_types,
+        col_types~,
+        current_entity~,
+      )
+    @ontology.PolicyExpr::Has(entity~, predicate~) =>
+      self.bind_policy_expr_params(
+        predicate,
+        input,
+        param_types,
+        col_types~,
+        current_entity=Some(entity),
+      )
+  }
+}
+
+///|
 fn ParamBinder::bind_stmt_params(
   self : ParamBinder,
   stmt : @ontology.TransitionStmt,
