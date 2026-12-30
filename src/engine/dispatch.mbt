@@ -491,6 +491,7 @@ async fn Engine::execute_kp_layer_merge_in_tx(
   nxt : MemState,
   touched_ent_rows : Map[String, Map[String, Bool]],
   touched_ids_by_ent : Map[String, Map[String, Bool]],
+  deleted_ids_by_ent : Map[String, Map[String, Bool]],
   updated_max_version_by_ent : Map[String, Int64],
   scalar_refreshed_rows : Map[String, Map[String, Bool]],
   kp_born_ids_by_ent : Map[String, Array[String]],
@@ -1062,10 +1063,10 @@ async fn Engine::execute_kp_layer_merge_in_tx(
       match dr.get_at(0) {
         Some(@driver.SqlValue::Text(did)) => {
           pruned_set[did] = true
-          match touched_ids_by_ent.get(host_ent) {
-            Some(tm) => tm.remove(did)
-            None => ()
-          }
+          record_deleted_row_and_invalidate_version(
+            touched_ids_by_ent, deleted_ids_by_ent, updated_max_version_by_ent, host_ent,
+            did,
+          )
         }
         _ => ()
       }
@@ -1316,6 +1317,7 @@ async fn Engine::refresh_all_derived_in_tx(
                 Map([]),
                 Map([]),
                 Map([]),
+                Map([]),
               )
             }
             None => ()
@@ -1345,6 +1347,7 @@ async fn Engine::refresh_layer_ivm_in_tx(
   net_deletes : Map[String, Array[(String, Map[String, @driver.SqlValue])]],
   created_ids_by_ent : Map[String, Array[String]],
   touched_ids_by_ent : Map[String, Map[String, Bool]],
+  deleted_ids_by_ent : Map[String, Map[String, Bool]],
   updated_max_version_by_ent : Map[String, Int64],
   already_anchored_pairs : Map[(String, String), Bool],
   tx_initial_col_vals : Map[(String, String, String), @driver.SqlValue],
@@ -2748,9 +2751,9 @@ async fn Engine::refresh_layer_ivm_in_tx(
           match self.entity_map.get(d_cr.entity) {
             Some(host_spec) =>
               self.execute_kp_layer_merge_in_tx(
-                tx, host_spec, s0, nxt, touched_ent_rows, touched_ids_by_ent, updated_max_version_by_ent,
-                scalar_refreshed_rows, kp_born_ids_by_ent, kp_deleted_rows_by_ent,
-                created_ids_by_ent, tx_initial_col_vals,
+                tx, host_spec, s0, nxt, touched_ent_rows, touched_ids_by_ent, deleted_ids_by_ent,
+                updated_max_version_by_ent, scalar_refreshed_rows, kp_born_ids_by_ent,
+                kp_deleted_rows_by_ent, created_ids_by_ent, tx_initial_col_vals,
               )
             None => ()
           }
@@ -4997,18 +5000,13 @@ async fn Engine::execute_dispatch_body_in_tx(
                 }
               }
               for d in dels {
-                match touched_ids_by_ent.get(ent) {
-                  Some(tm) => tm.remove(d.0)
-                  None => ()
-                }
-                match deleted_ids_by_ent.get(ent) {
-                  Some(dm) => dm[d.0] = true
-                  None => {
-                    let dm : Map[String, Bool] = Map([])
-                    dm[d.0] = true
-                    deleted_ids_by_ent[ent] = dm
-                  }
-                }
+                record_deleted_row_and_invalidate_version(
+                  touched_ids_by_ent,
+                  deleted_ids_by_ent,
+                  updated_max_version_by_ent,
+                  ent,
+                  d.0,
+                )
               }
               let collect_del_hops = input.idempotency_key is Some(_)
               let wb_rows = if pure_births.length() > 0 &&
@@ -5087,6 +5085,7 @@ async fn Engine::execute_dispatch_body_in_tx(
               fold_res.net_deletes,
               created_ids_by_ent,
               touched_ids_by_ent,
+              deleted_ids_by_ent,
               updated_max_version_by_ent,
               already_anchored_pairs,
               tx_initial_col_vals,
