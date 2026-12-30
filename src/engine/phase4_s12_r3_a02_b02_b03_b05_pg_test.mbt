@@ -324,14 +324,19 @@ async test "r3_b02_pg: Mode D same-layer Delete then MatchKeyOrBorn or MatchBorn
     assert_eq(r1[0].get_at(3), Some(@driver.SqlValue::Text("tag:fresh_kob")))
     assert_eq(r1[0].get_at(4), Some(@driver.SqlValue::Int(1L)))
 
-    // Old EP attempt on `r1` must be terminated as `host_deleted`
+    // Old EP attempt on `r1` (fence 1) must be terminated as `host_deleted`, AND
+    // reborn `r1` (`trigger_on_born=true`) must arm a fresh pending attempt at fence 2 (#71).
     let ep_r1 = pg.query(
-      "SELECT \"status\", \"settled_outcome\" FROM \"_ExternalProcessAttempt_\" WHERE \"host_entity\" = 'p4b02_rec' AND \"host_id\" = 'r1'",
+      "SELECT \"attempt_fence\", \"status\", \"settled_outcome\" FROM \"_ExternalProcessAttempt_\" WHERE \"host_entity\" = 'p4b02_rec' AND \"host_id\" = 'r1' ORDER BY \"attempt_fence\" ASC",
       [],
     )
-    assert_eq(ep_r1.length(), 1)
-    assert_eq(ep_r1[0].get_at(0), Some(@driver.SqlValue::Text("settled")))
-    assert_eq(ep_r1[0].get_at(1), Some(@driver.SqlValue::Text("host_deleted")))
+    assert_eq(ep_r1.length(), 2)
+    assert_eq(ep_r1[0].get_at(0), Some(@driver.SqlValue::Int(1L)))
+    assert_eq(ep_r1[0].get_at(1), Some(@driver.SqlValue::Text("settled")))
+    assert_eq(ep_r1[0].get_at(2), Some(@driver.SqlValue::Text("host_deleted")))
+    assert_eq(ep_r1[1].get_at(0), Some(@driver.SqlValue::Int(2L)))
+    assert_eq(ep_r1[1].get_at(1), Some(@driver.SqlValue::Text("pending")))
+    assert_eq(ep_r1[1].get_at(2), Some(@driver.SqlValue::Null))
 
     // Outbox `ob_born` must have fired BOTH on initial birth AND on reborn birth (`count == 2`)
     let ob_r1 = pg.query(
