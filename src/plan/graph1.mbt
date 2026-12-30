@@ -1174,7 +1174,7 @@ fn validate_and_build_graph1(
           }
           for fk in group_by_fks {
             let src_fk = @ontology.ColRef::new(source_entity, fk.child_fk_col)
-            if !ctx.columns.contains(src_fk) {
+            if fk.child_fk_col != "id" && !ctx.columns.contains(src_fk) {
               raise PlanError::UnknownColumn(
                 entity=source_entity,
                 col=fk.child_fk_col,
@@ -1308,7 +1308,7 @@ fn validate_and_build_graph1(
           }
           for fk in group_by_fks {
             let src_fk = @ontology.ColRef::new(source_entity, fk.child_fk_col)
-            if !ctx.columns.contains(src_fk) {
+            if fk.child_fk_col != "id" && !ctx.columns.contains(src_fk) {
               raise PlanError::UnknownColumn(
                 entity=source_entity,
                 col=fk.child_fk_col,
@@ -1367,7 +1367,7 @@ fn validate_and_build_graph1(
             d.entity(),
             pointer_fk.child_fk_col,
           )
-          if !ctx.columns.contains(ptr_cr) {
+          if pointer_fk.child_fk_col != "id" && !ctx.columns.contains(ptr_cr) {
             raise PlanError::UnknownColumn(
               entity=d.entity(),
               col=pointer_fk.child_fk_col,
