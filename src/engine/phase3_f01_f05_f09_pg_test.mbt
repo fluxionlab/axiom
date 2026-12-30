@@ -1630,20 +1630,20 @@ async test "phase3_f09_pg: Expr::JsonObject same-tx s0 pre-image snapshot, neste
         Some(@driver.SqlValue::Text(s)) => s
         _ => fail("missing id in query row")
       }
-      let card_raw = match p3s31_row_get(row, "live_card") {
-        Some(@driver.SqlValue::Text(s)) => s
-        _ => fail("expected live_card text")
-      }
-      let cj = @text.parse_json_strict(card_raw)
-      let canon = @text.json_text(@text.json_with_sorted_keys(cj))
       if rid == "inv_c" {
+        let card_raw = match p3s31_row_get(row, "live_card") {
+          Some(@driver.SqlValue::Text(s)) => s
+          _ => fail("expected live_card text for inv_c")
+        }
+        let cj = @text.parse_json_strict(card_raw)
+        let canon = @text.json_text(@text.json_with_sorted_keys(cj))
         assert_eq(
           canon, "{\"empty\":{},\"status\":\"settled\",\"ref_label\":\"VIP\"}",
         )
       } else if rid == "inv_d" {
-        assert_eq(
-          canon, "{\"empty\":{},\"status\":\"settled\",\"ref_label\":null}",
-        )
+        // Under 3VL join witness (`#64`), `JsonObject` referencing an absent `LEFT JOIN` hop
+        // evaluates to SQL `NULL` (3VL `UNKNOWN`) instead of a non-NULL `{"ref_label": null}` object.
+        assert_eq(p3s31_row_get(row, "live_card"), Some(@driver.SqlValue::Null))
       } else {
         fail("unexpected row id \{rid}")
       }
