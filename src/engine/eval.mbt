@@ -1171,6 +1171,104 @@ fn eval_derived_def_on_state(
       }
     }
     @ontology.DerivedDef::Lookup(pointer_fk~, target_entity~, target_col~) => {
+      // When `target_entity` was loaded with an indexed `WHERE` scope (e.g., `ReadCommitted + Shared`
+      // `UnifiedPrelockPhase` only prelocked the new pointer target, never old/sibling targets) or
+      // omitted as strictly read-only, use PostgreSQL-materialized `s0[host_ent][host_rid][dcol]`
+      // for `s0` reads and unchanged-pointer `nxt` rows (`DEF-M03-S2-01`), while evaluating
+      // loaded/modified/deleted targets in `st`/`orig_s0` exactly.
+      let target_is_scoped = st.scoped_entities.contains(target_entity) ||
+        !st.tables.contains(target_entity)
+      if target_is_scoped {
+        match st.s0_ref {
+          None =>
+            match st.get_row(host_ent, host_rid) {
+              Some(hrow) =>
+                return hrow.get(dcol).unwrap_or(@driver.SqlValue::Null)
+              None => return @driver.SqlValue::Null
+            }
+          Some(orig_s0) => {
+            let ptr_v = eval_cell_on_state(
+              engine,
+              st,
+              host_ent,
+              host_rid,
+              pointer_fk.child_fk_col,
+            )
+            if ptr_v.is_null() {
+              return @driver.SqlValue::Null
+            }
+            if pointer_fk.parent_ref_col == "id" {
+              match sql_value_as_string(ptr_v) {
+                Some(target_pk) =>
+                  if st.get_row(target_entity, target_pk) is Some(_) {
+                    return eval_cell_on_state(
+                      engine, st, target_entity, target_pk, target_col,
+                    )
+                  } else if orig_s0.get_row(target_entity, target_pk) is Some(_) {
+                    return @driver.SqlValue::Null
+                  } else {
+                    match orig_s0.get_row(host_ent, host_rid) {
+                      Some(orig_hrow) => {
+                        let orig_ptr = orig_hrow
+                          .get(pointer_fk.child_fk_col)
+                          .unwrap_or(@driver.SqlValue::Null)
+                        if !orig_ptr.is_null() &&
+                          sql_value_eq_semantic(orig_ptr, ptr_v) {
+                          return orig_hrow
+                            .get(dcol)
+                            .unwrap_or(@driver.SqlValue::Null)
+                        }
+                      }
+                      None => ()
+                    }
+                    return @driver.SqlValue::Null
+                  }
+                None => return @driver.SqlValue::Null
+              }
+            } else {
+              for tid in st.sorted_row_ids(target_entity) {
+                let tv = eval_cell_on_state(
+                  engine,
+                  st,
+                  target_entity,
+                  tid,
+                  pointer_fk.parent_ref_col,
+                )
+                if !tv.is_null() && sql_value_eq_semantic(tv, ptr_v) {
+                  return eval_cell_on_state(
+                    engine, st, target_entity, tid, target_col,
+                  )
+                }
+              }
+              for tid in orig_s0.sorted_row_ids(target_entity) {
+                let tv = eval_cell_on_state(
+                  engine,
+                  orig_s0,
+                  target_entity,
+                  tid,
+                  pointer_fk.parent_ref_col,
+                )
+                if !tv.is_null() && sql_value_eq_semantic(tv, ptr_v) {
+                  return @driver.SqlValue::Null
+                }
+              }
+              match orig_s0.get_row(host_ent, host_rid) {
+                Some(orig_hrow) => {
+                  let orig_ptr = orig_hrow
+                    .get(pointer_fk.child_fk_col)
+                    .unwrap_or(@driver.SqlValue::Null)
+                  if !orig_ptr.is_null() &&
+                    sql_value_eq_semantic(orig_ptr, ptr_v) {
+                    return orig_hrow.get(dcol).unwrap_or(@driver.SqlValue::Null)
+                  }
+                }
+                None => ()
+              }
+              return @driver.SqlValue::Null
+            }
+          }
+        }
+      }
       let ptr_v = eval_cell_on_state(
         engine,
         st,

@@ -3138,6 +3138,14 @@ async fn Engine::load_s0_snapshot_in_tx(
       }
       None => ("", [])
     }
+    // Skip empty PK-array queries (`WHERE "id" = ANY('{}'::text[])`) with zero SQL round-trip
+    // and zero `FOR NO KEY UPDATE` statement on untouched/unprelocked entities (`DEF-M03-S2-01`).
+    if where_clause == "\"id\" = ANY($1::text[])" &&
+      query_params.length() == 1 &&
+      query_params[0] == @driver.SqlValue::Text("{}") {
+      st.tables[ent] = Map([])
+      continue
+    }
     let op = @sql_compiler.compile_fold_read_locked_op(
       spec,
       where_clause~,
@@ -4350,6 +4358,11 @@ async fn Engine::execute_unified_prelocks_in_tx(
       prelocked_entities[spec.entity] = true
       tx_locked_entities[spec.entity] = true
       prelocked_pks_by_ent[spec.entity] = expected_pks
+    } else {
+      // Record empty prelock entry (e.g., nullable `pointer_fk := NULL`) so Mode D
+      // `compute_fold_entity_scopes` knows `spec.entity` was covered with 0 rows and
+      // never falls back to full-table `FOR NO KEY UPDATE` (`DEF-M03-S2-01`).
+      prelocked_pks_by_ent[spec.entity] = []
     }
   }
   true

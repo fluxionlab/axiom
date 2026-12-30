@@ -6737,11 +6737,21 @@ fn compute_fold_entity_scopes(
             None => ()
           }
         Some(@ontology.DerivedDef::Lookup(target_entity~, target_col~, ..)) => {
-          let tcr = @ontology.ColRef::new(target_entity, target_col)
-          if engine.derived_defs.contains(tcr) &&
-            !active_derived_cols.contains(tcr) {
-            active_derived_cols[tcr] = true
-            active_changed = true
+          // Skip expanding a strictly read-only `Lookup` target's derived column when
+          // `ReadCommitted + Shared` did not prelock `target_entity` (`eval_cell_on_state`
+          // reads the PG-materialized `Lookup` cell directly without locking `target_entity`).
+          let skip_ro_target = !forward_derived_cols.contains(cr) &&
+            (match prelocked_pks_by_ent {
+              Some(pmap) => !pmap.contains(target_entity)
+              None => false
+            })
+          if !skip_ro_target {
+            let tcr = @ontology.ColRef::new(target_entity, target_col)
+            if engine.derived_defs.contains(tcr) &&
+              !active_derived_cols.contains(tcr) {
+              active_derived_cols[tcr] = true
+              active_changed = true
+            }
           }
         }
         Some(@ontology.DerivedDef::SameRowScalar(..)) =>
@@ -6842,20 +6852,98 @@ fn compute_fold_entity_scopes(
     }
   }
 
-  // `D-08.3` / `D-08.6`: Under `ReadCommitted + Shared`, Mode D MUST NEVER full-table lock
-  // entities whose rows are already bounded by `prelocked_pks_by_ent` from `UnifiedPrelockPhase`.
-  let prelock_scoped_ents : Map[String, Bool] = Map([])
+  // `D-08.3` / `D-08.6` / `DEF-M03-S2-01`: Under `ReadCommitted + Shared`, Mode D MUST NEVER
+  // full-table lock or lock unprelocked root anchor rows after `UnifiedPrelockPhase`.
+  // Track exact per-edge `(host_ent, source_or_target_ent)` scoping coverage separately from
+  // generic `pmap` membership so `max_pre_ent` never masks an uncovered reverse Lookup / Extremum.
+  let prelock_ext_scoped_ents : Map[(String, String), Bool] = Map([])
+  let prelock_rev_lookup_scoped_ents : Map[(String, String), Bool] = Map([])
   match prelocked_pks_by_ent {
     Some(pmap) =>
       for pent, pks in pmap {
-        if pks.length() > 0 {
-          prelock_scoped_ents[pent] = true
-          for pk in pks {
-            add_pk(pent, pk)
-          }
+        for pk in pks {
+          add_pk(pent, pk)
         }
       }
     None => ()
+  }
+
+  // Helper: scope a single-FK `GroupAggregate` / `Extremum` host & source under `prelocked_pks_by_ent`,
+  // supporting both direct root-anchor hosts (`pmap[host]`) and 1-hop anchor children (`pmap[gp]`).
+  fn try_scope_agg_or_ext_by_prelock(
+    pmap : Map[String, Array[String]],
+    host_ent : String,
+    source_entity : String,
+    fk_col : String,
+    tag : String,
+  ) -> Bool {
+    match pmap.get(host_ent) {
+      Some(host_pks) => {
+        if host_pks.length() > 0 {
+          let sb = get_binder(source_entity)
+          let arr_slot = sb.bind_text_array(
+            "__pre_\{tag}_\{host_ent}_\{fk_col}",
+            host_pks,
+          )
+          let fk_q = @sql_compiler.quote_pg_ident(fk_col)
+          add_where(source_entity, "\{fk_q} = ANY(\{arr_slot})")
+        }
+        return true
+      }
+      None => ()
+    }
+    // Check 1-hop immutable non-null anchor parent `gp` of `host_ent` present in `pmap`
+    match engine.entity_map.get(host_ent) {
+      Some(hspec) =>
+        for hfk in hspec.foreign_keys() {
+          if hfk.parent_ref_col != "id" {
+            continue
+          }
+          let mut is_immut_nn = false
+          for cdecl in hspec.columns() {
+            if cdecl.name == hfk.child_fk_col {
+              is_immut_nn = !cdecl.nullable &&
+                (match cdecl.role {
+                  @ontology.ColumnRoleKind::Fact
+                  | @ontology.ColumnRoleKind::ImmutableRef(..) => true
+                  _ => false
+                })
+              break
+            }
+          }
+          if !is_immut_nn {
+            continue
+          }
+          match pmap.get(hfk.target_entity) {
+            Some(gp_pks) => {
+              if gp_pks.length() > 0 {
+                let gp_fk_q = @sql_compiler.quote_pg_ident(hfk.child_fk_col)
+                let hb = get_binder(host_ent)
+                let h_slot = hb.bind_text_array(
+                  "__pre_\{tag}_gp_\{hfk.target_entity}_\{hfk.child_fk_col}",
+                  gp_pks,
+                )
+                add_where(host_ent, "\{gp_fk_q} = ANY(\{h_slot})")
+                let sb = get_binder(source_entity)
+                let s_slot = sb.bind_text_array(
+                  "__pre_\{tag}_gps_\{host_ent}_\{fk_col}",
+                  gp_pks,
+                )
+                let htbl = @sql_compiler.quote_pg_ident(host_ent)
+                let fk_q = @sql_compiler.quote_pg_ident(fk_col)
+                add_where(
+                  source_entity,
+                  "\{fk_q} = ANY(ARRAY(SELECT _p.\"id\" FROM \{htbl} AS _p WHERE _p.\{gp_fk_q} = ANY(\{s_slot})))",
+                )
+              }
+              return true
+            }
+            None => ()
+          }
+        }
+      None => ()
+    }
+    false
   }
 
   for cr, _ in active_derived_cols {
@@ -6881,21 +6969,13 @@ fn compute_fold_entity_scopes(
           match prelocked_pks_by_ent {
             Some(pmap) if group_by_fks.length() == 1 &&
               group_by_fks[0].parent_ref_col == "id" =>
-              match pmap.get(cr.entity) {
-                Some(host_pks) if host_pks.length() > 0 => {
-                  scoped_by_anchor = true
-                  let sb = get_binder(source_entity)
-                  let fk_col = group_by_fks[0].child_fk_col
-                  let arr_slot = sb.bind_text_array(
-                    "__pre_ga_\{cr.entity}_\{fk_col}",
-                    host_pks,
-                  )
-                  let fk_q = @sql_compiler.quote_pg_ident(fk_col)
-                  add_where(source_entity, "\{fk_q} = ANY(\{arr_slot})")
-                  prelock_scoped_ents[source_entity] = true
-                }
-                _ => ()
-              }
+              scoped_by_anchor = try_scope_agg_or_ext_by_prelock(
+                pmap,
+                cr.entity,
+                source_entity,
+                group_by_fks[0].child_fk_col,
+                "ga",
+              )
             _ => ()
           }
           if !scoped_by_anchor {
@@ -6910,20 +6990,15 @@ fn compute_fold_entity_scopes(
         match prelocked_pks_by_ent {
           Some(pmap) if group_by_fks.length() == 1 &&
             group_by_fks[0].parent_ref_col == "id" =>
-            match pmap.get(cr.entity) {
-              Some(host_pks) if host_pks.length() > 0 => {
-                scoped_by_anchor = true
-                let sb = get_binder(source_entity)
-                let fk_col = group_by_fks[0].child_fk_col
-                let arr_slot = sb.bind_text_array(
-                  "__pre_ext_\{cr.entity}_\{fk_col}",
-                  host_pks,
-                )
-                let fk_q = @sql_compiler.quote_pg_ident(fk_col)
-                add_where(source_entity, "\{fk_q} = ANY(\{arr_slot})")
-                prelock_scoped_ents[source_entity] = true
-              }
-              _ => ()
+            if try_scope_agg_or_ext_by_prelock(
+                pmap,
+                cr.entity,
+                source_entity,
+                group_by_fks[0].child_fk_col,
+                "ext",
+              ) {
+              scoped_by_anchor = true
+              prelock_ext_scoped_ents[(cr.entity, source_entity)] = true
             }
           _ => ()
         }
@@ -6934,18 +7009,43 @@ fn compute_fold_entity_scopes(
           }
         }
       }
-      Some(@ontology.DerivedDef::Lookup(pointer_fk~, target_entity~, ..)) => {
+      Some(
+        @ontology.DerivedDef::Lookup(pointer_fk~, target_entity~, target_col~),
+      ) => {
+        let target_mutated = scope_written_ents.contains(target_entity) ||
+          forward_derived_cols.contains(
+            @ontology.ColRef::new(target_entity, target_col),
+          )
         let mut tgt_scoped = false
         let mut host_scoped = !is_fwd
         match prelocked_pks_by_ent {
-          Some(pmap) if pointer_fk.parent_ref_col == "id" =>
-            match pmap.get(target_entity) {
-              Some(tgt_pks) if tgt_pks.length() > 0 => {
+          Some(pmap) =>
+            if !is_fwd {
+              // Strictly read-only `Lookup` under `ReadCommitted + Shared`:
+              // `eval_cell_on_state` reads the PG-materialized `Lookup` value on `s0[cr.entity]`
+              // directly; never full-table lock or lock unprelocked `target_entity` rows!
+              tgt_scoped = true
+              host_scoped = true
+            } else if !target_mutated {
+              // Forward-only `Lookup` (`cr.entity` born or `pointer_fk` updated; `target_entity`
+              // untouched): touched `cr.entity` rows are already scoped by `active_decls` and any
+              // parent `GroupAggregate`/`Extremum` anchor scope; never full-table lock `cr.entity`!
+              host_scoped = true
+              if pointer_fk.parent_ref_col == "id" &&
+                pmap.contains(target_entity) {
+                // `UnifiedPrelockPhase` already prelocked every new `pointer_fk` target row
+                // (or `[]` when `pointer_fk := NULL`); `eval_cell_on_state` resolves unchanged
+                // sibling/branch rows from PG-materialized `s0` without locking old targets.
                 tgt_scoped = true
-                if is_fwd {
-                  if pmap.contains(cr.entity) {
-                    host_scoped = true
-                  } else if scope_written_ents.contains(target_entity) {
+              }
+            } else if pointer_fk.parent_ref_col == "id" {
+              // Reverse `Lookup` refresh (`target_entity` directly written or `target_col` pushed):
+              // ALWAYS scope `cr.entity` by `fk_col = ANY(tgt_pks)` (never short-circuit on
+              // `pmap.contains(cr.entity)`!) so EVERY host row pointing to mutated targets is loaded.
+              match pmap.get(target_entity) {
+                Some(tgt_pks) => {
+                  tgt_scoped = true
+                  if tgt_pks.length() > 0 {
                     let hb = get_binder(cr.entity)
                     let fk_col = pointer_fk.child_fk_col
                     let arr_slot = hb.bind_text_array(
@@ -6954,14 +7054,14 @@ fn compute_fold_entity_scopes(
                     )
                     let fk_q = @sql_compiler.quote_pg_ident(fk_col)
                     add_where(cr.entity, "\{fk_q} = ANY(\{arr_slot})")
-                    prelock_scoped_ents[cr.entity] = true
-                    host_scoped = true
                   }
+                  prelock_rev_lookup_scoped_ents[(cr.entity, target_entity)] = true
+                  host_scoped = true
                 }
+                None => ()
               }
-              _ => ()
             }
-          _ => ()
+          None => ()
         }
         if !tgt_scoped {
           full_load_ents[target_entity] = true
@@ -7658,13 +7758,13 @@ fn compute_fold_entity_scopes(
             }
             @ontology.DerivedDef::Extremum(source_entity~, ..) =>
               if driven_sources.contains(source_entity) &&
-                !prelock_scoped_ents.contains(ent) {
+                !prelock_ext_scoped_ents.contains((ent, source_entity)) {
                 all_defs_covered = false
                 break
               }
             @ontology.DerivedDef::Lookup(target_entity~, ..) =>
               if driven_sources.contains(target_entity) &&
-                !prelock_scoped_ents.contains(ent) {
+                !prelock_rev_lookup_scoped_ents.contains((ent, target_entity)) {
                 all_defs_covered = false
                 break
               }
