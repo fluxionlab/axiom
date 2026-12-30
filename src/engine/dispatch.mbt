@@ -3230,6 +3230,7 @@ fn try_compile_war_sibling_cte_layer(
   let members : Array[@sql_compiler.WarCycleTableUpdate] = []
   let member_add_branches : Array[ReadOnlyArray[@sql_compiler.SetBranchSpec]] = []
   let valid_from_checks : Array[(Int32, Int32, ReadOnlyArray[String])] = []
+  let valid_from_check_guards : Array[String] = []
   let binder = ParamBinder::new(3)
 
   for ent_idx = 0; ent_idx < ent_list.length(); ent_idx = ent_idx + 1 {
@@ -3255,24 +3256,8 @@ fn try_compile_war_sibling_cte_layer(
     )
     let branches : Array[@sql_compiler.SetBranchSpec] = []
     let add_branches : Array[@sql_compiler.SetBranchSpec] = []
+    let target_state_cols = engine.entity_state_cols.get(ent).unwrap_or([])
     for d in ent_decls {
-      match d.valid_from_states {
-        Some(vfs) => {
-          let mut found_idx : Int32? = None
-          let nd_cols = @sql_compiler.non_derived_columns(spec)
-          for ci = 0; ci < nd_cols.length(); ci = ci + 1 {
-            if nd_cols[ci].name == d.valid_from_state_col {
-              found_idx = Some(ci)
-              break
-            }
-          }
-          match found_idx {
-            Some(ci) => valid_from_checks.push((ent_idx, ci, vfs))
-            None => return None
-          }
-        }
-        None => ()
-      }
       binder.bind_stmt_params(
         d.body,
         input,
@@ -3305,6 +3290,67 @@ fn try_compile_war_sibling_cte_layer(
         }
         None => base_pred
       }
+      match d.valid_from_states {
+        Some(vfs) => {
+          let mut found_idx : Int32? = None
+          let nd_cols = @sql_compiler.non_derived_columns(spec)
+          for ci = 0; ci < nd_cols.length(); ci = ci + 1 {
+            if nd_cols[ci].name == d.valid_from_state_col {
+              found_idx = Some(ci)
+              break
+            }
+          }
+          match found_idx {
+            Some(ci) => {
+              let old_subst_map = @sql_compiler.build_same_row_scalar_subst_map(
+                engine.plan,
+                ent,
+                table_alias="OLD",
+              )
+              let old_base_pred = "OLD.\"id\" = \{@sql_compiler.quote_pg_literal(pk)}"
+              let old_pred_with_from = match d.from_states {
+                Some(fs) => {
+                  let sc = @sql_compiler.quote_pg_ident(d.from_state_col)
+                  let in_buf = StringBuilder()
+                  for i = 0; i < fs.length(); i = i + 1 {
+                    if i > 0 {
+                      in_buf.write_string(", ")
+                    }
+                    in_buf.write_string(@sql_compiler.quote_pg_literal(fs[i]))
+                  }
+                  "(\{old_base_pred} AND OLD.\{sc} IN (\{in_buf.to_string()}))"
+                }
+                None => old_base_pred
+              }
+              let state_write_preds : Array[String] = []
+              if !collect_stmt_state_write_preds(
+                  d.body,
+                  old_pred_with_from,
+                  target_state_cols,
+                  engine.col_types,
+                  old_subst_map,
+                  binder.slots,
+                  state_write_preds,
+                ) {
+                return None
+              }
+              if state_write_preds.length() > 0 {
+                let gbuf = StringBuilder()
+                for gi = 0; gi < state_write_preds.length(); gi = gi + 1 {
+                  if gi > 0 {
+                    gbuf.write_string(" OR ")
+                  }
+                  gbuf.write_string("(\{state_write_preds[gi]})")
+                }
+                valid_from_checks.push((ent_idx, ci, vfs))
+                valid_from_check_guards.push(gbuf.to_string())
+              }
+            }
+            None => return None
+          }
+        }
+        None => ()
+      }
       let compiled_brs = compile_simple_stmt_to_split_branches(
         d.body,
         pred_with_from,
@@ -3333,10 +3379,82 @@ fn try_compile_war_sibling_cte_layer(
         ReadOnlyArray::from_array(members),
         member_additive_branches=ReadOnlyArray::from_array(member_add_branches),
         valid_from_checks=ReadOnlyArray::from_array(valid_from_checks),
+        valid_from_check_guards=ReadOnlyArray::from_array(
+          valid_from_check_guards,
+        ),
       ),
       binder.params,
     ),
   )
+}
+
+///|
+/// Collects the exact `OLD`-row path predicates (evaluated on `s0` via `table_alias="OLD"`)
+/// for every leaf `Patch` arm of `stmt` that writes at least one `StateRole` column of the
+/// target entity (matching Mode D `fold.mbt` `writes_state` semantics for `valid_from_states`).
+fn collect_stmt_state_write_preds(
+  stmt : @ontology.TransitionStmt,
+  guard_sql : String,
+  state_cols : Array[String],
+  col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
+  subst_map : Map[String, String],
+  param_slots : Map[String, String],
+  out : Array[String],
+  table_alias~ : String = "OLD",
+) -> Bool {
+  match stmt {
+    @ontology.TransitionStmt::Skip => true
+    @ontology.TransitionStmt::Refuse(..)
+    | @ontology.TransitionStmt::KeyOrBornBranch(..)
+    | @ontology.TransitionStmt::Delete(_) => false
+    @ontology.TransitionStmt::Patch(patches) => {
+      let mut writes_state = false
+      for p in patches {
+        for sc in state_cols {
+          if p.col() == sc {
+            writes_state = true
+            break
+          }
+        }
+        if writes_state {
+          break
+        }
+      }
+      if writes_state {
+        out.push(guard_sql)
+      }
+      true
+    }
+    @ontology.TransitionStmt::Branch(cond~, then_branch~, else_branch~) => {
+      let c_sql = @sql_compiler.compile_expr_sql(
+        cond,
+        table_alias~,
+        col_types~,
+        subst_map~,
+        param_slots~,
+      )
+      collect_stmt_state_write_preds(
+        then_branch,
+        "((\{guard_sql}) AND ((\{c_sql}) IS TRUE))",
+        state_cols,
+        col_types,
+        subst_map,
+        param_slots,
+        out,
+        table_alias~,
+      ) &&
+      collect_stmt_state_write_preds(
+        else_branch,
+        "((\{guard_sql}) AND ((\{c_sql}) IS NOT TRUE))",
+        state_cols,
+        col_types,
+        subst_map,
+        param_slots,
+        out,
+        table_alias~,
+      )
+    }
+  }
 }
 
 ///|
