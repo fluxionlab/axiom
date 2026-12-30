@@ -513,9 +513,6 @@ fn collect_active_descendant_paths(
       return
     }
     let start_e = hops[0].from_entity
-    if start_e == subj {
-      return
-    }
     match touched_ids_by_ent.get(start_e) {
       Some(rm) =>
         if rm.length() > 0 {
@@ -548,13 +545,11 @@ fn collect_active_descendant_paths(
   }
   for gref in ep.guarded_child_refs {
     let (child_ent, fk_col, parent_ref_col) = gref
-    if child_ent != subj {
-      add_path(
-        ReadOnlyArray::from_array([
-          { from_entity: child_ent, fk_col, to_entity: subj, parent_ref_col, },
-        ]),
-      )
-    }
+    add_path(
+      ReadOnlyArray::from_array([
+        { from_entity: child_ent, fk_col, to_entity: subj, parent_ref_col, },
+      ]),
+    )
   }
   active
 }

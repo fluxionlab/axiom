@@ -869,7 +869,7 @@ fn collect_all_child_match_preds(
   let out : Array[(String, String)] = []
   let seen : Map[(String, String), Bool] = Map([])
   for tgt in erasure_plan.targets {
-    if tgt.entity != erasure_plan.subject_entity {
+    if tgt.path_hops.length() > 0 {
       let pred = build_subject_match_where_sql("e", tgt.path_hops)
       let key = (tgt.entity, pred)
       if !seen.contains(key) {
@@ -881,31 +881,27 @@ fn collect_all_child_match_preds(
   for hops in erasure_plan.guarded_descendant_paths {
     if hops.length() > 0 {
       let cent = hops[0].from_entity
-      if cent != erasure_plan.subject_entity {
-        let pred = build_subject_match_where_sql("e", hops)
-        let key = (cent, pred)
-        if !seen.contains(key) {
-          seen[key] = true
-          out.push(key)
-        }
+      let pred = build_subject_match_where_sql("e", hops)
+      let key = (cent, pred)
+      if !seen.contains(key) {
+        seen[key] = true
+        out.push(key)
       }
     }
   }
   for gref in erasure_plan.guarded_child_refs {
     let (child_ent, fk_col, parent_ref_col) = gref
-    if child_ent != erasure_plan.subject_entity {
-      let pred = if parent_ref_col == "id" {
-        "e.\{quote_pg_ident(fk_col)} = $1::text"
-      } else {
-        let stbl = quote_pg_ident(erasure_plan.subject_entity)
-        let qpref = quote_pg_ident(parent_ref_col)
-        "e.\{quote_pg_ident(fk_col)} = (SELECT _hs.\{qpref} FROM \{stbl} AS _hs WHERE _hs.\"id\" = $1::text)"
-      }
-      let key = (child_ent, pred)
-      if !seen.contains(key) {
-        seen[key] = true
-        out.push(key)
-      }
+    let pred = if parent_ref_col == "id" {
+      "e.\{quote_pg_ident(fk_col)} = $1::text"
+    } else {
+      let stbl = quote_pg_ident(erasure_plan.subject_entity)
+      let qpref = quote_pg_ident(parent_ref_col)
+      "e.\{quote_pg_ident(fk_col)} = (SELECT _hs.\{qpref} FROM \{stbl} AS _hs WHERE _hs.\"id\" = $1::text)"
+    }
+    let key = (child_ent, pred)
+    if !seen.contains(key) {
+      seen[key] = true
+      out.push(key)
     }
   }
   out
