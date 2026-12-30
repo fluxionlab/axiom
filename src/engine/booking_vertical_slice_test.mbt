@@ -1380,7 +1380,7 @@ async test "booking_s14_06: high-cardinality (5,000+ rows) real PG 18.7 EXPLAIN 
     for entry in cap_drv.captured {
       let sql = entry.0
       let params = entry.1
-      if sql.has_prefix("SET ") {
+      if sql.has_prefix("SET ") || sql.has_prefix("LOCK TABLE ") {
         continue
       }
       let ex_rows = pg.query("EXPLAIN (COSTS OFF) " + sql, params)

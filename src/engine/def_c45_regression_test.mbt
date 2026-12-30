@@ -770,7 +770,9 @@ async test "def_c45_02: full 3-unit deactivate_user runs Mode C zero-row-pull on
       for entry in cap_drv.captured {
         let sql = entry.0
         let params = entry.1
-        if sql.has_prefix("SET ") || sql.contains("\"_DispatchReached_\"") {
+        if sql.has_prefix("SET ") ||
+          sql.has_prefix("LOCK TABLE ") ||
+          sql.contains("\"_DispatchReached_\"") {
           continue
         }
         let ex_rows = etx.query("EXPLAIN (COSTS OFF) " + sql, params)

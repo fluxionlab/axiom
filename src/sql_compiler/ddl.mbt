@@ -913,9 +913,21 @@ pub fn compile_index_ddl(
 }
 
 ///|
+/// Canonical zero-column PostgreSQL gate lock table name for a `SubjectErasurePlan` (`1..9999`).
+pub fn erasure_gate_table_name(gate_id : Int64) -> String {
+  "_Gate_Erasure_\{gate_id}"
+}
+
+///|
+/// Canonical zero-column PostgreSQL gate lock table name for a `G_tbl` SCC (`10001+`).
+pub fn scc_gate_table_name(gate_id : Int64) -> String {
+  "_Gate_Scc_\{gate_id}"
+}
+
+///|
 /// Compiles all PostgreSQL 18 DDL statements for a `CompiledPlan` in dependency-safe order
-/// (internal tables, business tables, symmetric unique indexes, per-entity `_FoldStage_`,
-/// and synthesized composite/vector indexes).
+/// (internal tables, zero-column gate lock tables, business tables, symmetric unique indexes,
+/// per-entity `_FoldStage_`, and synthesized composite/vector indexes).
 pub fn compile_all_ddl(plan : @plan.CompiledPlan) -> ReadOnlyArray[String] {
   let col_types : Map[@ontology.ColRef, @ontology.ColumnValueType] = Map([])
   let mut has_vector_col = false
@@ -950,6 +962,40 @@ pub fn compile_all_ddl(plan : @plan.CompiledPlan) -> ReadOnlyArray[String] {
   if plan.external_processes().length() > 0 {
     stmts.push(compile_external_process_attempt_sequence_ddl())
     stmts.push(compile_external_process_attempt_table_ddl())
+  }
+
+  // Zero-row, zero-column PostgreSQL gate lock tables (`1..9999` erasure gates, `10001+` SCC gates).
+  // Having zero user columns guarantees zero interference with dynamic `pg_attribute` canary scans.
+  let erasure_gate_ids : Array[Int64] = []
+  let eg_seen : Map[Int64, Bool] = Map([])
+  for ep in plan.erasure_plans() {
+    if ep.erasure_gate_id > 0L && !eg_seen.contains(ep.erasure_gate_id) {
+      eg_seen[ep.erasure_gate_id] = true
+      erasure_gate_ids.push(ep.erasure_gate_id)
+    }
+  }
+  erasure_gate_ids.sort_by(Int64::compare)
+  for gid in erasure_gate_ids {
+    let qtbl = quote_pg_ident(erasure_gate_table_name(gid))
+    stmts.push("CREATE TABLE IF NOT EXISTS \{qtbl} ()")
+  }
+
+  let scc_gate_ids : Array[Int64] = []
+  let sg_seen : Map[Int64, Bool] = Map([])
+  for scc in plan.table_write_graph().sccs {
+    match scc.advisory_gate_id {
+      Some(gid) =>
+        if gid > 0L && !sg_seen.contains(gid) {
+          sg_seen[gid] = true
+          scc_gate_ids.push(gid)
+        }
+      None => ()
+    }
+  }
+  scc_gate_ids.sort_by(Int64::compare)
+  for gid in scc_gate_ids {
+    let qtbl = quote_pg_ident(scc_gate_table_name(gid))
+    stmts.push("CREATE TABLE IF NOT EXISTS \{qtbl} ()")
   }
 
   for ent in plan.entities() {

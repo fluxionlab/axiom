@@ -27,8 +27,6 @@ pub fn build_same_row_scalar_subst_map(@plan.CompiledPlan, String, table_alias? 
 
 pub fn compile_advisory_fairness_gate_op(Int64, exclusive~ : Bool) -> SqlPlanOp
 
-pub fn compile_advisory_scc_gate_op(ReadOnlyArray[Int64]) -> SqlPlanOp
-
 pub fn compile_all_ddl(@plan.CompiledPlan) -> ReadOnlyArray[String]
 
 pub fn compile_causal_root_anchor_upsert_op() -> SqlPlanOp
@@ -215,6 +213,8 @@ pub fn compile_subject_tombstone_lock_op(String) -> SqlPlanOp
 
 pub fn compile_symmetric_unique_ddl(@plan.CompiledUniqueConstraint) -> String
 
+pub fn compile_table_gate_lock_op(ReadOnlyArray[String], exclusive~ : Bool) -> SqlPlanOp
+
 pub fn compile_timer_fence_lock_check_op(@ontology.TimerDecl) -> SqlPlanOp
 
 pub fn compile_timer_rearm_batch_op(@ontology.TimerDecl) -> SqlPlanOp
@@ -224,6 +224,8 @@ pub fn compile_timer_scan_due_op(@ontology.TimerDecl) -> SqlPlanOp
 pub fn compile_war_sibling_cte_op(ReadOnlyArray[WarCycleTableUpdate], member_additive_branches? : ReadOnlyArray[ReadOnlyArray[SetBranchSpec]], valid_from_checks? : ReadOnlyArray[(Int32, Int32, ReadOnlyArray[String])], valid_from_check_guards? : ReadOnlyArray[String]) -> SqlPlanOp
 
 pub fn ep_fence_col_name(String) -> String
+
+pub fn erasure_gate_table_name(Int64) -> String
 
 pub fn fold_stage_table_name(String) -> String
 
@@ -250,6 +252,8 @@ pub fn pg_column_type(@ontology.ColumnValueType) -> String
 pub fn quote_pg_ident(String) -> String
 
 pub fn quote_pg_literal(String) -> String
+
+pub fn scc_gate_table_name(Int64) -> String
 
 pub fn sql_bundle_internal_seal(@kernel.Cap, CompiledSqlBundle) -> Int32
 
@@ -314,7 +318,7 @@ pub(all) struct NaturalKeyAnchorTarget {
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub(all) enum PlanOpTag {
-  AdvisorySccGateTag
+  TableGateLockTag
   AdvisoryFairnessGateTag
   OrderedLateralLockTag
   SetBirthWithChangeTag
@@ -406,7 +410,7 @@ pub(all) struct SetReachedSpec {
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SqlPlanOp {
-  AdvisorySccGate(gate_ids~ : ReadOnlyArray[Int64], sql~ : String)
+  TableGateLock(gate_tables~ : ReadOnlyArray[String], exclusive~ : Bool, sql~ : String)
   AdvisoryFairnessGate(bucket_key~ : Int64, exclusive~ : Bool, sql~ : String)
   OrderedLateralLock(entity~ : String, ref_col~ : String, for_share~ : Bool, sql~ : String)
   SetBirthWithChange(entity~ : String, sql~ : String)

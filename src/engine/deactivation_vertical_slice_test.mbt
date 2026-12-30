@@ -3002,7 +3002,7 @@ async test "deact_s42_08_09: M in {1, 20, 1000} O(1) SQL/params/templates for bi
     for entry in cap_drv.captured {
       let sql = entry.0
       let params = entry.1
-      if sql.has_prefix("SET ") {
+      if sql.has_prefix("SET ") || sql.has_prefix("LOCK TABLE ") {
         continue
       }
       // Skip ephemeral scratch table cleanup (`_DispatchReached_` is transaction-scoped & empty post-tx)
@@ -3051,7 +3051,9 @@ async test "deact_s42_08_09: M in {1, 20, 1000} O(1) SQL/params/templates for bi
     for entry in mode_c_cap.captured {
       let sql = entry.0
       let params = entry.1
-      if sql.has_prefix("SET ") || sql.contains("\"_DispatchReached_\"") {
+      if sql.has_prefix("SET ") ||
+        sql.has_prefix("LOCK TABLE ") ||
+        sql.contains("\"_DispatchReached_\"") {
         continue
       }
       if sql.contains("FROM \"deact_deal\"") &&

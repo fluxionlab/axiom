@@ -915,7 +915,7 @@ async test "def_c25_02: natural-key Extremum (multi-col & 1-col non-FK id) unifi
       if m_size == 20 {
         for k = 0; k < cap_drv.captured.length(); k = k + 1 {
           let (ssql, sparams) = cap_drv.captured[k]
-          if !ssql.has_prefix("SET ") {
+          if !ssql.has_prefix("SET ") && !ssql.has_prefix("LOCK TABLE ") {
             s21_assert_no_seq_scan(pg, "c25_ext_nk_\{k}", ssql, sparams)
           }
         }
@@ -1505,7 +1505,7 @@ async test "def_c25_03: typed OrderedLateralLock on non-Text MatchByColEq (Int64
       if m_size == 20 {
         for k = 0; k < cap_drv.captured.length(); k = k + 1 {
           let (ssql, sparams) = cap_drv.captured[k]
-          if !ssql.has_prefix("SET ") {
+          if !ssql.has_prefix("SET ") && !ssql.has_prefix("LOCK TABLE ") {
             s21_assert_no_seq_scan(pg, "c25_typed_year_\{k}", ssql, sparams)
           }
         }

@@ -1,12 +1,75 @@
 ///|
-/// Compiles `pg_advisory_xact_lock` gate SQL for a sorted list of `G_tbl` SCC gate IDs
-/// (explicitly deduplicated and ordered `ASC` inside PostgreSQL, D-06.1).
-pub fn compile_advisory_scc_gate_op(
-  gate_ids : ReadOnlyArray[Int64],
+/// Canonical sort key `(kind_rank, gate_id, table_name)` for zero-column gate lock tables:
+/// `_Gate_Erasure_<id>` (`0`) < `_Gate_Scc_<id>` (`1`) < `_Gate_Group_<id>` (`2`) < other (`3`).
+fn gate_table_sort_key(name : String) -> (Int32, Int64, String) {
+  fn parse_pos_i64(s : String) -> Int64 {
+    if s.length() == 0 {
+      return -1L
+    }
+    let mut acc = 0L
+    for ch in s {
+      if ch < '0' || ch > '9' {
+        return -1L
+      }
+      acc = acc * 10L + (ch.to_int() - '0'.to_int()).to_int64()
+    }
+    acc
+  }
+
+  if name.has_prefix("_Gate_Erasure_") {
+    (0, parse_pos_i64(name[14:].to_owned()), name)
+  } else if name.has_prefix("_Gate_Scc_") {
+    (1, parse_pos_i64(name[10:].to_owned()), name)
+  } else if name.has_prefix("_Gate_Group_") {
+    (2, parse_pos_i64(name[12:].to_owned()), name)
+  } else {
+    (3, 0L, name)
+  }
+}
+
+///|
+/// Compiles a pre-snapshot PostgreSQL `LOCK TABLE ... IN SHARE|EXCLUSIVE MODE` gate lock op
+/// over one or more zero-column gate tables, deduplicated and ordered strictly ascending by
+/// `(kind_rank, gate_id, table_name)` so `ErasureGates < SCC Gates < Group Gates`.
+pub fn compile_table_gate_lock_op(
+  gate_tables : ReadOnlyArray[String],
+  exclusive~ : Bool,
 ) -> SqlPlanOp {
-  SqlPlanOp::AdvisorySccGate(
-    gate_ids~,
-    sql="SELECT pg_advisory_xact_lock(k.g) FROM (SELECT u.g FROM UNNEST($1::bigint[]) AS u(g) GROUP BY u.g ORDER BY u.g ASC) AS k",
+  let seen : Map[String, Bool] = Map([])
+  let dedup : Array[String] = []
+  for t in gate_tables {
+    if t.length() > 0 && !seen.contains(t) {
+      seen[t] = true
+      dedup.push(t)
+    }
+  }
+  dedup.sort_by(fn(a, b) {
+    let (ra, ia, na) = gate_table_sort_key(a)
+    let (rb, ib, nb) = gate_table_sort_key(b)
+    if ra != rb {
+      ra.compare(rb)
+    } else if ia != ib {
+      ia.compare(ib)
+    } else {
+      na.lexical_compare(nb)
+    }
+  })
+  let mode = if exclusive { "EXCLUSIVE" } else { "SHARE" }
+  let buf = StringBuilder()
+  buf.write_string("LOCK TABLE ")
+  for i = 0; i < dedup.length(); i = i + 1 {
+    if i > 0 {
+      buf.write_string(", ")
+    }
+    buf.write_string(quote_pg_ident(dedup[i]))
+  }
+  buf.write_string(" IN ")
+  buf.write_string(mode)
+  buf.write_string(" MODE")
+  SqlPlanOp::TableGateLock(
+    gate_tables=ReadOnlyArray::from_array(dedup),
+    exclusive~,
+    sql=buf.to_string(),
   )
 }
 

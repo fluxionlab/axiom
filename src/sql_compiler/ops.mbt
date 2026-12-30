@@ -4,7 +4,11 @@
 /// `all_sql_plan_op_variants_sample()` by `scripts/every-bound-is-needed.py`.
 #derive(Eq, Debug)
 pub(all) enum SqlPlanOp {
-  AdvisorySccGate(gate_ids~ : ReadOnlyArray[Int64], sql~ : String)
+  TableGateLock(
+    gate_tables~ : ReadOnlyArray[String],
+    exclusive~ : Bool,
+    sql~ : String,
+  )
   AdvisoryFairnessGate(bucket_key~ : Int64, exclusive~ : Bool, sql~ : String)
   OrderedLateralLock(
     entity~ : String,
@@ -137,7 +141,7 @@ pub(all) enum SqlPlanOp {
 /// Exhaustive 1-to-1 tag enum paired with `SqlPlanOp`.
 #derive(Eq, Hash, Compare, Debug)
 pub(all) enum PlanOpTag {
-  AdvisorySccGateTag
+  TableGateLockTag
   AdvisoryFairnessGateTag
   OrderedLateralLockTag
   SetBirthWithChangeTag
@@ -199,7 +203,7 @@ pub(all) enum PlanOpTag {
 /// Strict injective classifier from `SqlPlanOp` to `PlanOpTag` (zero wildcard arms).
 pub fn SqlPlanOp::op_tag(self : SqlPlanOp) -> PlanOpTag {
   match self {
-    SqlPlanOp::AdvisorySccGate(..) => PlanOpTag::AdvisorySccGateTag
+    SqlPlanOp::TableGateLock(..) => PlanOpTag::TableGateLockTag
     SqlPlanOp::AdvisoryFairnessGate(..) => PlanOpTag::AdvisoryFairnessGateTag
     SqlPlanOp::OrderedLateralLock(..) => PlanOpTag::OrderedLateralLockTag
     SqlPlanOp::SetBirthWithChange(..) => PlanOpTag::SetBirthWithChangeTag
@@ -286,9 +290,10 @@ pub fn SqlPlanOp::op_tag(self : SqlPlanOp) -> PlanOpTag {
 /// Returns one sample instance of every constructor of `SqlPlanOp` for 1-to-1 bijection verification.
 pub fn all_sql_plan_op_variants_sample() -> ReadOnlyArray[SqlPlanOp] {
   ReadOnlyArray::from_array([
-    SqlPlanOp::AdvisorySccGate(
-      gate_ids=ReadOnlyArray::from_array([10001L]),
-      sql="SELECT pg_advisory_xact_lock(k.g) FROM (SELECT u.g FROM UNNEST($1::bigint[]) AS u(g) GROUP BY u.g ORDER BY u.g ASC) AS k",
+    SqlPlanOp::TableGateLock(
+      gate_tables=ReadOnlyArray::from_array(["_Gate_Scc_10001"]),
+      exclusive=true,
+      sql="LOCK TABLE \"_Gate_Scc_10001\" IN EXCLUSIVE MODE",
     ),
     SqlPlanOp::AdvisoryFairnessGate(
       bucket_key=1L,
@@ -531,7 +536,7 @@ pub fn all_sql_plan_op_variants_sample() -> ReadOnlyArray[SqlPlanOp] {
 /// Returns all `PlanOpTag` variants in canonical order.
 pub fn all_plan_op_tags() -> ReadOnlyArray[PlanOpTag] {
   ReadOnlyArray::from_array([
-    PlanOpTag::AdvisorySccGateTag,
+    PlanOpTag::TableGateLockTag,
     PlanOpTag::AdvisoryFairnessGateTag,
     PlanOpTag::OrderedLateralLockTag,
     PlanOpTag::SetBirthWithChangeTag,

@@ -142,6 +142,7 @@ async fn c48_assert_explain_zero_seq_scan(
       if sql.has_prefix("SET ") ||
         sql.has_prefix("SHOW ") ||
         sql.has_prefix("CREATE ") ||
+        sql.has_prefix("LOCK TABLE ") ||
         sql.contains("pg_advisory") {
         continue
       }

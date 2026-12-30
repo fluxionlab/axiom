@@ -168,7 +168,8 @@ async fn op55_assert_explain_zero_seq_scan(
       // `"_DispatchReached_"`) is seeded with >= 5,000 rows and strictly checked for 0 Seq Scan!
       if sql.has_prefix("SET ") ||
         sql.has_prefix("SHOW ") ||
-        sql.has_prefix("CREATE ") {
+        sql.has_prefix("CREATE ") ||
+        sql.has_prefix("LOCK TABLE ") {
         continue
       }
       let ex_rows = etx.query("EXPLAIN (COSTS OFF) " + sql, params)
@@ -1022,7 +1023,7 @@ async test "m05_s51_sql_plan_op_55_of_55_o1_scale_and_5k_explain_zero_seq_scan" 
 
     // =========================================================================
     // SCHEMA B: CrossTableWarSiblingCte, Mode B (FoldStageUpsert +
-    //           MixedFoldSetSinglePublish), and AdvisorySccGate
+    //           MixedFoldSetSinglePublish), and TableGateLock
     // =========================================================================
     let (auth_wa, _ewa, wa_v) = @ontology.define_entity(
       Op55WarA::Witness,
@@ -1396,7 +1397,7 @@ async test "m05_s51_sql_plan_op_55_of_55_o1_scale_and_5k_explain_zero_seq_scan" 
       expected_tx=1,
     )
     op55_assert_const_metrics(
-      "AdvisorySccGate",
+      "TableGateLock",
       scc_snaps[0],
       scc_snaps[1],
       scc_snaps[2],

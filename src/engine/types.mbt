@@ -508,12 +508,20 @@ pub(all) enum NonIdempotentReconcileAction {
 }
 
 ///|
+/// Monotonic per-Engine nonce ensuring concurrent `Engine` instances constructed in the
+/// same millisecond initialize non-colliding retry backoff PRNG streams.
+let retry_engine_nonce_seq : Ref[UInt64] = { val: 0UL, }
+
+///|
 /// PostgreSQL 18-only write-side and read-side execution engine.
 pub struct Engine {
   priv driver : &@driver.DatabaseDriver
   priv plan : @plan.CompiledPlan
   priv compiled_sql : @sql_compiler.CompiledSqlBundle
   priv max_retries : Int32
+  priv retry_base_delay_ms : Int32
+  priv retry_max_delay_ms : Int32
+  priv retry_seq : Ref[UInt64]
   priv entity_map : Map[String, @ontology.EntitySpec]
   priv col_types : Map[@ontology.ColRef, @ontology.ColumnValueType]
   priv derived_defs : Map[@ontology.ColRef, @ontology.DerivedDef]
@@ -539,6 +547,8 @@ pub fn Engine::new(
   driver : &@driver.DatabaseDriver,
   plan : @plan.CompiledPlan,
   max_retries~ : Int32 = 8,
+  retry_base_delay_ms~ : Int32 = 5,
+  retry_max_delay_ms~ : Int32 = 100,
 ) -> Engine raise EngineError {
   if !(driver.dialect() is @driver.Dialect::Postgres) {
     let d_name = match driver.dialect() {
@@ -613,11 +623,26 @@ pub fn Engine::new(
 
   let fk_targets = @sql_compiler.build_fk_target_map(plan)
   let eff_retries = if max_retries < 1 { 1 } else { max_retries }
+  let eff_base_delay = if retry_base_delay_ms < 0 {
+    0
+  } else {
+    retry_base_delay_ms
+  }
+  let eff_max_delay = if retry_max_delay_ms < eff_base_delay {
+    eff_base_delay
+  } else {
+    retry_max_delay_ms
+  }
+  retry_engine_nonce_seq.val = retry_engine_nonce_seq.val + 1UL
+  let init_retry_seq = retry_engine_nonce_seq.val * 0x9E3779B97F4A7C15UL
   {
     driver,
     plan,
     compiled_sql,
     max_retries: eff_retries,
+    retry_base_delay_ms: eff_base_delay,
+    retry_max_delay_ms: eff_max_delay,
+    retry_seq: { val: init_retry_seq, },
     entity_map,
     col_types,
     derived_defs,
@@ -635,14 +660,82 @@ pub fn Engine::new(
 }
 
 ///|
+/// Creates an independent, non-colliding PRNG stream for one retry loop invocation
+/// by mixing the Engine's monotonic counter with `@async.now()` through SplitMix64.
+fn Engine::new_retry_rng(self : Engine) -> DetRng {
+  self.retry_seq.val = self.retry_seq.val + 1UL
+  let now_bits = @async.now().reinterpret_as_uint64()
+  let mut z = self.retry_seq.val ^ (now_bits * 0x9E3779B97F4A7C15UL)
+  z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL
+  z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL
+  z = z ^ (z >> 31)
+  DetRng::new(z.reinterpret_as_int64())
+}
+
+///|
+/// Computes a full-jitter exponential backoff delay in `[0, min(max_delay_ms, base_delay_ms * 2^(attempt-1))]` ms.
+/// Returns `0` immediately when `base_delay_ms <= 0` or `max_delay_ms <= 0`.
+fn compute_retry_backoff_delay_ms(
+  base_delay_ms : Int32,
+  max_delay_ms : Int32,
+  rng : DetRng,
+  attempt : Int32,
+) -> Int32 {
+  if base_delay_ms <= 0 || max_delay_ms <= 0 {
+    return 0
+  }
+  let shift = if attempt <= 1 {
+    0
+  } else if attempt - 1 > 20 {
+    20
+  } else {
+    attempt - 1
+  }
+  let base64 = base_delay_ms.to_int64()
+  let max64 = max_delay_ms.to_int64()
+  let exp_cap64 = base64 << shift
+  let cap64 = if exp_cap64 > max64 { max64 } else { exp_cap64 }
+  let bound = (cap64 + 1L).reinterpret_as_uint64()
+  (rng.next_u64() % bound).to_int()
+}
+
+///|
+/// Sleeps a full-jitter exponential backoff delay `uniform(0..=min(max_delay, base * 2^(attempt-1)))`
+/// milliseconds before retrying a `40001`/`40P01`/`55P03` conflict.
+/// Skips sleeping immediately when `retry_base_delay_ms == 0`.
+async fn Engine::sleep_retry_backoff(
+  self : Engine,
+  rng : DetRng,
+  attempt : Int32,
+) -> Unit noraise {
+  let delay_ms = compute_retry_backoff_delay_ms(
+    self.retry_base_delay_ms,
+    self.retry_max_delay_ms,
+    rng,
+    attempt,
+  )
+  if delay_ms > 0 {
+    @async.sleep(delay_ms)
+  }
+}
+
+///|
 /// Opens an `Engine`, verifies PostgreSQL 18+ (`server_version_num >= 180000`),
 /// and installs all compiled PostgreSQL 18 DDL tables and indexes.
 pub async fn Engine::open(
   driver : &@driver.DatabaseDriver,
   plan : @plan.CompiledPlan,
   max_retries~ : Int32 = 8,
+  retry_base_delay_ms~ : Int32 = 5,
+  retry_max_delay_ms~ : Int32 = 100,
 ) -> Engine raise EngineError {
-  let eng = Engine::new(driver, plan, max_retries~)
+  let eng = Engine::new(
+    driver,
+    plan,
+    max_retries~,
+    retry_base_delay_ms~,
+    retry_max_delay_ms~,
+  )
   let rows = eng.driver.query("SHOW server_version_num", []) catch {
     err => raise map_non_tx_driver_error(err)
   }

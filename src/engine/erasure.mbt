@@ -754,9 +754,38 @@ fn Engine::sort_erasure_targets(
 }
 
 ///|
-/// Acquires deduplicated, ascending `AdvisoryFairnessGate` erasure locks (`1..9999`) inside
+/// Acquires a single deduplicated, canonical-order `LOCK TABLE ... IN SHARE|EXCLUSIVE MODE`
+/// over one or more zero-column PostgreSQL gate tables (`TableGateLock`, `D-01`).
+/// Executes zero SQL when `gate_tables` is empty, and does not establish a `SERIALIZABLE` snapshot.
+async fn Engine::acquire_table_gates_in_tx(
+  self : Engine,
+  tx : &@driver.TransactionConn,
+  gate_tables : Array[String],
+  exclusive~ : Bool,
+) -> Array[@sql_compiler.PlanOpTag] raise EngineError {
+  if gate_tables.length() == 0 {
+    return []
+  }
+  let op = @sql_compiler.compile_table_gate_lock_op(
+    ReadOnlyArray::from_array(gate_tables),
+    exclusive~,
+  )
+  let sql = match op {
+    @sql_compiler.SqlPlanOp::TableGateLock(sql~, ..) => sql
+    _ => ""
+  }
+  let _ = tx.execute(sql, []) catch {
+    err => raise map_tx_error(err, tx, during_commit=false)
+  }
+  let tag = op.op_tag()
+  self.record_executed_op_tag(tag)
+  [tag]
+}
+
+///|
+/// Acquires deduplicated, ascending `TableGateLock` erasure locks (`1..9999`) inside
 /// the active transaction (`exclusive=false` for write paths, `exclusive=true` for `erase_subject`).
-/// Executes zero SQL when `gate_ids` is empty (`D-05.3`, `N-03`).
+/// Executes zero SQL when `gate_ids` is empty (`D-01`, `D-05.3`, `N-03`).
 async fn Engine::acquire_erasure_gates_in_tx(
   self : Engine,
   tx : &@driver.TransactionConn,
@@ -766,30 +795,33 @@ async fn Engine::acquire_erasure_gates_in_tx(
   if gate_ids.length() == 0 {
     return []
   }
-  let sorted : Array[Int64] = []
-  let seen : Map[Int64, Bool] = Map([])
+  let tables : Array[String] = []
   for gid in gate_ids {
-    if gid > 0L && !seen.contains(gid) {
-      seen[gid] = true
-      sorted.push(gid)
+    if gid > 0L {
+      tables.push(@sql_compiler.erasure_gate_table_name(gid))
     }
   }
-  sorted.sort_by(Int64::compare)
-  let tags : Array[@sql_compiler.PlanOpTag] = []
-  for gid in sorted {
-    let op = @sql_compiler.compile_advisory_fairness_gate_op(gid, exclusive~)
-    let sql = match op {
-      @sql_compiler.SqlPlanOp::AdvisoryFairnessGate(sql~, ..) => sql
-      _ => ""
-    }
-    let _ = tx.query(sql, [@driver.SqlValue::Int(gid)]) catch {
-      err => raise map_tx_error(err, tx, during_commit=false)
-    }
-    let tag = op.op_tag()
-    self.record_executed_op_tag(tag)
-    tags.push(tag)
+  self.acquire_table_gates_in_tx(tx, tables, exclusive~)
+}
+
+///|
+/// Acquires deduplicated, ascending `TableGateLock` SCC locks (`10001+`, `EXCLUSIVE MODE`) inside
+/// the active transaction. Executes zero SQL when `gate_ids` is empty (`D-01`, `D-06.1`).
+async fn Engine::acquire_scc_gates_in_tx(
+  self : Engine,
+  tx : &@driver.TransactionConn,
+  gate_ids : ReadOnlyArray[Int64],
+) -> Array[@sql_compiler.PlanOpTag] raise EngineError {
+  if gate_ids.length() == 0 {
+    return []
   }
-  tags
+  let tables : Array[String] = []
+  for gid in gate_ids {
+    if gid > 0L {
+      tables.push(@sql_compiler.scc_gate_table_name(gid))
+    }
+  }
+  self.acquire_table_gates_in_tx(tx, tables, exclusive=true)
 }
 
 ///|
@@ -1106,6 +1138,19 @@ pub async fn Engine::erase_subject(
 
   let mut last_retry_sqlstate : String? = None
   let mut last_retry_msg : String = ""
+  let retry_rng = self.new_retry_rng()
+
+  let all_exclusive_gate_tables : Array[String] = []
+  for gid in erasure_gates {
+    if gid > 0L {
+      all_exclusive_gate_tables.push(@sql_compiler.erasure_gate_table_name(gid))
+    }
+  }
+  for gid in scc_gates {
+    if gid > 0L {
+      all_exclusive_gate_tables.push(@sql_compiler.scc_gate_table_name(gid))
+    }
+  }
 
   for attempt = 1; attempt <= self.max_retries; attempt = attempt + 1 {
     let tx = self.driver.begin_transaction(@driver.IsolationLevel::Serializable) catch {
@@ -1115,6 +1160,7 @@ pub async fn Engine::erase_subject(
             last_retry_sqlstate = extract_sqlstate_from_driver_error(err)
             last_retry_msg = driver_error_message(err)
             if attempt < self.max_retries {
+              self.sleep_retry_backoff(retry_rng, attempt)
               continue
             }
             raise EngineError::RetryExhausted(
@@ -1134,32 +1180,15 @@ pub async fn Engine::erase_subject(
       let executed_tags : Array[@sql_compiler.PlanOpTag] = []
       let subj_param = [@driver.SqlValue::Text(subject_id)]
 
-      // 0a. Acquire exclusive erasure fairness gates (`1..9999` ASC) BEFORE any SCC/row locks
-      let fg_tags = self.acquire_erasure_gates_in_tx(
+      // 0. Acquire exclusive erasure gates (`1..9999` ASC) + involved `G_tbl` SCC gates (`10001+` ASC)
+      //    in a single pre-snapshot `LOCK TABLE ... IN EXCLUSIVE MODE` statement (`D-01`).
+      let gate_tags = self.acquire_table_gates_in_tx(
         tx,
-        erasure_gates,
+        all_exclusive_gate_tables,
         exclusive=true,
       )
-      for t in fg_tags {
+      for t in gate_tags {
         executed_tags.push(t)
-      }
-
-      // 0b. Acquire involved `G_tbl` SCC advisory gates (`10001+` ASC) BEFORE row locks
-      if scc_gates.length() > 0 {
-        let gate_op = @sql_compiler.compile_advisory_scc_gate_op(
-          ReadOnlyArray::from_array(scc_gates),
-        )
-        let gsql = match gate_op {
-          @sql_compiler.SqlPlanOp::AdvisorySccGate(sql~, ..) => sql
-          _ => ""
-        }
-        let _ = tx.query(gsql, [
-          @driver.SqlValue::Text(encode_pg_int64_array(scc_gates)),
-        ]) catch {
-          err => raise map_tx_error(err, tx, during_commit=false)
-        }
-        self.record_executed_op_tag(gate_op.op_tag())
-        executed_tags.push(gate_op.op_tag())
       }
 
       // 1. Lock subject row and mark `_erased = TRUE`
@@ -1266,6 +1295,7 @@ pub async fn Engine::erase_subject(
           last_retry_sqlstate = sqlstate_opt
           last_retry_msg = msg
           if attempt < self.max_retries {
+            self.sleep_retry_backoff(retry_rng, attempt)
             continue
           }
           raise EngineError::RetryExhausted(
@@ -1290,6 +1320,7 @@ pub async fn Engine::erase_subject(
               last_retry_sqlstate = extract_sqlstate_from_driver_error(cerr)
               last_retry_msg = driver_error_message(cerr)
               if attempt < self.max_retries {
+                self.sleep_retry_backoff(retry_rng, attempt)
                 continue
               }
               raise EngineError::RetryExhausted(

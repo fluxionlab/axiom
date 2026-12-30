@@ -188,6 +188,9 @@ async fn s21_assert_no_seq_scan(
   sql : String,
   params : Array[@driver.SqlValue],
 ) -> Unit {
+  if sql.has_prefix("LOCK TABLE ") {
+    return
+  }
   let tx = drv.begin_transaction(@driver.IsolationLevel::ReadCommitted)
   let explain_rows = tx.query("EXPLAIN (COSTS OFF) \{sql}", params)
   let buf = StringBuilder()
@@ -2929,7 +2932,7 @@ async test "m02_s21_all: natural-key _GroupAnchor_, deferred-FK backfill, NUMERI
       if m_size == 20 {
         for k = 0; k < nat_cap.captured.length(); k = k + 1 {
           let (stmt_sql, stmt_params) = nat_cap.captured[k]
-          if !stmt_sql.has_prefix("SET ") {
+          if !stmt_sql.has_prefix("SET ") && !stmt_sql.has_prefix("LOCK TABLE ") {
             s21_assert_no_seq_scan(pg, "nat_birth_\{k}", stmt_sql, stmt_params)
           }
         }
@@ -2961,7 +2964,7 @@ async test "m02_s21_all: natural-key _GroupAnchor_, deferred-FK backfill, NUMERI
       if m_size == 20 {
         for k = 0; k < nat_cap.captured.length(); k = k + 1 {
           let (stmt_sql, stmt_params) = nat_cap.captured[k]
-          if !stmt_sql.has_prefix("SET ") {
+          if !stmt_sql.has_prefix("SET ") && !stmt_sql.has_prefix("LOCK TABLE ") {
             s21_assert_no_seq_scan(pg, "nat_rekey_\{k}", stmt_sql, stmt_params)
           }
         }
@@ -3085,7 +3088,7 @@ async test "m02_s21_all: natural-key _GroupAnchor_, deferred-FK backfill, NUMERI
       if m_size == 20 {
         for k = 0; k < def_cap.captured.length(); k = k + 1 {
           let (stmt_sql, stmt_params) = def_cap.captured[k]
-          if !stmt_sql.has_prefix("SET ") {
+          if !stmt_sql.has_prefix("SET ") && !stmt_sql.has_prefix("LOCK TABLE ") {
             s21_assert_no_seq_scan(pg, "def_ctp_\{k}", stmt_sql, stmt_params)
           }
         }
@@ -3157,7 +3160,7 @@ async test "m02_s21_all: natural-key _GroupAnchor_, deferred-FK backfill, NUMERI
       if m_size == 20 {
         for k = 0; k < ext_cap.captured.length(); k = k + 1 {
           let (stmt_sql, stmt_params) = ext_cap.captured[k]
-          if !stmt_sql.has_prefix("SET ") {
+          if !stmt_sql.has_prefix("SET ") && !stmt_sql.has_prefix("LOCK TABLE ") {
             s21_assert_no_seq_scan(pg, "ext_birth_\{k}", stmt_sql, stmt_params)
           }
         }
@@ -3185,7 +3188,7 @@ async test "m02_s21_all: natural-key _GroupAnchor_, deferred-FK backfill, NUMERI
       if m_size == 20 {
         for k = 0; k < ext_cap.captured.length(); k = k + 1 {
           let (stmt_sql, stmt_params) = ext_cap.captured[k]
-          if !stmt_sql.has_prefix("SET ") {
+          if !stmt_sql.has_prefix("SET ") && !stmt_sql.has_prefix("LOCK TABLE ") {
             s21_assert_no_seq_scan(pg, "ext_deact_\{k}", stmt_sql, stmt_params)
           }
         }

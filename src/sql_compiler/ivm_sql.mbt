@@ -2652,8 +2652,29 @@ pub fn compile_plan(plan : @plan.CompiledPlan) -> CompiledSqlBundle {
   let interaction_ops : Array[(String, ReadOnlyArray[SqlPlanOp])] = []
   for ip in plan.interactions() {
     let ops : Array[SqlPlanOp] = []
+    if ip.required_erasure_gates.length() > 0 {
+      let eg_tables : Array[String] = []
+      for gid in ip.required_erasure_gates {
+        eg_tables.push(erasure_gate_table_name(gid))
+      }
+      ops.push(
+        compile_table_gate_lock_op(
+          ReadOnlyArray::from_array(eg_tables),
+          exclusive=false,
+        ),
+      )
+    }
     if ip.required_scc_gates.length() > 0 {
-      ops.push(compile_advisory_scc_gate_op(ip.required_scc_gates))
+      let scc_tables : Array[String] = []
+      for gid in ip.required_scc_gates {
+        scc_tables.push(scc_gate_table_name(gid))
+      }
+      ops.push(
+        compile_table_gate_lock_op(
+          ReadOnlyArray::from_array(scc_tables),
+          exclusive=true,
+        ),
+      )
     }
     let inter_decl_opt = plan.interaction_decl(ip.name)
     for l_idx = 0; l_idx < ip.layers.length(); l_idx = l_idx + 1 {

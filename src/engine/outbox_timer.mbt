@@ -2368,6 +2368,7 @@ pub async fn Engine::fire_due_timer(
 
   let mut last_retry_sqlstate : String? = None
   let mut last_retry_msg : String = ""
+  let retry_rng = self.new_retry_rng()
 
   for attempt = 1; attempt <= self.max_retries; attempt = attempt + 1 {
     let tx = self.driver.begin_transaction(@driver.IsolationLevel::Serializable) catch {
@@ -2377,6 +2378,7 @@ pub async fn Engine::fire_due_timer(
             last_retry_sqlstate = extract_sqlstate_from_driver_error(err)
             last_retry_msg = driver_error_message(err)
             if attempt < self.max_retries {
+              self.sleep_retry_backoff(retry_rng, attempt)
               continue
             }
             raise EngineError::RetryExhausted(
@@ -2444,25 +2446,13 @@ pub async fn Engine::fire_due_timer(
         None => ()
       }
 
-      // 2. Acquire `G_tbl` SCC advisory gates BEFORE business row locks if needed (`D-06.1`)
+      // 2. Acquire `G_tbl` SCC table gate locks in-place AFTER `"_CausalRoot_"` UPSERT and
+      //    BEFORE business row locks, preserving global lock order (`D-02`, `D-06.1`).
       if compiled_inter.required_scc_gates.length() > 0 {
-        let gate_arr : Array[Int64] = []
-        for gid in compiled_inter.required_scc_gates {
-          gate_arr.push(gid)
-        }
-        let gate_op = @sql_compiler.compile_advisory_scc_gate_op(
+        let _ = self.acquire_scc_gates_in_tx(
+          tx,
           compiled_inter.required_scc_gates,
         )
-        let gsql = match gate_op {
-          @sql_compiler.SqlPlanOp::AdvisorySccGate(sql~, ..) => sql
-          _ => ""
-        }
-        let _ = tx.query(gsql, [
-          @driver.SqlValue::Text(encode_pg_int64_array(gate_arr)),
-        ]) catch {
-          err => raise map_tx_error(err, tx, during_commit=false)
-        }
-        self.record_executed_op_tag(gate_op.op_tag())
       }
 
       // 3. Row-lock host and verify own generation fence & due eligibility FIRST
@@ -2681,6 +2671,7 @@ pub async fn Engine::fire_due_timer(
           last_retry_sqlstate = sqlstate_opt
           last_retry_msg = msg
           if attempt < self.max_retries {
+            self.sleep_retry_backoff(retry_rng, attempt)
             continue
           }
           raise EngineError::RetryExhausted(
@@ -2717,6 +2708,7 @@ pub async fn Engine::fire_due_timer(
               last_retry_sqlstate = extract_sqlstate_from_driver_error(cerr)
               last_retry_msg = driver_error_message(cerr)
               if attempt < self.max_retries {
+                self.sleep_retry_backoff(retry_rng, attempt)
                 continue
               }
               raise EngineError::RetryExhausted(

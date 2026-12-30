@@ -1172,16 +1172,42 @@ test "m02_s22 compiler contracts: KeyedProjection DDL/merge/delete-zero/Mode-C C
   assert_eq(samples.length(), tags.length())
   assert_true(samples.length() >= 28)
 
-  // 2. Verify AdvisorySccGate explicitly deduplicates & sorts ASC
+  // 2. Verify TableGateLock explicitly deduplicates & sorts ASC by (kind_rank, gate_id)
   match
-    @sql_compiler.compile_advisory_scc_gate_op(
-      ReadOnlyArray::from_array([10002L, 10001L]),
+    @sql_compiler.compile_table_gate_lock_op(
+      ReadOnlyArray::from_array([
+        @sql_compiler.scc_gate_table_name(10002L),
+        @sql_compiler.erasure_gate_table_name(2L),
+        @sql_compiler.scc_gate_table_name(10001L),
+        @sql_compiler.erasure_gate_table_name(1L),
+        @sql_compiler.scc_gate_table_name(10001L),
+      ]),
+      exclusive=true,
     ) {
-    @sql_compiler.SqlPlanOp::AdvisorySccGate(sql~, ..) => {
-      assert_true(sql.contains("GROUP BY u.g ORDER BY u.g ASC"))
-      assert_true(sql.contains("pg_advisory_xact_lock"))
+    @sql_compiler.SqlPlanOp::TableGateLock(gate_tables~, exclusive~, sql~) => {
+      assert_eq(exclusive, true)
+      assert_eq(
+        gate_tables,
+        ReadOnlyArray::from_array([
+          "_Gate_Erasure_1", "_Gate_Erasure_2", "_Gate_Scc_10001", "_Gate_Scc_10002",
+        ]),
+      )
+      assert_eq(
+        sql, "LOCK TABLE \"_Gate_Erasure_1\", \"_Gate_Erasure_2\", \"_Gate_Scc_10001\", \"_Gate_Scc_10002\" IN EXCLUSIVE MODE",
+      )
     }
-    _ => fail("expected AdvisorySccGate")
+    _ => fail("expected TableGateLock")
+  }
+  match
+    @sql_compiler.compile_table_gate_lock_op(
+      ReadOnlyArray::from_array([@sql_compiler.erasure_gate_table_name(3L)]),
+      exclusive=false,
+    ) {
+    @sql_compiler.SqlPlanOp::TableGateLock(exclusive~, sql~, ..) => {
+      assert_eq(exclusive, false)
+      assert_eq(sql, "LOCK TABLE \"_Gate_Erasure_3\" IN SHARE MODE")
+    }
+    _ => fail("expected TableGateLock SHARE")
   }
 
   // 3. Verify Lookup Target Write Version-Bump Anchor & Reverse Refresh SQL with parent_ref_col != "id"
@@ -2714,4 +2740,181 @@ test "phase3_r2_b07_expr_is_text_param_slots: Param/ArgField ::text uses || whil
   )
   assert_false(s_num.contains("||"))
   assert_true(s_num.contains(" + "))
+}
+
+///|
+priv enum GateDdlSubj {
+  Witness
+}
+
+///|
+priv enum GateDdlA {
+  Witness
+}
+
+///|
+priv enum GateDdlB {
+  Witness
+}
+
+///|
+test "m01_s1_table_gate_ddl_and_ops: zero-column erasure & SCC gate tables and SHARE/EXCLUSIVE TableGateLock" {
+  let (auth_u, ent_u, _u_email) = @ontology.define_entity(
+    GateDdlSubj::Witness,
+    "gate_ddl_user",
+    fn(m) {
+      m.registered_personal_string("email", subject_entity="gate_ddl_user", subject_path=[
+        "id",
+      ])
+    },
+  )
+  let (auth_a, ent_a, (a_uid, a_lbl, a_b, a_blbl)) = @ontology.define_entity(
+    GateDdlA::Witness,
+    "gate_ddl_a",
+    fn(m) {
+      (
+        m.fact_ref(ent_u, "user_id"),
+        m.registered_string("lbl"),
+        m.registered_string("b_id", nullable=true),
+        m.derived_string("b_lbl", nullable=true),
+      )
+    },
+  )
+  let (auth_b, _ent_b, (b_lbl, b_a, b_albl)) = @ontology.define_entity(
+    GateDdlB::Witness,
+    "gate_ddl_b",
+    fn(m) {
+      (
+        m.registered_string("lbl"),
+        m.registered_ref(ent_a, "a_id", nullable=true),
+        m.derived_string("a_lbl", nullable=true),
+      )
+    },
+  )
+  let _ = a_uid
+  let _ = a_b
+  let _ = b_lbl
+  let _ = b_a
+  let tr_upd_a = auth_a.export_transition(
+    "upd_gate_a",
+    body=@ontology.patch_stmt([
+      @ontology.patch_set(auth_a, a_lbl, @ontology.Expr::Param("lbl")),
+    ]),
+  )
+  let plan = @plan.compile_modules([
+    @ontology.SchemaModule::new(
+      "m_gate_ddl",
+      entities=[
+        auth_u.build_spec(),
+        auth_a.build_spec(
+          foreign_keys=[
+            {
+              name: "fk_gate_a_u",
+              child_fk_col: "user_id",
+              target_entity: "gate_ddl_user",
+              parent_ref_col: "id",
+            },
+          ],
+          derived=[
+            auth_a.define_derived(
+              a_blbl,
+              @ontology.DerivedDef::Lookup(
+                pointer_fk=@ontology.FkPair::new("b_id"),
+                target_entity="gate_ddl_b",
+                target_col="lbl",
+              ),
+            ),
+          ],
+        ),
+        auth_b.build_spec(derived=[
+          auth_b.define_derived(
+            b_albl,
+            @ontology.DerivedDef::Lookup(
+              pointer_fk=@ontology.FkPair::new("a_id"),
+              target_entity="gate_ddl_a",
+              target_col="lbl",
+            ),
+          ),
+        ]),
+      ],
+      interactions=[
+        @ontology.InteractionDecl::new(
+          "rename_gate_a",
+          params=[
+            {
+              name: "id",
+              value_type: @ontology.ColumnValueType::Text,
+              required: true,
+            },
+            {
+              name: "lbl",
+              value_type: @ontology.ColumnValueType::Text,
+              required: true,
+            },
+          ],
+          actions=[
+            @ontology.bind_action(
+              "act_a",
+              tr_upd_a,
+              match_spec=@ontology.MatchSpec::MatchByColEq(
+                target_col="id",
+                scalar=@ontology.ScalarRef::ParamScalar("id"),
+                extra_filter=None,
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  ])
+  let bundle = @sql_compiler.compile_plan(plan)
+  let mut has_erasure_tbl = false
+  let mut has_scc_tbl = false
+  for ddl in bundle.ddl_statements {
+    if ddl == "CREATE TABLE IF NOT EXISTS \"_Gate_Erasure_1\" ()" {
+      has_erasure_tbl = true
+    }
+    if ddl == "CREATE TABLE IF NOT EXISTS \"_Gate_Scc_10001\" ()" {
+      has_scc_tbl = true
+    }
+  }
+  assert_true(has_erasure_tbl)
+  assert_true(has_scc_tbl)
+  let mut saw_share = false
+  let mut saw_excl = false
+  for entry in bundle.interaction_ops {
+    if entry.0 == "rename_gate_a" {
+      for op in entry.1 {
+        match op {
+          @sql_compiler.SqlPlanOp::TableGateLock(
+            gate_tables~,
+            exclusive=false,
+            sql~,
+          ) => {
+            assert_eq(
+              gate_tables,
+              ReadOnlyArray::from_array(["_Gate_Erasure_1"]),
+            )
+            assert_eq(sql, "LOCK TABLE \"_Gate_Erasure_1\" IN SHARE MODE")
+            saw_share = true
+          }
+          @sql_compiler.SqlPlanOp::TableGateLock(
+            gate_tables~,
+            exclusive=true,
+            sql~,
+          ) => {
+            assert_eq(
+              gate_tables,
+              ReadOnlyArray::from_array(["_Gate_Scc_10001"]),
+            )
+            assert_eq(sql, "LOCK TABLE \"_Gate_Scc_10001\" IN EXCLUSIVE MODE")
+            saw_excl = true
+          }
+          _ => ()
+        }
+      }
+    }
+  }
+  assert_true(saw_share)
+  assert_true(saw_excl)
 }

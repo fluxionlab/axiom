@@ -126,8 +126,8 @@ pub async fn Engine::ingest_external_receipt(Self, port_name~ : String, correlat
 pub async fn Engine::install_schema(Self) -> Unit raise EngineError
 pub async fn Engine::mark_external_process_dispatch_started(Self, ids~ : Array[String], lease_owner~ : String, now_ms~ : Int64) -> Int32 raise EngineError
 pub async fn Engine::mark_external_receipt_manual_review(Self, receipt_id~ : String, reason~ : String, now_ms~ : Int64) -> Unit raise EngineError
-pub fn Engine::new(&@driver.DatabaseDriver, @plan.CompiledPlan, max_retries? : Int32) -> Self raise EngineError
-pub async fn Engine::open(&@driver.DatabaseDriver, @plan.CompiledPlan, max_retries? : Int32) -> Self raise EngineError
+pub fn Engine::new(&@driver.DatabaseDriver, @plan.CompiledPlan, max_retries? : Int32, retry_base_delay_ms? : Int32, retry_max_delay_ms? : Int32) -> Self raise EngineError
+pub async fn Engine::open(&@driver.DatabaseDriver, @plan.CompiledPlan, max_retries? : Int32, retry_base_delay_ms? : Int32, retry_max_delay_ms? : Int32) -> Self raise EngineError
 pub fn Engine::plan(Self) -> @plan.CompiledPlan
 pub async fn Engine::query(Self, String, input? : QueryInput) -> QueryResult raise EngineError
 pub async fn Engine::read_changes(Self, Int64) -> Array[@driver.SqlRow] raise EngineError

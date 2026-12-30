@@ -4078,6 +4078,7 @@ pub async fn Engine::dispatch(
 
   let mut last_retry_sqlstate : String? = None
   let mut last_retry_msg : String = ""
+  let retry_rng = self.new_retry_rng()
 
   for attempt = 1; attempt <= self.max_retries; attempt = attempt + 1 {
     let tx = self.driver.begin_transaction(drv_iso) catch {
@@ -4087,6 +4088,7 @@ pub async fn Engine::dispatch(
             last_retry_sqlstate = extract_sqlstate_from_driver_error(err)
             last_retry_msg = driver_error_message(err)
             if attempt < self.max_retries {
+              self.sleep_retry_backoff(retry_rng, attempt)
               continue
             }
             raise EngineError::RetryExhausted(
@@ -4137,6 +4139,7 @@ pub async fn Engine::dispatch(
           last_retry_sqlstate = sqlstate_opt
           last_retry_msg = msg
           if attempt < self.max_retries {
+            self.sleep_retry_backoff(retry_rng, attempt)
             continue
           }
           raise EngineError::RetryExhausted(
@@ -4162,6 +4165,7 @@ pub async fn Engine::dispatch(
               last_retry_sqlstate = extract_sqlstate_from_driver_error(cerr)
               last_retry_msg = driver_error_message(cerr)
               if attempt < self.max_retries {
+                self.sleep_retry_backoff(retry_rng, attempt)
                 continue
               }
               raise EngineError::RetryExhausted(
@@ -4215,25 +4219,9 @@ async fn Engine::execute_dispatch_body_in_tx(
     let _ = self.acquire_erasure_gates_in_tx(tx, eg_arr, exclusive=false)
   }
 
-  // 1. Acquire `G_tbl` SCC advisory lock gates (`scc_gate_id ASC`) before any row lock (D-06.1)
+  // 1. Acquire `G_tbl` SCC table gate locks (`scc_gate_id ASC`, `EXCLUSIVE MODE`) before snapshot/row locks (D-01, D-06.1)
   if !skip_scc_gates && compiled_inter.required_scc_gates.length() > 0 {
-    let gate_arr : Array[Int64] = []
-    for gid in compiled_inter.required_scc_gates {
-      gate_arr.push(gid)
-    }
-    let gate_op = @sql_compiler.compile_advisory_scc_gate_op(
-      compiled_inter.required_scc_gates,
-    )
-    let sql = match gate_op {
-      @sql_compiler.SqlPlanOp::AdvisorySccGate(sql~, ..) => sql
-      _ => ""
-    }
-    let _ = tx.query(sql, [
-      @driver.SqlValue::Text(encode_pg_int64_array(gate_arr)),
-    ]) catch {
-      err => raise map_tx_error(err, tx, during_commit=false)
-    }
-    self.record_executed_op_tag(gate_op.op_tag())
+    let _ = self.acquire_scc_gates_in_tx(tx, compiled_inter.required_scc_gates)
   }
 
   // 1b. Map declared interaction parameter types for exact `$k::type` binding on `Null` / `Decimal`

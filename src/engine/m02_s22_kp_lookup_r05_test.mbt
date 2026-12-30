@@ -2007,14 +2007,15 @@ async test "m02_s22_03_r05_multitable_scc_and_self_ref_lookup_barriers" {
       _ => 0L
     }
 
-    // Part A.0: Explicit `pg_locks` deterministic advisory-lock queueing barrier on `gid_2tbl`!
-    // Hold `pg_advisory_xact_lock(gid_2tbl)` so BOTH opposite-direction writers (`upd_a_and_pause`
-    // and `upd_b_label`) visibly queue on `pg_locks (granted = false)`, release simultaneously,
-    // and prove BOTH commit with `0` `40P01` deadlocks (bounded SSI retry <= 2)!
+    // Part A.0: Explicit `pg_locks` deterministic table-gate queueing barrier on `gid_2tbl`!
+    // Hold `LOCK TABLE "_Gate_Scc_<gid>" IN EXCLUSIVE MODE` so BOTH opposite-direction writers
+    // (`upd_a_and_pause` and `upd_b_label`) visibly queue on `pg_locks (granted = false)`,
+    // release simultaneously, and prove BOTH commit with `0` `40P01` deadlocks!
     let bar_a_att1 : Ref[Int32] = { val: 0, }
     let bar_a_att2 : Ref[Int32] = { val: 0, }
     let bar_a_waiters : Ref[Int64] = { val: 0L, }
     let bar_a_held : Ref[Bool] = { val: false, }
+    let gate_tbl_2tbl = @sql_compiler.scc_gate_table_name(gid_2tbl)
     @async.with_task_group(fn(group) {
       group.spawn_bg(async fn() {
         @driver.with_transaction(
@@ -2022,14 +2023,15 @@ async test "m02_s22_03_r05_multitable_scc_and_self_ref_lookup_barriers" {
           pg,
           isolation=@driver.IsolationLevel::ReadCommitted,
           async fn(btx) {
-            let _ = btx.query("SELECT pg_advisory_xact_lock($1::bigint)", [
-              @driver.SqlValue::Int(gid_2tbl),
-            ])
+            let _ = btx.execute(
+              "LOCK TABLE \"\{gate_tbl_2tbl}\" IN EXCLUSIVE MODE",
+              [],
+            )
             bar_a_held.val = true
             for _step = 0; _step < 200; _step = _step + 1 {
               let wrows = pg.query(
-                "SELECT count(*) FROM pg_locks WHERE database = (SELECT oid FROM pg_database WHERE datname = current_database()) AND locktype = 'advisory' AND granted = false AND classid = 0 AND objid = $1::int4 AND objsubid = 1",
-                [@driver.SqlValue::Int(gid_2tbl)],
+                "SELECT count(*) FROM pg_locks WHERE database = (SELECT oid FROM pg_database WHERE datname = current_database()) AND locktype = 'relation' AND relation = '\"\{gate_tbl_2tbl}\"'::regclass AND granted = false AND mode = 'ExclusiveLock'",
+                [],
               )
               let w = match wrows[0].get_at(0) {
                 Some(@driver.SqlValue::Int(n)) => n
@@ -2181,13 +2183,14 @@ async test "m02_s22_03_r05_multitable_scc_and_self_ref_lookup_barriers" {
       ],
     ])
 
-    // Part B.0: Explicit `pg_locks` deterministic advisory-lock queueing barrier on `gid_1tbl_self`!
-    // Hold `pg_advisory_xact_lock(gid_1tbl_self)` so opposite-direction `A <-> B` renames visibly
-    // queue in `pg_locks (granted = false)`, release simultaneously, and prove `attempts == 1` (`0` `40P01` retries)!
+    // Part B.0: Explicit `pg_locks` deterministic table-gate queueing barrier on `gid_1tbl_self`!
+    // Hold `LOCK TABLE "_Gate_Scc_<gid>" IN EXCLUSIVE MODE` so opposite-direction `A <-> B`
+    // renames visibly queue in `pg_locks (granted = false)`, release simultaneously, and prove `0` `40P01` retries!
     let bar_b_att1 : Ref[Int32] = { val: 0, }
     let bar_b_att2 : Ref[Int32] = { val: 0, }
     let bar_b_waiters : Ref[Int64] = { val: 0L, }
     let bar_b_held : Ref[Bool] = { val: false, }
+    let gate_tbl_1tbl = @sql_compiler.scc_gate_table_name(gid_1tbl_self)
     @async.with_task_group(fn(group) {
       group.spawn_bg(async fn() {
         @driver.with_transaction(
@@ -2195,14 +2198,15 @@ async test "m02_s22_03_r05_multitable_scc_and_self_ref_lookup_barriers" {
           pg,
           isolation=@driver.IsolationLevel::ReadCommitted,
           async fn(btx) {
-            let _ = btx.query("SELECT pg_advisory_xact_lock($1::bigint)", [
-              @driver.SqlValue::Int(gid_1tbl_self),
-            ])
+            let _ = btx.execute(
+              "LOCK TABLE \"\{gate_tbl_1tbl}\" IN EXCLUSIVE MODE",
+              [],
+            )
             bar_b_held.val = true
             for _step = 0; _step < 200; _step = _step + 1 {
               let wrows = pg.query(
-                "SELECT count(*) FROM pg_locks WHERE database = (SELECT oid FROM pg_database WHERE datname = current_database()) AND locktype = 'advisory' AND granted = false AND classid = 0 AND objid = $1::int4 AND objsubid = 1",
-                [@driver.SqlValue::Int(gid_1tbl_self)],
+                "SELECT count(*) FROM pg_locks WHERE database = (SELECT oid FROM pg_database WHERE datname = current_database()) AND locktype = 'relation' AND relation = '\"\{gate_tbl_1tbl}\"'::regclass AND granted = false AND mode = 'ExclusiveLock'",
+                [],
               )
               let w = match wrows[0].get_at(0) {
                 Some(@driver.SqlValue::Int(n)) => n
@@ -3296,7 +3300,9 @@ async test "m02_s22_05_o1_sql_params_templates_and_explain_zero_seq_scan" {
       }
       if m_size == 20 {
         for stmt in kp_cap.captured {
-          if !stmt.0.has_prefix("SET ") && !stmt.0.contains("pg_advisory") {
+          if !stmt.0.has_prefix("SET ") &&
+            !stmt.0.has_prefix("LOCK TABLE ") &&
+            !stmt.0.contains("pg_advisory") {
             s21_assert_no_seq_scan(pg, "kp_birth_M20", stmt.0, stmt.1)
           }
         }
@@ -3319,7 +3325,9 @@ async test "m02_s22_05_o1_sql_params_templates_and_explain_zero_seq_scan" {
       }
       if m_size == 20 {
         for stmt in kp_cap.captured {
-          if !stmt.0.has_prefix("SET ") && !stmt.0.contains("pg_advisory") {
+          if !stmt.0.has_prefix("SET ") &&
+            !stmt.0.has_prefix("LOCK TABLE ") &&
+            !stmt.0.contains("pg_advisory") {
             s21_assert_no_seq_scan(pg, "kp_swap_M20", stmt.0, stmt.1)
           }
         }
@@ -3341,7 +3349,9 @@ async test "m02_s22_05_o1_sql_params_templates_and_explain_zero_seq_scan" {
       }
       if m_size == 20 {
         for stmt in kp_cap.captured {
-          if !stmt.0.has_prefix("SET ") && !stmt.0.contains("pg_advisory") {
+          if !stmt.0.has_prefix("SET ") &&
+            !stmt.0.has_prefix("LOCK TABLE ") &&
+            !stmt.0.contains("pg_advisory") {
             s21_assert_no_seq_scan(pg, "kp_deact_M20", stmt.0, stmt.1)
           }
         }
@@ -3430,7 +3440,9 @@ async test "m02_s22_05_o1_sql_params_templates_and_explain_zero_seq_scan" {
       }
       if m_size == 20 {
         for stmt in lkp_cap.captured {
-          if !stmt.0.has_prefix("SET ") && !stmt.0.contains("pg_advisory") {
+          if !stmt.0.has_prefix("SET ") &&
+            !stmt.0.has_prefix("LOCK TABLE ") &&
+            !stmt.0.contains("pg_advisory") {
             s21_assert_no_seq_scan(pg, "lkp_birth_M20", stmt.0, stmt.1)
           }
         }
@@ -3455,7 +3467,9 @@ async test "m02_s22_05_o1_sql_params_templates_and_explain_zero_seq_scan" {
       }
       if m_size == 20 {
         for stmt in lkp_cap.captured {
-          if !stmt.0.has_prefix("SET ") && !stmt.0.contains("pg_advisory") {
+          if !stmt.0.has_prefix("SET ") &&
+            !stmt.0.has_prefix("LOCK TABLE ") &&
+            !stmt.0.contains("pg_advisory") {
             s21_assert_no_seq_scan(pg, "lkp_switch_M20", stmt.0, stmt.1)
           }
         }
@@ -3481,7 +3495,9 @@ async test "m02_s22_05_o1_sql_params_templates_and_explain_zero_seq_scan" {
       }
       if m_size == 20 {
         for stmt in lkp_cap.captured {
-          if !stmt.0.has_prefix("SET ") && !stmt.0.contains("pg_advisory") {
+          if !stmt.0.has_prefix("SET ") &&
+            !stmt.0.has_prefix("LOCK TABLE ") &&
+            !stmt.0.contains("pg_advisory") {
             s21_assert_no_seq_scan(pg, "lkp_reverse_M20", stmt.0, stmt.1)
           }
         }
@@ -3523,7 +3539,9 @@ async test "m02_s22_05_o1_sql_params_templates_and_explain_zero_seq_scan" {
       }
       if m_size == 20 {
         for stmt in lkp_cap.captured {
-          if !stmt.0.has_prefix("SET ") && !stmt.0.contains("pg_advisory") {
+          if !stmt.0.has_prefix("SET ") &&
+            !stmt.0.has_prefix("LOCK TABLE ") &&
+            !stmt.0.contains("pg_advisory") {
             s21_assert_no_seq_scan(pg, "lkp_deferred_M20", stmt.0, stmt.1)
           }
         }

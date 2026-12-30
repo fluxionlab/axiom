@@ -2111,6 +2111,7 @@ async test "hardening_c06_c07_all_5_derived_personal_kinds_kp_nat_key_unique_vec
     )
     for tag in eng.executed_op_tags() {
       assert_true(tag != @sql_compiler.PlanOpTag::AdvisoryFairnessGateTag)
+      assert_true(tag != @sql_compiler.PlanOpTag::TableGateLockTag)
     }
 
     // Seed 3 subjects with all 5 derived Personal column kinds + UNIQUE Vector(4)

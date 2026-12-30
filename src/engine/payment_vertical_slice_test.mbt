@@ -3547,7 +3547,7 @@ async fn pay_s33_scenario_13_high_cardinality_5000_explain_zero_seq_scan(
   for entry in cap_drv.captured {
     let sql = entry.0
     let params = entry.1
-    if sql.has_prefix("SET ") {
+    if sql.has_prefix("SET ") || sql.has_prefix("LOCK TABLE ") {
       continue
     }
     let ex_rows = pg.query("EXPLAIN (COSTS OFF) " + sql, params)

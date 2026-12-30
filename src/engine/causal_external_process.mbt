@@ -505,6 +505,7 @@ pub async fn Engine::ingest_external_receipt(
 
   let mut last_retry_sqlstate : String? = None
   let mut last_retry_msg : String = ""
+  let retry_rng = self.new_retry_rng()
 
   for attempt = 1; attempt <= self.max_retries; attempt = attempt + 1 {
     let tx = self.driver.begin_transaction(@driver.IsolationLevel::Serializable) catch {
@@ -514,6 +515,7 @@ pub async fn Engine::ingest_external_receipt(
             last_retry_sqlstate = extract_sqlstate_from_driver_error(err)
             last_retry_msg = driver_error_message(err)
             if attempt < self.max_retries {
+              self.sleep_retry_backoff(retry_rng, attempt)
               continue
             }
             raise EngineError::RetryExhausted(
@@ -612,6 +614,7 @@ pub async fn Engine::ingest_external_receipt(
           last_retry_sqlstate = sqlstate_opt
           last_retry_msg = msg
           if attempt < self.max_retries {
+            self.sleep_retry_backoff(retry_rng, attempt)
             continue
           }
           raise EngineError::RetryExhausted(
@@ -636,6 +639,7 @@ pub async fn Engine::ingest_external_receipt(
               last_retry_sqlstate = extract_sqlstate_from_driver_error(cerr)
               last_retry_msg = driver_error_message(cerr)
               if attempt < self.max_retries {
+                self.sleep_retry_backoff(retry_rng, attempt)
                 continue
               }
               raise EngineError::RetryExhausted(
@@ -786,6 +790,7 @@ pub async fn Engine::settle_external_receipt(
 
   let mut last_retry_sqlstate : String? = None
   let mut last_retry_msg : String = ""
+  let retry_rng = self.new_retry_rng()
 
   for attempt = 1; attempt <= self.max_retries; attempt = attempt + 1 {
     let tx = self.driver.begin_transaction(@driver.IsolationLevel::Serializable) catch {
@@ -795,6 +800,7 @@ pub async fn Engine::settle_external_receipt(
             last_retry_sqlstate = extract_sqlstate_from_driver_error(err)
             last_retry_msg = driver_error_message(err)
             if attempt < self.max_retries {
+              self.sleep_retry_backoff(retry_rng, attempt)
               continue
             }
             raise EngineError::RetryExhausted(
@@ -1076,6 +1082,7 @@ pub async fn Engine::settle_external_receipt(
           last_retry_sqlstate = sqlstate_opt
           last_retry_msg = msg
           if attempt < self.max_retries {
+            self.sleep_retry_backoff(retry_rng, attempt)
             continue
           }
           raise EngineError::RetryExhausted(
@@ -1111,6 +1118,7 @@ pub async fn Engine::settle_external_receipt(
               last_retry_sqlstate = extract_sqlstate_from_driver_error(cerr)
               last_retry_msg = driver_error_message(cerr)
               if attempt < self.max_retries {
+                self.sleep_retry_backoff(retry_rng, attempt)
                 continue
               }
               raise EngineError::RetryExhausted(
@@ -1183,6 +1191,7 @@ pub async fn Engine::mark_external_receipt_manual_review(
 
   let mut last_retry_sqlstate : String? = None
   let mut last_retry_msg : String = ""
+  let retry_rng = self.new_retry_rng()
 
   for attempt = 1; attempt <= self.max_retries; attempt = attempt + 1 {
     let tx = self.driver.begin_transaction(@driver.IsolationLevel::Serializable) catch {
@@ -1192,6 +1201,7 @@ pub async fn Engine::mark_external_receipt_manual_review(
             last_retry_sqlstate = extract_sqlstate_from_driver_error(err)
             last_retry_msg = driver_error_message(err)
             if attempt < self.max_retries {
+              self.sleep_retry_backoff(retry_rng, attempt)
               continue
             }
             raise EngineError::RetryExhausted(
@@ -1281,6 +1291,7 @@ pub async fn Engine::mark_external_receipt_manual_review(
           last_retry_sqlstate = sqlstate_opt
           last_retry_msg = msg
           if attempt < self.max_retries {
+            self.sleep_retry_backoff(retry_rng, attempt)
             continue
           }
           raise EngineError::RetryExhausted(
@@ -1305,6 +1316,7 @@ pub async fn Engine::mark_external_receipt_manual_review(
               last_retry_sqlstate = extract_sqlstate_from_driver_error(cerr)
               last_retry_msg = driver_error_message(cerr)
               if attempt < self.max_retries {
+                self.sleep_retry_backoff(retry_rng, attempt)
                 continue
               }
               raise EngineError::RetryExhausted(
@@ -1377,6 +1389,7 @@ pub async fn Engine::dismiss_external_receipt(
 
   let mut last_retry_sqlstate : String? = None
   let mut last_retry_msg : String = ""
+  let retry_rng = self.new_retry_rng()
 
   for attempt = 1; attempt <= self.max_retries; attempt = attempt + 1 {
     let tx = self.driver.begin_transaction(@driver.IsolationLevel::Serializable) catch {
@@ -1386,6 +1399,7 @@ pub async fn Engine::dismiss_external_receipt(
             last_retry_sqlstate = extract_sqlstate_from_driver_error(err)
             last_retry_msg = driver_error_message(err)
             if attempt < self.max_retries {
+              self.sleep_retry_backoff(retry_rng, attempt)
               continue
             }
             raise EngineError::RetryExhausted(
@@ -1509,6 +1523,7 @@ pub async fn Engine::dismiss_external_receipt(
           last_retry_sqlstate = sqlstate_opt
           last_retry_msg = msg
           if attempt < self.max_retries {
+            self.sleep_retry_backoff(retry_rng, attempt)
             continue
           }
           raise EngineError::RetryExhausted(
@@ -1539,6 +1554,7 @@ pub async fn Engine::dismiss_external_receipt(
               last_retry_sqlstate = extract_sqlstate_from_driver_error(cerr)
               last_retry_msg = driver_error_message(cerr)
               if attempt < self.max_retries {
+                self.sleep_retry_backoff(retry_rng, attempt)
                 continue
               }
               raise EngineError::RetryExhausted(
@@ -2125,20 +2141,10 @@ async fn Engine::execute_settle_external_process_in_tx(
   collect_inter_gates(ep.on_failure_interaction)
   collect_inter_gates(ep.on_late_success_interaction)
   if gate_ids.length() > 0 {
-    gate_ids.sort_by(Int64::compare)
-    let gate_op = @sql_compiler.compile_advisory_scc_gate_op(
+    let _ = self.acquire_scc_gates_in_tx(
+      tx,
       ReadOnlyArray::from_array(gate_ids),
     )
-    let gsql = match gate_op {
-      @sql_compiler.SqlPlanOp::AdvisorySccGate(sql~, ..) => sql
-      _ => ""
-    }
-    let _ = tx.query(gsql, [
-      @driver.SqlValue::Text(encode_pg_int64_array(gate_ids)),
-    ]) catch {
-      err => raise map_tx_error(err, tx, during_commit=false)
-    }
-    self.record_executed_op_tag(gate_op.op_tag())
   }
 
   let state_col_opt = self.plan
@@ -2550,6 +2556,7 @@ pub async fn Engine::settle_external_process(
 
   let mut last_retry_sqlstate : String? = None
   let mut last_retry_msg : String = ""
+  let retry_rng = self.new_retry_rng()
 
   for attempt = 1; attempt <= self.max_retries; attempt = attempt + 1 {
     let tx = self.driver.begin_transaction(@driver.IsolationLevel::Serializable) catch {
@@ -2559,6 +2566,7 @@ pub async fn Engine::settle_external_process(
             last_retry_sqlstate = extract_sqlstate_from_driver_error(err)
             last_retry_msg = driver_error_message(err)
             if attempt < self.max_retries {
+              self.sleep_retry_backoff(retry_rng, attempt)
               continue
             }
             raise EngineError::RetryExhausted(
@@ -2653,6 +2661,7 @@ pub async fn Engine::settle_external_process(
           last_retry_sqlstate = sqlstate_opt
           last_retry_msg = msg
           if attempt < self.max_retries {
+            self.sleep_retry_backoff(retry_rng, attempt)
             continue
           }
           raise EngineError::RetryExhausted(
@@ -2686,6 +2695,7 @@ pub async fn Engine::settle_external_process(
               last_retry_sqlstate = extract_sqlstate_from_driver_error(cerr)
               last_retry_msg = driver_error_message(cerr)
               if attempt < self.max_retries {
+                self.sleep_retry_backoff(retry_rng, attempt)
                 continue
               }
               raise EngineError::RetryExhausted(
