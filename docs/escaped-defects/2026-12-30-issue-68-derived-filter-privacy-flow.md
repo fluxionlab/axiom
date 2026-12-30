@@ -7,7 +7,7 @@ mechanism: admission-policy
 module: plan
 lanes: compile
 status: closed
-fix-commit: 45ebc046f744f02afe7632d3b7ea840cd25afc7f
+fix-commit: a4ad560d2000e843562ac6f036749dbddf13f68d
 ```
 
 ## Escaped defect
@@ -35,4 +35,4 @@ fix-commit: 45ebc046f744f02afe7632d3b7ea840cd25afc7f
 
 - red-first 证明（修复后；命令与结果）：
   - 修复前（`59d3dc40`）：`bash scripts/escape-proof.sh plan 59d3dc40 'issue_68*'` → `ESCAPE-PROOF: red [test-failure]`
-  - 修复后（`45ebc046`）：`bash scripts/escape-proof.sh plan HEAD 'issue_68*'`（native / js / wasm-gc）→ `ESCAPE-PROOF: green`
+  - 修复后（`a4ad560d`）：`bash scripts/escape-proof.sh plan HEAD 'issue_68*'`（native / js / wasm-gc）→ `ESCAPE-PROOF: green`
