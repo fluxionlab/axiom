@@ -889,10 +889,43 @@ fn record_touched_row_and_version(
     }
   }
   rm[row_id] = true
-  let cur = updated_max_version_by_ent.get(entity).unwrap_or(0L)
-  if ver > cur {
-    updated_max_version_by_ent[entity] = ver
+  match updated_max_version_by_ent.get(entity) {
+    Some(cur) if cur < 0L => ()
+    Some(cur) => if ver > cur { updated_max_version_by_ent[entity] = ver }
+    None => if ver > 0L { updated_max_version_by_ent[entity] = ver }
   }
+}
+
+///|
+/// Single authoritative cache update for any physical row deletion inside a transaction
+/// (explicit `MutationBody::Delete` and implicit `IvmKeyedProjectionDeleteZero` in both
+/// Mode C and Mode D):
+/// 1. Removes `row_id` from `touched_ids_by_ent[entity]`.
+/// 2. Records `row_id` in `deleted_ids_by_ent[entity]` so host-delete cleanup (R3-B-01 EP
+///    attempt termination) and deferred constraint checks observe the physical deletion.
+/// 3. Poisons `updated_max_version_by_ent[entity] = -1L` so `OutcomeSpec::UpdatedVersion`
+///    recomputes from surviving `touched_ids_by_ent` (or returns `0L` if none remain), even
+///    when a later cascade layer touches another row of `entity` with a smaller `_version`.
+fn record_deleted_row_and_invalidate_version(
+  touched_ids_by_ent : Map[String, Map[String, Bool]],
+  deleted_ids_by_ent : Map[String, Map[String, Bool]],
+  updated_max_version_by_ent : Map[String, Int64],
+  entity : String,
+  row_id : String,
+) -> Unit {
+  match touched_ids_by_ent.get(entity) {
+    Some(tm) => tm.remove(row_id)
+    None => ()
+  }
+  match deleted_ids_by_ent.get(entity) {
+    Some(dm) => dm[row_id] = true
+    None => {
+      let dm : Map[String, Bool] = Map([])
+      dm[row_id] = true
+      deleted_ids_by_ent[entity] = dm
+    }
+  }
+  updated_max_version_by_ent[entity] = -1L
 }
 
 ///|
@@ -3660,18 +3693,10 @@ async fn Engine::execute_flat_entity_plans_in_tx(
               deleted_blob_refs_set,
             )
           }
-          match touched_ids_by_ent.get(entity) {
-            Some(tm) => tm.remove(rid)
-            None => ()
-          }
-          match deleted_ids_by_ent.get(entity) {
-            Some(dm) => dm[rid] = true
-            None => {
-              let dm : Map[String, Bool] = Map([])
-              dm[rid] = true
-              deleted_ids_by_ent[entity] = dm
-            }
-          }
+          record_deleted_row_and_invalidate_version(
+            touched_ids_by_ent, deleted_ids_by_ent, updated_max_version_by_ent, entity,
+            rid,
+          )
           match old_watch_col_idx {
             Some(oci) =>
               match r.get_at(oci) {
@@ -3961,10 +3986,10 @@ async fn Engine::execute_flat_entity_plans_in_tx(
       match dr.get_at(0) {
         Some(@driver.SqlValue::Text(did)) => {
           prune_created_id(kh, did)
-          match touched_ids_by_ent.get(kh) {
-            Some(tm) => tm.remove(did)
-            None => ()
-          }
+          record_deleted_row_and_invalidate_version(
+            touched_ids_by_ent, deleted_ids_by_ent, updated_max_version_by_ent, kh,
+            did,
+          )
         }
         _ => ()
       }
