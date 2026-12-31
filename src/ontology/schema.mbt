@@ -1069,6 +1069,7 @@ pub(all) struct InteractionDecl {
   name : String
   params : ReadOnlyArray[ParamDecl]
   reverify_caller_in_tx : Bool
+  allow_external_receipt : Bool
   caller_policy : PolicyExpr?
   caller_guards : ReadOnlyArray[(String, PolicyExpr)]
   actions : ReadOnlyArray[ActionDecl]
@@ -1081,6 +1082,7 @@ pub fn InteractionDecl::new(
   name : String,
   params~ : Array[ParamDecl] = [],
   reverify_caller_in_tx~ : Bool = false,
+  allow_external_receipt~ : Bool = false,
   caller_policy~ : PolicyExpr? = None,
   caller_guards~ : Array[(String, PolicyExpr)] = [],
   actions~ : Array[ActionDecl],
@@ -1091,6 +1093,7 @@ pub fn InteractionDecl::new(
     name,
     params: ReadOnlyArray::from_array(params),
     reverify_caller_in_tx,
+    allow_external_receipt,
     caller_policy,
     caller_guards: ReadOnlyArray::from_array(caller_guards),
     actions: ReadOnlyArray::from_array(actions),

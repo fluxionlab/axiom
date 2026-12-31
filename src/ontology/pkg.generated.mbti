@@ -527,13 +527,14 @@ pub(all) struct InteractionDecl {
   name : String
   params : ReadOnlyArray[ParamDecl]
   reverify_caller_in_tx : Bool
+  allow_external_receipt : Bool
   caller_policy : PolicyExpr?
   caller_guards : ReadOnlyArray[(String, PolicyExpr)]
   actions : ReadOnlyArray[ActionDecl]
   outcome : OutcomeSpec
   declassified_cols : ReadOnlyArray[ColRef]
 }
-pub fn InteractionDecl::new(String, params? : Array[ParamDecl], reverify_caller_in_tx? : Bool, caller_policy? : PolicyExpr?, caller_guards? : Array[(String, PolicyExpr)], actions~ : Array[ActionDecl], outcome? : OutcomeSpec, declassified_cols? : Array[ColRef]) -> Self
+pub fn InteractionDecl::new(String, params? : Array[ParamDecl], reverify_caller_in_tx? : Bool, allow_external_receipt? : Bool, caller_policy? : PolicyExpr?, caller_guards? : Array[(String, PolicyExpr)], actions~ : Array[ActionDecl], outcome? : OutcomeSpec, declassified_cols? : Array[ColRef]) -> Self
 
 pub struct JsonVal {
 }

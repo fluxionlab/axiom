@@ -2121,6 +2121,7 @@ async test "m05_s51_c4: clock skew, same-ms/overdue arbitration, leave-reenter r
           @ontology.InteractionDecl::new(
             "pay_order",
             params=[deact_param("id", @ontology.ColumnValueType::Text)],
+            allow_external_receipt=true,
             actions=[
               @ontology.bind_action(
                 "apay",

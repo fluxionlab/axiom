@@ -470,17 +470,22 @@ fn s32_build_causal_and_ep_schema() -> @plan.CompiledPlan raise @plan.PlanError 
             ),
           ],
         ),
-        @ontology.InteractionDecl::new("on_pay_ok", params=[p_id], actions=[
-          @ontology.bind_action(
-            "mark_paid",
-            tr_paid,
-            match_spec=@ontology.MatchSpec::MatchByColEq(
-              target_col="id",
-              scalar=@ontology.ScalarRef::ParamScalar("id"),
-              extra_filter=None,
+        @ontology.InteractionDecl::new(
+          "on_pay_ok",
+          params=[p_id],
+          allow_external_receipt=true,
+          actions=[
+            @ontology.bind_action(
+              "mark_paid",
+              tr_paid,
+              match_spec=@ontology.MatchSpec::MatchByColEq(
+                target_col="id",
+                scalar=@ontology.ScalarRef::ParamScalar("id"),
+                extra_filter=None,
+              ),
             ),
-          ),
-        ]),
+          ],
+        ),
         @ontology.InteractionDecl::new("on_pay_fail", params=[p_id], actions=[
           @ontology.bind_action(
             "mark_failed",

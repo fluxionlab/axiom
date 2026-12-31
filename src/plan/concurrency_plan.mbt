@@ -3193,9 +3193,22 @@ fn derive_concurrency_and_isolation_plan(
             ctx.all_interactions[node_regular_idx[reg_nodes[0]]],
           ).length() ==
           0
+        // Plan 1A (`D-01`): any conflict group containing an interaction with
+        // `allow_external_receipt == true` MUST allocate `"_Gate_Group_<gid>"` (never `NoGate`)
+        // so `Engine::settle_external_receipt` can acquire `EXCLUSIVE` group gate BEFORE
+        // `"_CausalRoot_"` UPSERT freezes its `SERIALIZABLE` snapshot.
+        let mut group_has_external_receipt = false
+        for u in reg_nodes {
+          let i = node_regular_idx[u]
+          if ctx.all_interactions[i].allow_external_receipt {
+            group_has_external_receipt = true
+            break
+          }
+        }
         let use_no_gate = is_single_anchor_tree &&
           exclusive_count == 0 &&
           !group_has_child_reverse_lookup &&
+          !group_has_external_receipt &&
           (!group_has_root_birth || is_trivial_single_birth)
 
         let group_gate_id_opt : Int64? = if use_no_gate {
@@ -3303,6 +3316,11 @@ fn derive_concurrency_and_isolation_plan(
         }
         let i = node_regular_idx[u]
         let inter = ctx.all_interactions[i]
+        // Plan 1A (`D-01`): interactions declaring `allow_external_receipt == true`
+        // MUST NOT be rescued by Layer 2 into gate-less `ReadCommitted + NoGate`.
+        if inter.allow_external_receipt {
+          continue
+        }
         let acts = interaction_actions[i]
         let layers = interaction_layers[i]
         if acts.length() != 1 ||
@@ -3594,6 +3612,10 @@ fn derive_concurrency_and_isolation_plan(
     match o.group_gate_mode {
       GroupGateMode::NoGate => {
         if gate_opt is Some(_) {
+          invariant_ok = false
+        }
+        if ctx.all_interactions[i].allow_external_receipt &&
+          o.isolation == IsolationLevel::ReadCommitted {
           invariant_ok = false
         }
         for pl in o.unified_prelocks {

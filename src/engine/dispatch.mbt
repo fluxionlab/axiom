@@ -4556,6 +4556,7 @@ async fn Engine::execute_dispatch_body_in_tx(
   input : DispatchInput,
   attempt : Int32,
   skip_scc_gates~ : Bool = false,
+  preacquired_exclusive_group_gate~ : Bool = false,
   skip_erasure_gates~ : Bool = false,
   acquired_erasure_gates~ : Map[Int64, Bool]? = None,
   fired_timer_disarmed~ : (String, String, String)? = None,
@@ -4571,6 +4572,7 @@ async fn Engine::execute_dispatch_body_in_tx(
       input,
       attempt,
       skip_scc_gates~,
+      preacquired_exclusive_group_gate~,
       skip_erasure_gates~,
       acquired_erasure_gates~,
       fired_timer_disarmed~,
@@ -4598,6 +4600,7 @@ async fn Engine::execute_dispatch_attempt_in_tx(
   input : DispatchInput,
   attempt : Int32,
   skip_scc_gates~ : Bool = false,
+  preacquired_exclusive_group_gate~ : Bool = false,
   skip_erasure_gates~ : Bool = false,
   acquired_erasure_gates~ : Map[Int64, Bool]? = None,
   fired_timer_disarmed~ : (String, String, String)? = None,
@@ -4622,33 +4625,35 @@ async fn Engine::execute_dispatch_attempt_in_tx(
 
   // 1. Acquire pre-snapshot ConflictGroup (`_Gate_Group_<gid>` SHARE/EXCLUSIVE) for `ReadCommitted`
   //    OR `G_tbl` SCC (`_Gate_Scc_<gid>` EXCLUSIVE) for `Serializable` (`D-01`, `D-07`, `D-08`).
-  let mut effective_exclusive_group_gate = false
+  let mut effective_exclusive_group_gate = preacquired_exclusive_group_gate
   let mut can_escalate_group_gate = false
   if !skip_scc_gates {
     match compiled_inter.isolation {
       @plan.IsolationLevel::ReadCommitted =>
-        match compiled_inter.group_gate_mode {
-          @plan.GroupGateMode::NoGate => ()
-          @plan.GroupGateMode::Shared(gate_id~) => {
-            let is_excl = escalated_exclusive_group_gate
-            if is_excl {
-              effective_exclusive_group_gate = true
-            } else if allow_group_escalation {
-              can_escalate_group_gate = true
+        if !preacquired_exclusive_group_gate {
+          match compiled_inter.group_gate_mode {
+            @plan.GroupGateMode::NoGate => ()
+            @plan.GroupGateMode::Shared(gate_id~) => {
+              let is_excl = escalated_exclusive_group_gate
+              if is_excl {
+                effective_exclusive_group_gate = true
+              } else if allow_group_escalation {
+                can_escalate_group_gate = true
+              }
+              let _ = self.acquire_table_gates_in_tx(
+                tx,
+                [@sql_compiler.group_gate_table_name(gate_id)],
+                exclusive=is_excl,
+              )
             }
-            let _ = self.acquire_table_gates_in_tx(
-              tx,
-              [@sql_compiler.group_gate_table_name(gate_id)],
-              exclusive=is_excl,
-            )
-          }
-          @plan.GroupGateMode::Exclusive(gate_id~) => {
-            effective_exclusive_group_gate = true
-            let _ = self.acquire_table_gates_in_tx(
-              tx,
-              [@sql_compiler.group_gate_table_name(gate_id)],
-              exclusive=true,
-            )
+            @plan.GroupGateMode::Exclusive(gate_id~) => {
+              effective_exclusive_group_gate = true
+              let _ = self.acquire_table_gates_in_tx(
+                tx,
+                [@sql_compiler.group_gate_table_name(gate_id)],
+                exclusive=true,
+              )
+            }
           }
         }
       @plan.IsolationLevel::Serializable =>

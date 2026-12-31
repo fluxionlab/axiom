@@ -758,6 +758,12 @@ pub async fn Engine::settle_external_receipt(
         Some(d) => d
         None => raise EngineError::UnknownInteraction(name=iname)
       }
+      if !idecl.allow_external_receipt {
+        raise EngineError::InvalidParam(
+          name="interaction_name",
+          reason="interaction '\{iname}' does not declare allow_external_receipt=true",
+        )
+      }
       let (rds, rls) = self.build_runtime_decls_for_interaction(idecl)
       let inp = input.unwrap_or(DispatchInput::new(now_ms~))
       Some((cip, idecl, rds, rls, inp))
@@ -861,6 +867,34 @@ pub async fn Engine::settle_external_receipt(
           rcpt_eg_arr,
           exclusive=false,
         )
+      }
+
+      // 0b. Plan 1A (`D-01`): if bound interaction uses `ReadCommitted`, acquire its
+      //     `"_Gate_Group_<gid>"` in `EXCLUSIVE` mode STRICTLY BEFORE Step 1 `"_CausalRoot_"`
+      //     UPSERT freezes the `SERIALIZABLE` snapshot `S0`.
+      //     Global lock order: `_Gate_Erasure_ < _Gate_Group_ < "_CausalRoot_" < "_ExternalReceipt_" < _Gate_Scc_ < business rows`.
+      let mut preacquired_excl_group_gate = false
+      match bound_inter {
+        Some((cip, idecl, _, _, _)) =>
+          if cip.isolation == @plan.IsolationLevel::ReadCommitted {
+            match cip.group_gate_mode {
+              @plan.GroupGateMode::Shared(gate_id~)
+              | @plan.GroupGateMode::Exclusive(gate_id~) => {
+                let _ = self.acquire_table_gates_in_tx(
+                  tx,
+                  [@sql_compiler.group_gate_table_name(gate_id)],
+                  exclusive=true,
+                )
+                preacquired_excl_group_gate = true
+              }
+              @plan.GroupGateMode::NoGate =>
+                raise EngineError::SafetyViolation(
+                  kind="EXTERNAL_RECEIPT_NOGATE",
+                  detail="ReadCommitted interaction '\{idecl.name}' bound to settle_external_receipt must not use GroupGateMode::NoGate",
+                )
+            }
+          }
+        None => ()
       }
 
       // 1. Standalone FIRST SQL statement: `"_CausalRoot_"` version-anchor UPSERT (`D-08.2`)
@@ -988,6 +1022,12 @@ pub async fn Engine::settle_external_receipt(
               Some(def) => Ok(def)
               None => {
                 // 4. Receipt wins 5-tuple arbitration: execute bound interaction OR ExternalProcess settlement
+                //    (mutually exclusive by entry validation above).
+                //    - When `bound_inter` is `ReadCommitted`, `_Gate_Group_<gid>` EXCLUSIVE was already
+                //      acquired in Step 0b before `"_CausalRoot_"` UPSERT (`preacquired_excl_group_gate=true`),
+                //      so Step 4 skips duplicate group locking and sets `effective_exclusive_group_gate=true`.
+                //    - When `bound_inter` is `Serializable`, `preacquired_excl_group_gate=false` and Step 4
+                //      acquires `_Gate_Scc_` in strict order `ErasureGates < "_CausalRoot_" < "_ExternalReceipt_" < SCC Gates`.
                 let mut dispatch_res : DispatchResult? = None
                 let mut ep_settle_res : SettleOutcome? = None
                 match bound_inter {
@@ -1000,6 +1040,7 @@ pub async fn Engine::settle_external_receipt(
                       rls,
                       inp,
                       attempt,
+                      preacquired_exclusive_group_gate=preacquired_excl_group_gate,
                       skip_erasure_gates=true,
                       acquired_erasure_gates=Some(rcpt_eg_set),
                     )
@@ -2141,6 +2182,7 @@ async fn Engine::execute_settle_external_process_in_tx(
   collect_inter_gates(ep.on_failure_interaction)
   collect_inter_gates(ep.on_late_success_interaction)
   if gate_ids.length() > 0 {
+    gate_ids.sort_by(Int64::compare)
     let _ = self.acquire_scc_gates_in_tx(
       tx,
       ReadOnlyArray::from_array(gate_ids),

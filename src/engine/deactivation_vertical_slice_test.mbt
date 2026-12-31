@@ -679,6 +679,7 @@ fn build_deactivation_vertical_modules(
     @ontology.InteractionDecl::new(
       "verify_profile_note",
       params=[deact_param("note_id", @ontology.ColumnValueType::Text)],
+      allow_external_receipt=true,
       actions=[
         @ontology.bind_action(
           "a_verify_profile_note",
