@@ -1988,6 +1988,20 @@ fn flat_plan_lock_footprint(
 }
 
 ///|
+fn stmt_contains_refuse(stmt : @ontology.TransitionStmt) -> Bool {
+  match stmt {
+    @ontology.TransitionStmt::Refuse(..) => true
+    @ontology.TransitionStmt::Skip
+    | @ontology.TransitionStmt::Patch(_)
+    | @ontology.TransitionStmt::Delete(_) => false
+    @ontology.TransitionStmt::Branch(then_branch~, else_branch~, ..) =>
+      stmt_contains_refuse(then_branch) || stmt_contains_refuse(else_branch)
+    @ontology.TransitionStmt::KeyOrBornBranch(on_born~, on_existing~) =>
+      stmt_contains_refuse(on_born) || stmt_contains_refuse(on_existing)
+  }
+}
+
+///|
 fn flat_plan_has_kp_delete_risk(ep : FlatEntityExecPlan) -> Bool {
   match ep {
     FlatEntityExecPlan::Birth(kp_has_delete_risk~, ..)
@@ -2178,17 +2192,110 @@ fn Engine::partition_layer_mode_c_and_mode_d(
     }
   }
 
-  // If this layer mixes Mode C and Mode D segments AND a Mode C entity declares
-  // `on_zero_match_refuse`, demote it to Mode D so cross-entity `RefusalKey` arbitration
-  // between `on_zero_match_refuse` and `TransitionStmt::Refuse` stays strictly deterministic (`F-02`).
-  if mode_d_ent.length() > 0 && cand_c.length() > 0 {
+  // Cross-entity refusal arbitration (`F-03`, `F-04`, `D-03`, `R-05`):
+  // Separate explicit refusals (`TransitionStmt::Refuse` / `on_zero_match_refuse`) from
+  // `pure_born` (`MatchBorn` `DUPLICATE_PRIMARY_KEY`).
+  // Demote refusable Mode C candidates to Mode D iff:
+  // (a) `explicit_refuse_ent_count >= 1 && refusable_ent_count >= 2` (covers multi-segment
+  //     `on_zero_match_refuse` [F-03] and cross-table `Refuse`/`on_zero_match_refuse` vs
+  //     `MatchBorn` [F-04]), OR
+  // (b) `explicit_refuse_ent_count == 0 && pure_born_ent_count >= 2` AND there exists a
+  //     `G_tbl`-ordered pair `(E_i, E_j)` (`i < j`, across BOTH `cand_c` and `mode_d_ent`)
+  //     with `max_born_key(E_i) >= min_born_key(E_j)` under `(decl_ordinal, decl_name.lexical_compare)`.
+  // Strictly monotonic pure-birth layers (e.g. deferred-FK `child_then_parent`) and layers
+  // with <= 1 refusable entity retain 100% Mode C `O(1)` SQL / 0-Seq-Scan pushdown.
+  fn cmp_born_ref_key(a : (Int32, String), b : (Int32, String)) -> Int32 {
+    let c0 = a.0.compare(b.0)
+    if c0 != 0 {
+      c0
+    } else {
+      a.1.lexical_compare(b.1)
+    }
+  }
+  let ent_has_explicit_refuse : Map[String, Bool] = Map([])
+  let ent_has_pure_born : Map[String, Bool] = Map([])
+  let ent_can_refuse : Map[String, Bool] = Map([])
+  let pure_born_bounds : Array[((Int32, String), (Int32, String))] = []
+  let mut explicit_refuse_ent_count : Int32 = 0
+  let mut refusable_ent_count : Int32 = 0
+  for ent in ent_list {
+    let mut has_expl = false
+    let mut has_born = false
+    let mut min_bk : (Int32, String)? = None
+    let mut max_bk : (Int32, String)? = None
+    for ad in by_ent[ent] {
+      if stmt_contains_refuse(ad.decl.body) ||
+        ad.decl.on_zero_match_refuse is Some(_) {
+        has_expl = true
+      }
+      if ad.decl.pure_born {
+        has_born = true
+        let bk = (ad.decl.decl_ordinal, ad.decl.name)
+        min_bk = match min_bk {
+          None => Some(bk)
+          Some(prev) =>
+            if cmp_born_ref_key(bk, prev) < 0 {
+              Some(bk)
+            } else {
+              Some(prev)
+            }
+        }
+        max_bk = match max_bk {
+          None => Some(bk)
+          Some(prev) =>
+            if cmp_born_ref_key(bk, prev) > 0 {
+              Some(bk)
+            } else {
+              Some(prev)
+            }
+        }
+      }
+    }
+    let can_ref = has_expl || has_born
+    ent_has_explicit_refuse[ent] = has_expl
+    ent_has_pure_born[ent] = has_born
+    ent_can_refuse[ent] = can_ref
+    if has_expl {
+      explicit_refuse_ent_count = explicit_refuse_ent_count + 1
+    }
+    if can_ref {
+      refusable_ent_count = refusable_ent_count + 1
+    }
+    match (min_bk, max_bk) {
+      (Some(lo), Some(hi)) => pure_born_bounds.push((lo, hi))
+      _ => ()
+    }
+  }
+  let mut need_demote_refusable = explicit_refuse_ent_count >= 1 &&
+    refusable_ent_count >= 2
+  if !need_demote_refusable &&
+    explicit_refuse_ent_count == 0 &&
+    pure_born_bounds.length() >= 2 {
+    for i = 0; i < pure_born_bounds.length(); i = i + 1 {
+      let hi_i = pure_born_bounds[i].1
+      for j = i + 1; j < pure_born_bounds.length(); j = j + 1 {
+        let lo_j = pure_born_bounds[j].0
+        if cmp_born_ref_key(hi_i, lo_j) >= 0 {
+          need_demote_refusable = true
+          break
+        }
+      }
+      if need_demote_refusable {
+        break
+      }
+    }
+  }
+  let _ = ent_has_explicit_refuse
+  if need_demote_refusable && cand_c.length() > 0 {
     let demote_ents : Array[String] = []
-    for ent, p in cand_c {
-      match p {
-        FlatEntityExecPlan::Update(on_zero_match_refuse=Some(_), ..)
-        | FlatEntityExecPlan::Delete(on_zero_match_refuse=Some(_), ..) =>
-          demote_ents.push(ent)
-        _ => ()
+    for ent, _ in cand_c {
+      let should_demote = if explicit_refuse_ent_count >= 1 {
+        ent_can_refuse.get(ent).unwrap_or(false)
+      } else {
+        ent_has_pure_born.get(ent).unwrap_or(false)
+      }
+      if should_demote {
+        demote_ents.push(ent)
       }
     }
     for ent in demote_ents {

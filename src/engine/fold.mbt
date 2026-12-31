@@ -1605,6 +1605,7 @@ fn execute_layer_fold(
         db.pure_born &&
         da.target_ent == db.target_ent &&
         ia.target_pk == ib.target_pk &&
+        s0.get_row(da.target_ent, ia.target_pk) is None &&
         (ia.priority is None || ib.priority is None) {
         unordered_dup_born_pairs.push((a, b))
         continue
@@ -1635,9 +1636,18 @@ fn execute_layer_fold(
     aborted_dup_indices[b] = true
     let ia = invs[a]
     let ib = invs[b]
-    let ka = (ia.decl.decl_ordinal, ia.decl.name, ia.payload_index)
-    let kb = (ib.decl.decl_ordinal, ib.decl.name, ib.payload_index)
-    let inv_hi = if ka >= kb { ia } else { ib }
+    let cmp_ord = ia.decl.decl_ordinal.compare(ib.decl.decl_ordinal)
+    let cmp_ab = if cmp_ord != 0 {
+      cmp_ord
+    } else {
+      let cmp_name = ia.decl.name.lexical_compare(ib.decl.name)
+      if cmp_name != 0 {
+        cmp_name
+      } else {
+        ia.payload_index.compare(ib.payload_index)
+      }
+    }
+    let inv_hi = if cmp_ab >= 0 { ia } else { ib }
     let dup_code = "DUPLICATE_PRIMARY_KEY:\{inv_hi.decl.target_ent}"
     layer_refusals.push((refusal_key_for(inv_hi, dup_code, 0), dup_code))
   }

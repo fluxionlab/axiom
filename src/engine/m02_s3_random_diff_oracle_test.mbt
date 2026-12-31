@@ -97,6 +97,11 @@ priv enum M02S3TieTgt {
 }
 
 ///|
+priv enum M02S3PolishDoc {
+  W
+}
+
+///|
 priv struct M02S3Rng {
   mut state : UInt32
 }
@@ -206,6 +211,7 @@ fn m02s3_rand_sort_dir(rng : M02S3Rng) -> @ontology.SortDir {
 priv struct M02S3SeedConfig {
   multi_subject : Bool
   mode_a_variant : Int32 // 0..3
+  mode_b_order_kind : Int32 // 0..3 (3 = homogeneous Int64+Decimal OrderSpec, F-05)
   use_count_only_policy : Bool
   use_3layer_cascade : Bool
   use_ext_dims : Bool
@@ -221,7 +227,7 @@ priv struct M02S3Generated {
 fn m02s3_generate_schema(seed : Int32, rng : M02S3Rng) -> M02S3Generated {
   let multi_subject = seed % 5 == 0
   let mode_a_variant = (seed + rng.next_int(4)) % 4
-  let mode_b_order_kind = (seed + rng.next_int(3)) % 3
+  let mode_b_order_kind = seed % 4
   let kp_mode = (seed + rng.next_int(3)) % 3
   let ext_use_earliest = if seed % 2 == 0 { true } else { rng.next_bool() }
   let use_partial_unique = if seed % 2 == 1 { true } else { rng.next_bool() }
@@ -259,6 +265,7 @@ fn m02s3_generate_schema(seed : Int32, rng : M02S3Rng) -> M02S3Generated {
   let cfg : M02S3SeedConfig = {
     multi_subject,
     mode_a_variant,
+    mode_b_order_kind,
     use_count_only_policy,
     use_3layer_cascade,
     use_ext_dims,
@@ -541,6 +548,19 @@ fn m02s3_generate_schema(seed : Int32, rng : M02S3Rng) -> M02S3Generated {
       ])
       let hits = m.registered_int("hits")
       (st, hits)
+    },
+  )
+
+  // 13. Polish VisibleOr sibling-Allow(AllowAll) entity (`F-02`): `r_pdoc`
+  let (auth_pdoc, _ent_pdoc, (pd_pub, pd_priv, pd_owner)) = @ontology.define_entity(
+    M02S3PolishDoc::W,
+    "r_pdoc",
+    fn(m) {
+      (
+        m.registered_string("pub_col"),
+        m.registered_string("priv_col"),
+        m.fact_string("owner_id"),
+      )
     },
   )
 
@@ -1108,6 +1128,29 @@ fn m02s3_generate_schema(seed : Int32, rng : M02S3Rng) -> M02S3Generated {
     valid_from_states=Some(["open", "paused"]),
     body=tr_wa_body,
   )
+  let tr_wa_plain_set = auth_wa.export_transition(
+    "tr_r_wa_plain_set",
+    body=@ontology.patch_stmt([
+      @ontology.patch_set(auth_wa, wa_val, @ontology.Expr::LitInt(77L)),
+    ]),
+  )
+  let tr_wa_branch_ref = auth_wa.export_transition(
+    "tr_r_wa_branch_ref",
+    body=@ontology.TransitionStmt::Branch(
+      cond=@ontology.Expr::Binary(
+        @ontology.BinaryOp::Gte,
+        @ontology.field_expr(wa_val),
+        @ontology.Expr::LitInt(-10000L),
+      ),
+      then_branch=@ontology.TransitionStmt::Refuse(
+        code="ERR_XT_WA_BRANCH_REF",
+        branch_ordinal=1,
+      ),
+      else_branch=@ontology.patch_stmt([
+        @ontology.patch_set(auth_wa, wa_val, @ontology.Expr::LitInt(0L)),
+      ]),
+    ),
+  )
   let tr_wb_swap = auth_wb.export_transition(
     "tr_r_wb_swap",
     body=@ontology.patch_stmt([
@@ -1465,6 +1508,38 @@ fn m02s3_generate_schema(seed : Int32, rng : M02S3Rng) -> M02S3Generated {
       ),
     ]),
   )
+  let b_pdoc_1 = auth_pdoc.export_birth(
+    "b_r_pdoc_1",
+    body=@ontology.patch_stmt([
+      @ontology.birth_set(auth_pdoc, pd_pub, @ontology.Expr::LitString("pub_1")),
+      @ontology.birth_set(
+        auth_pdoc,
+        pd_priv,
+        @ontology.Expr::LitString("priv_1"),
+      ),
+      @ontology.birth_set(
+        auth_pdoc,
+        pd_owner,
+        @ontology.Expr::LitString("u_alice"),
+      ),
+    ]),
+  )
+  let b_pdoc_2 = auth_pdoc.export_birth(
+    "b_r_pdoc_2",
+    body=@ontology.patch_stmt([
+      @ontology.birth_set(auth_pdoc, pd_pub, @ontology.Expr::LitString("pub_2")),
+      @ontology.birth_set(
+        auth_pdoc,
+        pd_priv,
+        @ontology.Expr::LitString("priv_2"),
+      ),
+      @ontology.birth_set(
+        auth_pdoc,
+        pd_owner,
+        @ontology.Expr::LitString("u_bob"),
+      ),
+    ]),
+  )
   let b_note = auth_note.export_birth(
     "b_r_note",
     body=@ontology.patch_stmt([
@@ -1638,8 +1713,9 @@ fn m02s3_generate_schema(seed : Int32, rng : M02S3Rng) -> M02S3Generated {
       entity="r_parent",
       mode=@ontology.PolicyMode::Allow,
       shows_cols=[
-        "id", "_version", "dept", "state", "label", "owner_id", "cascade_hits", "held_cnt",
-        "amt_sum", "amt_avg", "w_sum", "any_ok", "all_ok", "ext_amt", "scalar_score",
+        "id", "_version", "dept", "state", "label", "owner_id", "access_token", "cascade_hits",
+        "held_cnt", "amt_sum", "amt_avg", "w_sum", "any_ok", "all_ok", "ext_amt",
+        "scalar_score",
       ],
       predicate=@ontology.PolicyExpr::Predicate(
         @ontology.Expr::Binary(
@@ -1654,8 +1730,9 @@ fn m02s3_generate_schema(seed : Int32, rng : M02S3Rng) -> M02S3Generated {
       entity="r_parent",
       mode=@ontology.PolicyMode::OnlyBy(col="access_token"),
       shows_cols=[
-        "id", "_version", "dept", "state", "label", "owner_id", "cascade_hits", "held_cnt",
-        "amt_sum", "amt_avg", "w_sum", "any_ok", "all_ok", "ext_amt", "scalar_score",
+        "id", "_version", "dept", "state", "label", "owner_id", "access_token", "cascade_hits",
+        "held_cnt", "amt_sum", "amt_avg", "w_sum", "any_ok", "all_ok", "ext_amt",
+        "scalar_score",
       ],
       predicate=@ontology.PolicyExpr::AllowAll,
     ),
@@ -1824,6 +1901,47 @@ fn m02s3_generate_schema(seed : Int32, rng : M02S3Rng) -> M02S3Generated {
         ),
       ),
     )
+    // F-02 sibling Allow(shows_cols=["pub_col"], AllowAll) + parameterized sibling Allow(shows_cols=["priv_col"])
+    policies.push(
+      @ontology.PolicySpec::new(
+        name="pol_pdoc_pub",
+        entity="r_pdoc",
+        mode=@ontology.PolicyMode::Allow,
+        shows_cols=["pub_col"],
+        predicate=@ontology.PolicyExpr::AllowAll,
+      ),
+    )
+    policies.push(
+      @ontology.PolicySpec::new(
+        name="pol_pdoc_priv",
+        entity="r_pdoc",
+        mode=@ontology.PolicyMode::Allow,
+        shows_cols=["priv_col"],
+        predicate=@ontology.PolicyExpr::Predicate(
+          @ontology.Expr::Binary(
+            @ontology.BinaryOp::Eq,
+            @ontology.field_expr(pd_owner),
+            @ontology.Expr::Param("owner_f"),
+          ),
+        ),
+      ),
+    )
+    if seed % 4 == 0 {
+      policies.push(
+        @ontology.PolicySpec::new(
+          name="pol_pdoc_excl",
+          entity="r_pdoc",
+          mode=@ontology.PolicyMode::OnlyToExclude,
+          predicate=@ontology.PolicyExpr::Predicate(
+            @ontology.Expr::Binary(
+              @ontology.BinaryOp::Eq,
+              @ontology.field_expr(pd_owner),
+              @ontology.Expr::CallerId,
+            ),
+          ),
+        ),
+      )
+    }
   }
   if multi_subject {
     policies.push(
@@ -2091,7 +2209,80 @@ fn m02s3_generate_schema(seed : Int32, rng : M02S3Rng) -> M02S3Generated {
       order_by=[("tag", sel_sort_dir)],
     )
     queries.push(q_note_policy)
+
+    // Q7 (`F-02`): VisibleOr over sibling Allow(shows_cols=["pub_col"], AllowAll) with unused Param("owner_f")
+    let pdoc_computed : Array[(String, @ontology.Expr)] = if seed / 2 % 2 == 0 {
+      [
+        (
+          "v_pub",
+          @ontology.Expr::VisibleOr(
+            col_expr=@ontology.field_expr(pd_pub),
+            fallback=@ontology.Expr::LitString("MASKED"),
+          ),
+        ),
+      ]
+    } else {
+      [
+        (
+          "v_pub",
+          @ontology.Expr::VisibleOr(
+            col_expr=@ontology.field_expr(pd_pub),
+            fallback=@ontology.Expr::LitString("MASKED"),
+          ),
+        ),
+        (
+          "v_priv",
+          @ontology.Expr::VisibleOr(
+            col_expr=@ontology.field_expr(pd_priv),
+            fallback=@ontology.Expr::LitString("MASKED"),
+          ),
+        ),
+      ]
+    }
+    queries.push(
+      @ontology.QuerySpec::new(
+        name="q_pdoc_vo_sibling",
+        entity="r_pdoc",
+        params=[m02s3_param("owner_f", @ontology.ColumnValueType::Text)],
+        projections=[],
+        computed_projections=pdoc_computed,
+      ),
+    )
   }
+
+  // Q8 (`F-06`): OnlyBy alias parameter binding inside `q.filter` on `r_parent`
+  let ob_alias_filter_expr = if seed % 2 == 0 {
+    @ontology.Expr::Binary(
+      @ontology.BinaryOp::Eq,
+      @ontology.field_expr(p_tok),
+      @ontology.Expr::Param("tok_alias"),
+    )
+  } else {
+    @ontology.Expr::Binary(
+      @ontology.BinaryOp::Eq,
+      @ontology.Expr::Param("tok_alias"),
+      @ontology.field_expr(p_tok),
+    )
+  }
+  queries.push(
+    @ontology.QuerySpec::new(
+      name="q_parent_onlyby_alias",
+      entity="r_parent",
+      params=[
+        m02s3_param(
+          "tok_alias",
+          @ontology.ColumnValueType::Text,
+          required=false,
+        ),
+      ],
+      filter=Some(@ontology.query_where(ob_alias_filter_expr)),
+      projections=[
+        @ontology.project_field(p_dept),
+        @ontology.project_field(p_st),
+        @ontology.project_field(p_cnt),
+      ],
+    ),
+  )
 
   // --- Cascade rules (2-layer and 3-layer + SharedTransition + MatchUpFk + MatchSelf + Rule 6) ---
   let cascades : Array[@ontology.CascadeRuleDecl] = []
@@ -2328,10 +2519,18 @@ fn m02s3_generate_schema(seed : Int32, rng : M02S3Rng) -> M02S3Generated {
         Some(@ontology.OrderSpec::TargetColOrder(col="prio")),
         Some(@ontology.OrderSpec::ConstOrder(10L)),
       )
-    _ =>
+    2 =>
       (
         Some(@ontology.OrderSpec::ArgOrder(expr=@ontology.Expr::Param("ord1"))),
         Some(@ontology.OrderSpec::ArgOrder(expr=@ontology.Expr::Param("ord2"))),
+      )
+    _ =>
+      // `F-05`: Homogeneous Numeric family (`Int64` TargetColOrder vs `Decimal` ArgOrder)
+      (
+        Some(@ontology.OrderSpec::TargetColOrder(col="prio")),
+        Some(
+          @ontology.OrderSpec::ArgOrder(expr=@ontology.Expr::Param("ord_dec")),
+        ),
       )
   }
 
@@ -2382,6 +2581,7 @@ fn m02s3_generate_schema(seed : Int32, rng : M02S3Rng) -> M02S3Generated {
     entities.push(auth_note.build_spec(record_changes=true))
     entities.push(auth_tie_src.build_spec(record_changes=true))
     entities.push(auth_tie_tgt.build_spec(record_changes=true))
+    entities.push(auth_pdoc.build_spec(record_changes=true))
   }
   if multi_subject {
     entities.push(auth_org.build_spec(record_changes=true))
@@ -2492,6 +2692,10 @@ fn m02s3_generate_schema(seed : Int32, rng : M02S3Rng) -> M02S3Generated {
         m02s3_param("tag", @ontology.ColumnValueType::Text),
         m02s3_param("ord1", @ontology.ColumnValueType::Int64),
         m02s3_param("ord2", @ontology.ColumnValueType::Int64),
+        m02s3_param(
+          "ord_dec",
+          @ontology.ColumnValueType::Decimal(precision=18, scale=2),
+        ),
       ],
       actions=[
         @ontology.bind_action(
@@ -2965,8 +3169,71 @@ fn m02s3_generate_schema(seed : Int32, rng : M02S3Rng) -> M02S3Generated {
             binding_ordinal=2,
             decl_ordinal=5,
           ),
+          @ontology.bind_birth_action(
+            "a_b_pdoc_1",
+            b_pdoc_1,
+            id_expr=@ontology.Expr::LitString("pd1"),
+            order=Some(@ontology.OrderSpec::ConstOrder(1L)),
+            binding_ordinal=1,
+            decl_ordinal=6,
+          ),
+          @ontology.bind_birth_action(
+            "a_b_pdoc_2",
+            b_pdoc_2,
+            id_expr=@ontology.Expr::LitString("pd2"),
+            order=Some(@ontology.OrderSpec::ConstOrder(2L)),
+            binding_ordinal=2,
+            decl_ordinal=7,
+          ),
         ],
         outcome=@ontology.OutcomeSpec::CreatedIds(entity="r_tie_tgt"),
+      ),
+    )
+    // Dimension 5 (`F-03` & `F-04`): Cross-table multi-segment refusal arbitration:
+    // - `(seed / 2) % 2 == 0`: `F-03` multi-segment Mode C KP-delete-risk (`r_item` Delete ord=2 vs `r_wa` Update ord=1)
+    // - `(seed / 2) % 2 == 1`: `F-04` cross-table Mode D Branch Refuse (`r_wa` ord=1) vs Mode C MatchBorn (`r_ban` ord=2)
+    interactions.push(
+      @ontology.InteractionDecl::new(
+        "run_xtable_refuse_compete",
+        params=[],
+        actions=if seed / 2 % 2 == 0 {
+          [
+            @ontology.bind_action(
+              "a_xt_wa_early_zero",
+              tr_wa_plain_set,
+              match_spec=@ontology.MatchSpec::MatchConst(
+                const_pk="no_such_wa_row",
+              ),
+              on_zero_match_refuse=Some("ERR_XT_WA_EARLY_ZERO"),
+              decl_ordinal=1,
+            ),
+            @ontology.bind_action(
+              "a_xt_item_del_late_zero",
+              tr_i_del,
+              match_spec=@ontology.MatchSpec::MatchConst(
+                const_pk="no_such_item_row",
+              ),
+              on_zero_match_refuse=Some("ERR_XT_ITEM_DEL_LATE"),
+              decl_ordinal=2,
+            ),
+          ]
+        } else {
+          [
+            @ontology.bind_action(
+              "a_xt_wa_branch_ref",
+              tr_wa_branch_ref,
+              match_spec=@ontology.MatchSpec::MatchConst(const_pk="wa1"),
+              decl_ordinal=1,
+            ),
+            @ontology.bind_birth_action(
+              "a_xt_ban_dup_born",
+              b_ban_bob,
+              id_expr=@ontology.Expr::LitString("b_bob"),
+              decl_ordinal=2,
+            ),
+          ]
+        },
+        outcome=@ontology.OutcomeSpec::Unit,
       ),
     )
     // Dimension 1 & 2: `add_note` with Plan 2A `Not(Has)` / `Not(IsLiveEntity)` caller_policy AND
@@ -3223,6 +3490,15 @@ fn m02s3_make_queries(
     _ => ["beta", "gamma"]
   }
 
+  let tok_alias_params : Map[String, @driver.SqlValue] = match
+    (seed + step + rng.next_int(4)) % 4 {
+    0 => Map([("tok_alias", @driver.SqlValue::Text("tok_a"))])
+    1 => Map([("tok_alias", @driver.SqlValue::Text("tok_other"))])
+    2 => Map([("tok_alias", @driver.SqlValue::Null)])
+    _ => Map([])
+  }
+  let owner_f_val = if rng.next_bool() { "u_alice" } else { "u_bob" }
+
   let out : Array[(String, @engine.QueryInput)] = [
     (
       "q_doc_join_3vl",
@@ -3231,6 +3507,10 @@ fn m02s3_make_queries(
     (
       "q_parent_rel",
       @engine.QueryInput::new(params=q_parent_params, caller_id=caller_opt),
+    ),
+    (
+      "q_parent_onlyby_alias",
+      @engine.QueryInput::new(params=tok_alias_params, caller_id=caller_opt),
     ),
     (
       "q_item_sel",
@@ -3248,6 +3528,15 @@ fn m02s3_make_queries(
   ]
   if cfg.use_ext_dims {
     out.push(("q_note_policy", @engine.QueryInput::new(caller_id=caller_opt)))
+    out.push(
+      (
+        "q_pdoc_vo_sibling",
+        @engine.QueryInput::new(
+          params=Map([("owner_f", @driver.SqlValue::Text(owner_f_val))]),
+          caller_id=caller_opt,
+        ),
+      ),
+    )
   }
   if cfg.use_count_only_policy {
     out.push(
@@ -3314,6 +3603,10 @@ async test "m02_s3_01_random_full_syntax_differential_oracle_pg" {
     let mut projected_xtable_policy_hits : Int32 = 0
     let mut multi_refuse_hits : Int32 = 0
     let mut tied_shared_cascade_hits : Int32 = 0
+    let mut f02_vo_sibling_hits : Int32 = 0
+    let mut f03_f04_xtable_refuse_hits : Int32 = 0
+    let mut f05_homog_dec_order_hits : Int32 = 0
+    let mut f06_onlyby_alias_hits : Int32 = 0
     let mut total_steps_executed : Int32 = 0
 
     for seed_idx = 0; seed_idx < total_seeds; seed_idx = seed_idx + 1 {
@@ -3364,6 +3657,10 @@ async test "m02_s3_01_random_full_syntax_differential_oracle_pg" {
         step = step + 1
         total_steps_executed = total_steps_executed + 1
         let qs = if with_queries {
+          f06_onlyby_alias_hits = f06_onlyby_alias_hits + 1
+          if cfg.use_ext_dims {
+            f02_vo_sibling_hits = f02_vo_sibling_hits + 1
+          }
           m02s3_make_queries(seed, step, cfg, rng)
         } else {
           []
@@ -3617,6 +3914,14 @@ async test "m02_s3_01_random_full_syntax_differential_oracle_pg" {
         )
         multi_refuse_hits = multi_refuse_hits + 1
 
+        // Dim 5 (`F-03` & `F-04`): Cross-table multi-segment refusal arbitration
+        run_step(
+          "run_xtable_refuse_compete",
+          @engine.DispatchInput::new(),
+          false,
+        )
+        f03_f04_xtable_refuse_hits = f03_f04_xtable_refuse_hits + 1
+
         // Dim 4: Tied SharedTransition cascade convergence + verify exact `_reached_cause` execution order
         run_step("run_tied_shared_cascade", @engine.DispatchInput::new(), false)
         let tie_rows = @driver.DatabaseDriver::query(
@@ -3673,6 +3978,11 @@ async test "m02_s3_01_random_full_syntax_differential_oracle_pg" {
         ),
         false,
       )
+      let ord_dec_unscaled : Int32 = match rng.next_int(3) {
+        0 => 450 // 4.50 < prio(5)
+        1 => 500 // 5.00 == prio(5)
+        _ => 550 // 5.50 > prio(5)
+      }
       run_step(
         "run_mode_b_mix",
         @engine.DispatchInput::new(
@@ -3682,10 +3992,20 @@ async test "m02_s3_01_random_full_syntax_differential_oracle_pg" {
             ("tag", @driver.SqlValue::Text("mb_\{seed}")),
             ("ord1", @driver.SqlValue::Int(rng.next_int(5).to_int64())),
             ("ord2", @driver.SqlValue::Int(rng.next_int(5).to_int64())),
+            (
+              "ord_dec",
+              @driver.SqlValue::decimal_from_unscaled(
+                @bigint.BigInt::from_int(ord_dec_unscaled),
+                scale=2,
+              ),
+            ),
           ]),
         ),
         false,
       )
+      if cfg.mode_b_order_kind == 3 {
+        f05_homog_dec_order_hits = f05_homog_dec_order_hits + 1
+      }
 
       // --- Randomized stateful workload (items, Lookup, KP delete-zero & revival, KeyOrBorn, Mixed Segment, Cascades, Gates) ---
       let live_items : Array[String] = []
@@ -4077,7 +4397,7 @@ async test "m02_s3_01_random_full_syntax_differential_oracle_pg" {
       .unwrap_or(0)
 
     println(
-      "M02-S3 diff_oracle summary: seed_start=\{seed_start} seeds=\{total_seeds} steps=\{total_steps_executed} modeA=\{mode_a_cnt} modeB=\{mode_b_cnt} modeC_birth=\{mode_c_birth_cnt} modeC_upd=\{mode_c_upd_cnt} modeC_del=\{mode_c_del_cnt} modeD=\{mode_d_cnt} mixed_seg_both=\{mixed_seg_both_hits} read_sel=\{read_sel_cnt} read_grp=\{read_grp_cnt} kp_del_zero_tag=\{kp_del_zero_tag} kp_del_zero_hits=\{kp_delete_zero_hits} kp_revive_hits=\{kp_revive_hits} lookup_rev=\{lookup_rev_tag} extremum_ref=\{ext_ref_tag} multi_subj_seeds=\{multi_subject_seeds} multi_layer_seeds=\{multi_layer_cascade_seeds} count_only_seeds=\{count_only_seeds} not_islive_has=\{not_islive_has_hits} projected_xtable_pol=\{projected_xtable_policy_hits} multi_refuse=\{multi_refuse_hits} tied_shared_cascade=\{tied_shared_cascade_hits}",
+      "M02-S3 diff_oracle summary: seed_start=\{seed_start} seeds=\{total_seeds} steps=\{total_steps_executed} modeA=\{mode_a_cnt} modeB=\{mode_b_cnt} modeC_birth=\{mode_c_birth_cnt} modeC_upd=\{mode_c_upd_cnt} modeC_del=\{mode_c_del_cnt} modeD=\{mode_d_cnt} mixed_seg_both=\{mixed_seg_both_hits} read_sel=\{read_sel_cnt} read_grp=\{read_grp_cnt} kp_del_zero_tag=\{kp_del_zero_tag} kp_del_zero_hits=\{kp_delete_zero_hits} kp_revive_hits=\{kp_revive_hits} lookup_rev=\{lookup_rev_tag} extremum_ref=\{ext_ref_tag} multi_subj_seeds=\{multi_subject_seeds} multi_layer_seeds=\{multi_layer_cascade_seeds} count_only_seeds=\{count_only_seeds} not_islive_has=\{not_islive_has_hits} projected_xtable_pol=\{projected_xtable_policy_hits} multi_refuse=\{multi_refuse_hits} tied_shared_cascade=\{tied_shared_cascade_hits} f02_vo_sibling=\{f02_vo_sibling_hits} f03_f04_xtable_refuse=\{f03_f04_xtable_refuse_hits} f05_homog_dec_order=\{f05_homog_dec_order_hits} f06_onlyby_alias=\{f06_onlyby_alias_hits}",
     )
 
     // Strict assertions: every active write & read execution path MUST have hit count > 0
@@ -4136,6 +4456,19 @@ async test "m02_s3_01_random_full_syntax_differential_oracle_pg" {
     assert_true(
       tied_shared_cascade_hits > 0,
       msg="expected tied_shared_cascade_hits > 0",
+    )
+    assert_true(f02_vo_sibling_hits > 0, msg="expected f02_vo_sibling_hits > 0")
+    assert_true(
+      f03_f04_xtable_refuse_hits > 0,
+      msg="expected f03_f04_xtable_refuse_hits > 0",
+    )
+    assert_true(
+      f05_homog_dec_order_hits > 0,
+      msg="expected f05_homog_dec_order_hits > 0",
+    )
+    assert_true(
+      f06_onlyby_alias_hits > 0,
+      msg="expected f06_onlyby_alias_hits > 0",
     )
   })
 }

@@ -4272,16 +4272,26 @@ fn RefOracleDb::dispatch_in_tx(
         strict_onlyby_map: false,
       }
       let matched_targets : Array[(String, Bool)] = [] // (pk, is_birth)
+      let mut dup_born_in_s0 = false
       match eval_rule.match_spec {
         @ontology.MatchSpec::MatchBorn(id_expr~) => {
           let id_v = rule_ctx.eval_expr(id_expr)
           match id_v {
-            @driver.SqlValue::Text(pk) => {
+            @driver.SqlValue::Text(pk) =>
               if s0[tent].contains(pk) {
-                raise RefOracleError::Refused("DUPLICATE_PRIMARY_KEY:\{tent}")
+                dup_born_in_s0 = true
+                layer_refusal = Some(
+                  ref_better_refusal(layer_refusal, {
+                    decl_ordinal: eval_rule.decl_ordinal,
+                    decl_name: eval_rule.decl_name,
+                    branch_ordinal: 0,
+                    payload_index: eval_rule.payload_index,
+                    code: "DUPLICATE_PRIMARY_KEY:\{tent}",
+                  }),
+                )
+              } else {
+                matched_targets.push((pk, true))
               }
-              matched_targets.push((pk, true))
-            }
             _ =>
               raise RefOracleError::InvalidParam(
                 "MatchBorn id_expr evaluated to non-text",
@@ -4390,7 +4400,7 @@ fn RefOracleDb::dispatch_in_tx(
         }
       }
 
-      if matched_targets.length() == 0 {
+      if matched_targets.length() == 0 && !dup_born_in_s0 {
         match eval_rule.on_zero_match_refuse {
           Some(code) =>
             layer_refusal = Some(
@@ -4495,16 +4505,75 @@ fn RefOracleDb::dispatch_in_tx(
           row_apps[j + 1] = key
         }
 
-        // Check duplicate birth in same layer
-        let mut birth_count = 0
+        // Check duplicate birth in same layer (`F-04` / `D-04`):
+        // Defer into `layer_refusal` using Issue #63 `RefusalKey` arbitration rather than
+        // raising immediately, aligning with `fold.mbt:1495-1513, 1600-1645`.
+        let born_apps : Array[RefRuleApp] = []
         for app in row_apps {
           match app.rule.match_spec {
-            @ontology.MatchSpec::MatchBorn(..) => birth_count = birth_count + 1
+            @ontology.MatchSpec::MatchBorn(..) => born_apps.push(app)
             _ => ()
           }
         }
-        if birth_count > 1 {
-          raise RefOracleError::Refused("DUPLICATE_PRIMARY_KEY:\{ent}")
+        if born_apps.length() > 1 {
+          let dup_code = "DUPLICATE_PRIMARY_KEY:\{ent}"
+          fn max_born_ref_app(a : RefRuleApp, b : RefRuleApp) -> RefRuleApp {
+            let cmp_ord = a.rule.decl_ordinal.compare(b.rule.decl_ordinal)
+            let cmp_ab = if cmp_ord != 0 {
+              cmp_ord
+            } else {
+              let cmp_name = ref_utf8_c_compare(
+                a.rule.decl_name,
+                b.rule.decl_name,
+              )
+              if cmp_name != 0 {
+                cmp_name
+              } else {
+                a.rule.payload_index.compare(b.rule.payload_index)
+              }
+            }
+            if cmp_ab >= 0 {
+              a
+            } else {
+              b
+            }
+          }
+          let mut has_unordered_pair = false
+          for bi = 0; bi < born_apps.length(); bi = bi + 1 {
+            for bj = bi + 1; bj < born_apps.length(); bj = bj + 1 {
+              let ba = born_apps[bi]
+              let bb = born_apps[bj]
+              if ba.order_val is None || bb.order_val is None {
+                has_unordered_pair = true
+                let hi = max_born_ref_app(ba, bb)
+                layer_refusal = Some(
+                  ref_better_refusal(layer_refusal, {
+                    decl_ordinal: hi.rule.decl_ordinal,
+                    decl_name: hi.rule.decl_name,
+                    branch_ordinal: 0,
+                    payload_index: hi.rule.payload_index,
+                    code: dup_code,
+                  }),
+                )
+              }
+            }
+          }
+          if !has_unordered_pair {
+            let prev_owner = born_apps[0]
+            for bi = 1; bi < born_apps.length(); bi = bi + 1 {
+              let hi = max_born_ref_app(prev_owner, born_apps[bi])
+              layer_refusal = Some(
+                ref_better_refusal(layer_refusal, {
+                  decl_ordinal: hi.rule.decl_ordinal,
+                  decl_name: hi.rule.decl_name,
+                  branch_ordinal: 0,
+                  payload_index: hi.rule.payload_index,
+                  code: dup_code,
+                }),
+              )
+            }
+          }
+          continue
         }
 
         // Initialize fold row state from s0 (or empty new row if born)
@@ -5268,6 +5337,63 @@ fn ref_json_to_sql(jv : @json.Json) -> @driver.SqlValue raise RefOracleError {
 }
 
 ///|
+fn ref_collect_onlyby_cols_from_policy_expr(
+  pe : @ontology.PolicyExpr,
+  out : Array[String],
+) -> Unit {
+  match pe {
+    @ontology.PolicyExpr::OnlyBy(col~) =>
+      if !out.contains(col) {
+        out.push(col)
+      }
+    @ontology.PolicyExpr::AllowAll
+    | @ontology.PolicyExpr::DenyAll
+    | @ontology.PolicyExpr::Predicate(_)
+    | @ontology.PolicyExpr::OnlyToExclude
+    | @ontology.PolicyExpr::IsLive(..)
+    | @ontology.PolicyExpr::IsLiveEntity(..) => ()
+    @ontology.PolicyExpr::Has(predicate~, ..) =>
+      ref_collect_onlyby_cols_from_policy_expr(predicate, out)
+    @ontology.PolicyExpr::And(a, b) | @ontology.PolicyExpr::Or(a, b) => {
+      ref_collect_onlyby_cols_from_policy_expr(a, out)
+      ref_collect_onlyby_cols_from_policy_expr(b, out)
+    }
+    @ontology.PolicyExpr::Not(inner) =>
+      ref_collect_onlyby_cols_from_policy_expr(inner, out)
+  }
+}
+
+///|
+fn ref_find_filter_bound_param_for_col(
+  expr : @ontology.Expr,
+  entity : String,
+  col : String,
+  allowed_params : Map[String, Bool],
+) -> String? {
+  match expr {
+    @ontology.Expr::Binary(@ontology.BinaryOp::And, l, r) =>
+      match
+        ref_find_filter_bound_param_for_col(l, entity, col, allowed_params) {
+        Some(p) => Some(p)
+        None =>
+          ref_find_filter_bound_param_for_col(r, entity, col, allowed_params)
+      }
+    @ontology.Expr::Binary(@ontology.BinaryOp::Eq, l, r) =>
+      match (l, r) {
+        (@ontology.Expr::TargetCol(entity=e, col=c), @ontology.Expr::Param(p))
+        | (@ontology.Expr::Param(p), @ontology.Expr::TargetCol(entity=e, col=c)) =>
+          if e == entity && c == col && allowed_params.contains(p) {
+            Some(p)
+          } else {
+            None
+          }
+        _ => None
+      }
+    _ => None
+  }
+}
+
+///|
 /// Independent read-query evaluator supporting `LEFT JOIN` 3VL, `PolicySpec`, `VisibleOr`,
 /// `QueryRelFilter`, `computed_projections`, `group_by` + all 6 `QueryAggOp`, `order_by`, `limit`.
 fn RefOracleDb::query(
@@ -5340,11 +5466,84 @@ fn RefOracleDb::query(
     }
   }
 
-  // Build onlyby_param_map: maps OnlyBy col -> declared param name of same name (if declared)
+  // Build onlyby_param_map strictly mirroring `src/plan/query_plan.mbt:2010-2100` (`F-06` / `D-06`):
+  // Collect PolicyMode::OnlyBy and nested PolicyExpr::OnlyBy columns on root entity, resolve
+  // top-level conjunctive `TargetCol == Param` alias bindings from `q.filter`, then fall back
+  // to same-name scalar parameter.
   let onlyby_map : Map[String, String] = Map([])
-  for pname, _ in declared_params {
-    onlyby_map[pname] = pname
+  let mut has_non_onlyby_allow = false
+  let onlyby_cols : Array[String] = []
+  match self.policies_by_ent.get(q.entity) {
+    Some(pols) =>
+      for pol in pols {
+        let nested_ob : Array[String] = []
+        ref_collect_onlyby_cols_from_policy_expr(pol.predicate, nested_ob)
+        for nc in nested_ob {
+          if !onlyby_cols.contains(nc) {
+            onlyby_cols.push(nc)
+          }
+        }
+        match pol.mode {
+          @ontology.PolicyMode::Allow =>
+            if nested_ob.length() == 0 {
+              has_non_onlyby_allow = true
+            }
+          @ontology.PolicyMode::OnlyBy(col~) =>
+            if !onlyby_cols.contains(col) {
+              onlyby_cols.push(col)
+            }
+          @ontology.PolicyMode::CountOnly
+          | @ontology.PolicyMode::OnlyToExclude => ()
+        }
+      }
+    None => ()
   }
+  if onlyby_cols.length() > 0 {
+    let all_scalar_params : Map[String, Bool] = Map([])
+    let req_scalar_params : Map[String, Bool] = Map([])
+    for pd in q.params {
+      let is_arr = match pd.value_type {
+        @ontology.ColumnValueType::TextArray
+        | @ontology.ColumnValueType::IntArray => true
+        _ => false
+      }
+      if !is_arr {
+        all_scalar_params[pd.name] = true
+        if pd.required {
+          req_scalar_params[pd.name] = true
+        }
+      }
+    }
+    let allowed = if has_non_onlyby_allow {
+      all_scalar_params
+    } else {
+      req_scalar_params
+    }
+    for ob_col in onlyby_cols {
+      let filter_param = match q.filter {
+        Some(qf) =>
+          ref_find_filter_bound_param_for_col(
+            qf.expr(),
+            q.entity,
+            ob_col,
+            allowed,
+          )
+        None => None
+      }
+      match filter_param {
+        Some(pname) => onlyby_map[ob_col] = pname
+        None =>
+          if !has_non_onlyby_allow {
+            if req_scalar_params.contains(ob_col) {
+              onlyby_map[ob_col] = ob_col
+            }
+          } else if all_scalar_params.contains(ob_col) {
+            onlyby_map[ob_col] = ob_col
+          }
+      }
+    }
+  }
+  let _ = declared_params
 
   let mut all_count_all = q.aggregates.length() > 0
   for agg in q.aggregates {
@@ -5513,6 +5712,8 @@ fn RefOracleDb::query(
                       ..row_ctx,
                       target_ent: Some(target_entity),
                       target_row: Some(trow),
+                      onlyby_param_map: Map([]),
+                      strict_onlyby_map: true,
                     }
                     if ref_sql_to_tri(pctx.eval_expr(pe)) != TriTrue {
                       continue
@@ -5554,6 +5755,8 @@ fn RefOracleDb::query(
                       ..row_ctx,
                       target_ent: Some(target_entity),
                       target_row: Some(trow),
+                      onlyby_param_map: Map([]),
+                      strict_onlyby_map: true,
                     }
                     if ref_sql_to_tri(pctx.eval_expr(pe)) != TriTrue {
                       continue
