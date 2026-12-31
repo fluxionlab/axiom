@@ -276,92 +276,37 @@ fn QuerySlotAlloc::alloc_offset(
 }
 
 ///|
-fn alloc_expr_slots(alloc : QuerySlotAlloc, expr : @ontology.Expr) -> Unit {
-  match expr {
-    @ontology.Expr::Param(name) => {
-      let _ = alloc.alloc_user_param(name)
-    }
-    @ontology.Expr::InParam(expr=inner, param~)
-    | @ontology.Expr::NotInParam(expr=inner, param~) => {
-      alloc_expr_slots(alloc, inner)
-      let _ = alloc.alloc_user_param(param)
-    }
-    @ontology.Expr::StartsWith(expr=inner, prefix~) => {
-      alloc_expr_slots(alloc, inner)
-      alloc_expr_slots(alloc, prefix)
-    }
-    @ontology.Expr::CallerId => {
-      let _ = alloc.alloc_caller_id()
-    }
-    @ontology.Expr::NowMs => {
-      let _ = alloc.alloc_now_ms()
-    }
-    @ontology.Expr::EntityCol(row_id_expr~, ..) =>
-      alloc_expr_slots(alloc, row_id_expr)
-    @ontology.Expr::Unary(_, inner) => alloc_expr_slots(alloc, inner)
-    @ontology.Expr::Binary(_, l, r) => {
-      alloc_expr_slots(alloc, l)
-      alloc_expr_slots(alloc, r)
-    }
-    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
-      alloc_expr_slots(alloc, cond)
-      alloc_expr_slots(alloc, then_expr)
-      alloc_expr_slots(alloc, else_expr)
-    }
-    @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
-      alloc_expr_slots(alloc, col_expr)
-      alloc_expr_slots(alloc, fallback)
-    }
-    @ontology.Expr::RoundDiv(lhs~, rhs~, ..) => {
-      alloc_expr_slots(alloc, lhs)
-      alloc_expr_slots(alloc, rhs)
-    }
-    @ontology.Expr::JsonObject(fields~) =>
-      for kv in fields {
-        alloc_expr_slots(alloc, kv.1)
-      }
-    _ => ()
+fn resolve_user_param_slot(
+  alloc : QuerySlotAlloc?,
+  param_slots : Map[String, String],
+  name : String,
+  fallback : String,
+) -> String {
+  match alloc {
+    Some(a) => a.alloc_user_param(name)
+    None => param_slots.get(name).unwrap_or(fallback)
   }
 }
 
 ///|
-fn alloc_policy_slots(
-  alloc : QuerySlotAlloc,
-  pol : @ontology.PolicyExpr,
-  onlyby_param_map~ : Map[String, String] = Map([]),
-  strict_onlyby_map~ : Bool = false,
-) -> Unit {
-  match pol {
-    @ontology.PolicyExpr::AllowAll
-    | @ontology.PolicyExpr::DenyAll
-    | @ontology.PolicyExpr::OnlyToExclude => ()
-    @ontology.PolicyExpr::Predicate(expr) => alloc_expr_slots(alloc, expr)
-    @ontology.PolicyExpr::OnlyBy(col~) =>
-      match onlyby_param_map.get(col) {
-        Some(pname) =>
-          if pname == "__caller_id" {
-            let _ = alloc.alloc_caller_id()
-          } else {
-            let _ = alloc.alloc_user_param(pname)
-          }
-        None => if !strict_onlyby_map { let _ = alloc.alloc_user_param(col) }
-      }
-    @ontology.PolicyExpr::Has(predicate~, ..) =>
-      alloc_policy_slots(
-        alloc,
-        predicate,
-        onlyby_param_map~,
-        strict_onlyby_map~,
-      )
-    @ontology.PolicyExpr::IsLive(subject_expr~, ..)
-    | @ontology.PolicyExpr::IsLiveEntity(subject_expr~, ..) =>
-      alloc_expr_slots(alloc, subject_expr)
-    @ontology.PolicyExpr::And(a, b) | @ontology.PolicyExpr::Or(a, b) => {
-      alloc_policy_slots(alloc, a, onlyby_param_map~, strict_onlyby_map~)
-      alloc_policy_slots(alloc, b, onlyby_param_map~, strict_onlyby_map~)
-    }
-    @ontology.PolicyExpr::Not(inner) =>
-      alloc_policy_slots(alloc, inner, onlyby_param_map~, strict_onlyby_map~)
+fn resolve_caller_id_slot(
+  alloc : QuerySlotAlloc?,
+  param_slots : Map[String, String],
+) -> String? {
+  match alloc {
+    Some(a) => Some(a.alloc_caller_id())
+    None => param_slots.get("__caller_id")
+  }
+}
+
+///|
+fn resolve_now_ms_slot(
+  alloc : QuerySlotAlloc?,
+  param_slots : Map[String, String],
+) -> String {
+  match alloc {
+    Some(a) => a.alloc_now_ms()
+    None => param_slots.get("__now_ms").unwrap_or("0::bigint")
   }
 }
 
@@ -637,6 +582,11 @@ fn build_branch_aware_join_witness_sql(
   is_filter_context : Bool,
   visible_or_conds~ : Map[@ontology.ColRef, String] = Map([]),
   join_visible_or_conds~ : Map[(String, String), String] = Map([]),
+  fk_targets~ : Map[@ontology.ColRef, String] = Map([]),
+  subject_entities~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
+  alloc~ : QuerySlotAlloc? = None,
+  root_vo_env~ : LazyVisibleOrEntityEnv? = None,
+  join_vo_envs~ : Map[String, LazyVisibleOrEntityEnv] = Map([]),
 ) -> String? {
   match expr {
     @ontology.Expr::JoinCol(join_alias~, ..) =>
@@ -652,6 +602,11 @@ fn build_branch_aware_join_witness_sql(
         is_filter_context,
         visible_or_conds~,
         join_visible_or_conds~,
+        fk_targets~,
+        subject_entities~,
+        alloc~,
+        root_vo_env~,
+        join_vo_envs~,
       )
     @ontology.Expr::Unary(op, inner) => {
       let skip_explicit_hop = match (op, inner) {
@@ -675,6 +630,11 @@ fn build_branch_aware_join_witness_sql(
           is_filter_context,
           visible_or_conds~,
           join_visible_or_conds~,
+          fk_targets~,
+          subject_entities~,
+          alloc~,
+          root_vo_env~,
+          join_vo_envs~,
         )
       }
     }
@@ -689,6 +649,11 @@ fn build_branch_aware_join_witness_sql(
         is_filter_context,
         visible_or_conds~,
         join_visible_or_conds~,
+        fk_targets~,
+        subject_entities~,
+        alloc~,
+        root_vo_env~,
+        join_vo_envs~,
       )
       let w_then = build_branch_aware_join_witness_sql(
         then_expr,
@@ -700,6 +665,11 @@ fn build_branch_aware_join_witness_sql(
         is_filter_context,
         visible_or_conds~,
         join_visible_or_conds~,
+        fk_targets~,
+        subject_entities~,
+        alloc~,
+        root_vo_env~,
+        join_vo_envs~,
       )
       let w_else = build_branch_aware_join_witness_sql(
         else_expr,
@@ -711,6 +681,11 @@ fn build_branch_aware_join_witness_sql(
         is_filter_context,
         visible_or_conds~,
         join_visible_or_conds~,
+        fk_targets~,
+        subject_entities~,
+        alloc~,
+        root_vo_env~,
+        join_vo_envs~,
       )
       let w_branch : String? = match (w_then, w_else) {
         (None, None) => None
@@ -727,6 +702,11 @@ fn build_branch_aware_join_witness_sql(
             is_filter_context,
             visible_or_conds~,
             join_visible_or_conds~,
+            fk_targets~,
+            subject_entities~,
+            alloc~,
+            root_vo_env~,
+            join_vo_envs~,
           )
           let wt_sql = w_then.unwrap_or("TRUE")
           let we_sql = w_else.unwrap_or("TRUE")
@@ -746,6 +726,11 @@ fn build_branch_aware_join_witness_sql(
         is_filter_context,
         visible_or_conds~,
         join_visible_or_conds~,
+        fk_targets~,
+        subject_entities~,
+        alloc~,
+        root_vo_env~,
+        join_vo_envs~,
       )
       let wr = build_branch_aware_join_witness_sql(
         r,
@@ -757,6 +742,11 @@ fn build_branch_aware_join_witness_sql(
         is_filter_context,
         visible_or_conds~,
         join_visible_or_conds~,
+        fk_targets~,
+        subject_entities~,
+        alloc~,
+        root_vo_env~,
+        join_vo_envs~,
       )
       match (wl, wr) {
         (None, None) => None
@@ -772,6 +762,11 @@ fn build_branch_aware_join_witness_sql(
             is_filter_context,
             visible_or_conds~,
             join_visible_or_conds~,
+            fk_targets~,
+            subject_entities~,
+            alloc~,
+            root_vo_env~,
+            join_vo_envs~,
           )
           Some("(((\{ls}) IS FALSE) OR (\{wb}))")
         }
@@ -787,6 +782,11 @@ fn build_branch_aware_join_witness_sql(
             is_filter_context,
             visible_or_conds~,
             join_visible_or_conds~,
+            fk_targets~,
+            subject_entities~,
+            alloc~,
+            root_vo_env~,
+            join_vo_envs~,
           )
           Some("(((\{rs}) IS FALSE) OR (\{wa}))")
         }
@@ -805,6 +805,11 @@ fn build_branch_aware_join_witness_sql(
               is_filter_context,
               visible_or_conds~,
               join_visible_or_conds~,
+              fk_targets~,
+              subject_entities~,
+              alloc~,
+              root_vo_env~,
+              join_vo_envs~,
             )
             let rs = compile_query_expr_3vl_sql(
               r,
@@ -817,6 +822,11 @@ fn build_branch_aware_join_witness_sql(
               is_filter_context,
               visible_or_conds~,
               join_visible_or_conds~,
+              fk_targets~,
+              subject_entities~,
+              alloc~,
+              root_vo_env~,
+              join_vo_envs~,
             )
             Some(
               "(((\{wa}) AND ((\{ls}) IS FALSE)) OR ((\{wb}) AND ((\{rs}) IS FALSE)) OR ((\{wa}) AND (\{wb})))",
@@ -835,6 +845,11 @@ fn build_branch_aware_join_witness_sql(
         is_filter_context,
         visible_or_conds~,
         join_visible_or_conds~,
+        fk_targets~,
+        subject_entities~,
+        alloc~,
+        root_vo_env~,
+        join_vo_envs~,
       )
       let wr = build_branch_aware_join_witness_sql(
         r,
@@ -846,6 +861,11 @@ fn build_branch_aware_join_witness_sql(
         is_filter_context,
         visible_or_conds~,
         join_visible_or_conds~,
+        fk_targets~,
+        subject_entities~,
+        alloc~,
+        root_vo_env~,
+        join_vo_envs~,
       )
       match (wl, wr) {
         (None, None) => None
@@ -861,6 +881,11 @@ fn build_branch_aware_join_witness_sql(
             is_filter_context,
             visible_or_conds~,
             join_visible_or_conds~,
+            fk_targets~,
+            subject_entities~,
+            alloc~,
+            root_vo_env~,
+            join_vo_envs~,
           )
           Some("(((\{ls}) IS TRUE) OR (\{wb}))")
         }
@@ -876,6 +901,11 @@ fn build_branch_aware_join_witness_sql(
             is_filter_context,
             visible_or_conds~,
             join_visible_or_conds~,
+            fk_targets~,
+            subject_entities~,
+            alloc~,
+            root_vo_env~,
+            join_vo_envs~,
           )
           Some("(((\{rs}) IS TRUE) OR (\{wa}))")
         }
@@ -894,6 +924,11 @@ fn build_branch_aware_join_witness_sql(
               is_filter_context,
               visible_or_conds~,
               join_visible_or_conds~,
+              fk_targets~,
+              subject_entities~,
+              alloc~,
+              root_vo_env~,
+              join_vo_envs~,
             )
             let rs = compile_query_expr_3vl_sql(
               r,
@@ -906,6 +941,11 @@ fn build_branch_aware_join_witness_sql(
               is_filter_context,
               visible_or_conds~,
               join_visible_or_conds~,
+              fk_targets~,
+              subject_entities~,
+              alloc~,
+              root_vo_env~,
+              join_vo_envs~,
             )
             Some(
               "(((\{wa}) AND ((\{ls}) IS TRUE)) OR ((\{wb}) AND ((\{rs}) IS TRUE)) OR ((\{wa}) AND (\{wb})))",
@@ -924,6 +964,11 @@ fn build_branch_aware_join_witness_sql(
         is_filter_context,
         visible_or_conds~,
         join_visible_or_conds~,
+        fk_targets~,
+        subject_entities~,
+        alloc~,
+        root_vo_env~,
+        join_vo_envs~,
       )
       let wr = build_branch_aware_join_witness_sql(
         r,
@@ -935,6 +980,11 @@ fn build_branch_aware_join_witness_sql(
         is_filter_context,
         visible_or_conds~,
         join_visible_or_conds~,
+        fk_targets~,
+        subject_entities~,
+        alloc~,
+        root_vo_env~,
+        join_vo_envs~,
       )
       match (wl, wr) {
         (None, None) => None
@@ -951,6 +1001,11 @@ fn build_branch_aware_join_witness_sql(
             is_filter_context,
             visible_or_conds~,
             join_visible_or_conds~,
+            fk_targets~,
+            subject_entities~,
+            alloc~,
+            root_vo_env~,
+            join_vo_envs~,
           )
           Some("(CASE WHEN ((\{ls}) IS NOT NULL) THEN TRUE ELSE (\{wb}) END)")
         }
@@ -969,6 +1024,11 @@ fn build_branch_aware_join_witness_sql(
               is_filter_context,
               visible_or_conds~,
               join_visible_or_conds~,
+              fk_targets~,
+              subject_entities~,
+              alloc~,
+              root_vo_env~,
+              join_vo_envs~,
             )
             Some(
               "((\{wa}) AND (CASE WHEN ((\{ls}) IS NOT NULL) THEN TRUE ELSE (\{wb}) END))",
@@ -988,6 +1048,11 @@ fn build_branch_aware_join_witness_sql(
           is_filter_context,
           visible_or_conds~,
           join_visible_or_conds~,
+          fk_targets~,
+          subject_entities~,
+          alloc~,
+          root_vo_env~,
+          join_vo_envs~,
         ),
         build_branch_aware_join_witness_sql(
           r,
@@ -999,6 +1064,11 @@ fn build_branch_aware_join_witness_sql(
           is_filter_context,
           visible_or_conds~,
           join_visible_or_conds~,
+          fk_targets~,
+          subject_entities~,
+          alloc~,
+          root_vo_env~,
+          join_vo_envs~,
         ),
       )
     @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
@@ -1012,6 +1082,11 @@ fn build_branch_aware_join_witness_sql(
         is_filter_context,
         visible_or_conds~,
         join_visible_or_conds~,
+        fk_targets~,
+        subject_entities~,
+        alloc~,
+        root_vo_env~,
+        join_vo_envs~,
       )
       if is_filter_context {
         combine_witness_and(
@@ -1025,6 +1100,11 @@ fn build_branch_aware_join_witness_sql(
             is_filter_context,
             visible_or_conds~,
             join_visible_or_conds~,
+            fk_targets~,
+            subject_entities~,
+            alloc~,
+            root_vo_env~,
+            join_vo_envs~,
           ),
           wf,
         )
@@ -1044,6 +1124,11 @@ fn build_branch_aware_join_witness_sql(
           is_filter_context,
           visible_or_conds~,
           join_visible_or_conds~,
+          fk_targets~,
+          subject_entities~,
+          alloc~,
+          root_vo_env~,
+          join_vo_envs~,
         ),
         build_branch_aware_join_witness_sql(
           rhs,
@@ -1055,6 +1140,11 @@ fn build_branch_aware_join_witness_sql(
           is_filter_context,
           visible_or_conds~,
           join_visible_or_conds~,
+          fk_targets~,
+          subject_entities~,
+          alloc~,
+          root_vo_env~,
+          join_vo_envs~,
         ),
       )
     @ontology.Expr::JsonObject(fields~) => {
@@ -1072,6 +1162,11 @@ fn build_branch_aware_join_witness_sql(
             is_filter_context,
             visible_or_conds~,
             join_visible_or_conds~,
+            fk_targets~,
+            subject_entities~,
+            alloc~,
+            root_vo_env~,
+            join_vo_envs~,
           ),
         )
       }
@@ -1089,6 +1184,11 @@ fn build_branch_aware_join_witness_sql(
         is_filter_context,
         visible_or_conds~,
         join_visible_or_conds~,
+        fk_targets~,
+        subject_entities~,
+        alloc~,
+        root_vo_env~,
+        join_vo_envs~,
       )
     @ontology.Expr::StartsWith(expr=inner, prefix~) =>
       combine_witness_and(
@@ -1102,6 +1202,11 @@ fn build_branch_aware_join_witness_sql(
           is_filter_context,
           visible_or_conds~,
           join_visible_or_conds~,
+          fk_targets~,
+          subject_entities~,
+          alloc~,
+          root_vo_env~,
+          join_vo_envs~,
         ),
         build_branch_aware_join_witness_sql(
           prefix,
@@ -1113,6 +1218,11 @@ fn build_branch_aware_join_witness_sql(
           is_filter_context,
           visible_or_conds~,
           join_visible_or_conds~,
+          fk_targets~,
+          subject_entities~,
+          alloc~,
+          root_vo_env~,
+          join_vo_envs~,
         ),
       )
     _ => None
@@ -1122,7 +1232,8 @@ fn build_branch_aware_join_witness_sql(
 ///|
 /// Compiles a read-query expression (both `WHERE` predicates and `computed_projections`)
 /// to PostgreSQL 18 SQL with Kleene 3VL multi-hop `LEFT JOIN` existence witness protection
-/// (`D-07.2`, `DEF-C31-04`, `R2-C-06`, `R3-D-01`, `#64`, `#66`):
+/// and single-source lazy parameter slot interning (`D-07.2`, `DEF-C31-04`, `R2-C-06`,
+/// `R3-D-01`, `#64`, `#66`, `F-02b`):
 /// - Each join-referencing atom / `NULL`-absorbing op (`IsNull`, `IsNotNull`, `Coalesce`,
 ///   `Min`, `Max`, `JsonObject`, `InParam`, `NotInParam`, `StartsWith`) binds a branch-aware
 ///   3VL witness so absent or policy-hidden join hops evaluate to 3VL `UNKNOWN` (`NULL`);
@@ -1130,7 +1241,8 @@ fn build_branch_aware_join_witness_sql(
 ///   evaluates branch witnesses independently (`then_expr` / `else_expr`);
 /// - `UnaryOp::Not` delegates directly to `(NOT (inner_sql))` so branch-aware `IfElse.cond`,
 ///   `Coalesce`, and Kleene `And`/`Or` absorption match `Eq(inner, LitBool(false))`;
-/// - Multi-hop `VisibleOr` checks the full ancestor join chain + policy before revealing `col_expr`.
+/// - Multi-hop `VisibleOr` evaluates static visibility status first and ONLY compiles (and
+///   allocates parameter slots for) branches that are actually emitted into the final SQL.
 fn compile_query_expr_3vl_sql(
   expr : @ontology.Expr,
   table_alias : String,
@@ -1142,8 +1254,40 @@ fn compile_query_expr_3vl_sql(
   is_filter_context : Bool,
   visible_or_conds~ : Map[@ontology.ColRef, String] = Map([]),
   join_visible_or_conds~ : Map[(String, String), String] = Map([]),
+  fk_targets~ : Map[@ontology.ColRef, String] = Map([]),
+  subject_entities~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
+  alloc~ : QuerySlotAlloc? = None,
+  root_vo_env~ : LazyVisibleOrEntityEnv? = None,
+  join_vo_envs~ : Map[String, LazyVisibleOrEntityEnv] = Map([]),
 ) -> String {
   match expr {
+    @ontology.Expr::Param(name) =>
+      resolve_user_param_slot(alloc, param_slots, name, "NULL")
+    @ontology.Expr::CallerId =>
+      resolve_caller_id_slot(alloc, param_slots).unwrap_or("NULL")
+    @ontology.Expr::NowMs => resolve_now_ms_slot(alloc, param_slots)
+    @ontology.Expr::EntityCol(entity~, row_id_expr~, col~) => {
+      let id_sql = compile_query_expr_3vl_sql(
+        row_id_expr,
+        table_alias,
+        col_types,
+        param_slots,
+        join_chains,
+        join_entities,
+        attach_witnesses,
+        is_filter_context,
+        visible_or_conds~,
+        join_visible_or_conds~,
+        fk_targets~,
+        subject_entities~,
+        alloc~,
+        root_vo_env~,
+        join_vo_envs~,
+      )
+      let tbl = quote_pg_ident(entity)
+      let qcol = quote_pg_ident(col)
+      "(SELECT _lk.\{qcol} FROM \{tbl} AS _lk WHERE _lk.\"id\" = (\{id_sql}) LIMIT 1)"
+    }
     @ontology.Expr::Binary(@ontology.BinaryOp::And, l, r) => {
       let ls = compile_query_expr_3vl_sql(
         l,
@@ -1156,6 +1300,11 @@ fn compile_query_expr_3vl_sql(
         is_filter_context,
         visible_or_conds~,
         join_visible_or_conds~,
+        fk_targets~,
+        subject_entities~,
+        alloc~,
+        root_vo_env~,
+        join_vo_envs~,
       )
       let rs = compile_query_expr_3vl_sql(
         r,
@@ -1168,6 +1317,11 @@ fn compile_query_expr_3vl_sql(
         is_filter_context,
         visible_or_conds~,
         join_visible_or_conds~,
+        fk_targets~,
+        subject_entities~,
+        alloc~,
+        root_vo_env~,
+        join_vo_envs~,
       )
       "((\{ls}) AND (\{rs}))"
     }
@@ -1183,6 +1337,11 @@ fn compile_query_expr_3vl_sql(
         is_filter_context,
         visible_or_conds~,
         join_visible_or_conds~,
+        fk_targets~,
+        subject_entities~,
+        alloc~,
+        root_vo_env~,
+        join_vo_envs~,
       )
       let rs = compile_query_expr_3vl_sql(
         r,
@@ -1195,15 +1354,15 @@ fn compile_query_expr_3vl_sql(
         is_filter_context,
         visible_or_conds~,
         join_visible_or_conds~,
+        fk_targets~,
+        subject_entities~,
+        alloc~,
+        root_vo_env~,
+        join_vo_envs~,
       )
       "((\{ls}) OR (\{rs}))"
     }
     @ontology.Expr::Unary(@ontology.UnaryOp::Not, inner) => {
-      // Kleene 3VL (`D-07.2`, `R2-C-06`, `#66`): `compile_query_expr_3vl_sql(inner, ...)`
-      // already embeds exact branch-aware / Kleene / Coalesce-absorbed 3VL join witnesses
-      // (returning SQL `NULL` whenever any active join hop is absent or hidden), and SQL
-      // `NOT (NULL)` is already `NULL`. Delegating directly aligns `Not(a)` with
-      // `Eq(a, LitBool(false))` and De Morgan's Law.
       let inner_sql = compile_query_expr_3vl_sql(
         inner,
         table_alias,
@@ -1215,13 +1374,15 @@ fn compile_query_expr_3vl_sql(
         is_filter_context,
         visible_or_conds~,
         join_visible_or_conds~,
+        fk_targets~,
+        subject_entities~,
+        alloc~,
+        root_vo_env~,
+        join_vo_envs~,
       )
       "(NOT (\{inner_sql}))"
     }
     @ontology.Expr::Unary(@ontology.UnaryOp::IsNull, inner) => {
-      // Preserve explicit hop-absence test `JoinCol(alias, "id") IS NULL`,
-      // while binding recursive branch-aware multi-hop path existence witnesses for any non-PK
-      // expression (`DEF-C31-04`, `R2-C-06`, `R3-D-01`).
       let is_explicit_hop_id = match inner {
         @ontology.Expr::JoinCol(col="id", ..) => true
         _ => false
@@ -1252,6 +1413,11 @@ fn compile_query_expr_3vl_sql(
               is_filter_context,
               visible_or_conds~,
               join_visible_or_conds~,
+              fk_targets~,
+              subject_entities~,
+              alloc~,
+              root_vo_env~,
+              join_vo_envs~,
             )
         }
         let base = "((\{inner_sql}) IS NULL)"
@@ -1268,6 +1434,11 @@ fn compile_query_expr_3vl_sql(
               is_filter_context,
               visible_or_conds~,
               join_visible_or_conds~,
+              fk_targets~,
+              subject_entities~,
+              alloc~,
+              root_vo_env~,
+              join_vo_envs~,
             ),
           )
         } else {
@@ -1306,6 +1477,11 @@ fn compile_query_expr_3vl_sql(
               is_filter_context,
               visible_or_conds~,
               join_visible_or_conds~,
+              fk_targets~,
+              subject_entities~,
+              alloc~,
+              root_vo_env~,
+              join_vo_envs~,
             )
         }
         let base = "((\{inner_sql}) IS NOT NULL)"
@@ -1322,6 +1498,11 @@ fn compile_query_expr_3vl_sql(
               is_filter_context,
               visible_or_conds~,
               join_visible_or_conds~,
+              fk_targets~,
+              subject_entities~,
+              alloc~,
+              root_vo_env~,
+              join_vo_envs~,
             ),
           )
         } else {
@@ -1341,6 +1522,11 @@ fn compile_query_expr_3vl_sql(
         is_filter_context,
         visible_or_conds~,
         join_visible_or_conds~,
+        fk_targets~,
+        subject_entities~,
+        alloc~,
+        root_vo_env~,
+        join_vo_envs~,
       )
       match op {
         @ontology.UnaryOp::Neg => "(-(\{s}))"
@@ -1354,9 +1540,6 @@ fn compile_query_expr_3vl_sql(
       }
     }
     @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
-      // Attach 3VL witnesses independently inside `cond`, `then_expr`, and `else_expr` (`R2-C-06`).
-      // Only `cond`'s own join witness guards falling into `else_expr` when `cond` is NULL due to
-      // an absent join hop (so an untaken branch's absent join NEVER affects the taken branch).
       let cs = compile_query_expr_3vl_sql(
         cond,
         table_alias,
@@ -1368,6 +1551,11 @@ fn compile_query_expr_3vl_sql(
         is_filter_context,
         visible_or_conds~,
         join_visible_or_conds~,
+        fk_targets~,
+        subject_entities~,
+        alloc~,
+        root_vo_env~,
+        join_vo_envs~,
       )
       let ts = compile_query_expr_3vl_sql(
         then_expr,
@@ -1380,6 +1568,11 @@ fn compile_query_expr_3vl_sql(
         is_filter_context,
         visible_or_conds~,
         join_visible_or_conds~,
+        fk_targets~,
+        subject_entities~,
+        alloc~,
+        root_vo_env~,
+        join_vo_envs~,
       )
       let es = compile_query_expr_3vl_sql(
         else_expr,
@@ -1392,6 +1585,11 @@ fn compile_query_expr_3vl_sql(
         is_filter_context,
         visible_or_conds~,
         join_visible_or_conds~,
+        fk_targets~,
+        subject_entities~,
+        alloc~,
+        root_vo_env~,
+        join_vo_envs~,
       )
       if attach_witnesses {
         match
@@ -1405,6 +1603,11 @@ fn compile_query_expr_3vl_sql(
             is_filter_context,
             visible_or_conds~,
             join_visible_or_conds~,
+            fk_targets~,
+            subject_entities~,
+            alloc~,
+            root_vo_env~,
+            join_vo_envs~,
           ) {
           Some(w_cond) =>
             "(CASE WHEN ((\{w_cond}) IS NOT TRUE) THEN NULL WHEN (\{cs}) THEN (\{ts}) ELSE (\{es}) END)"
@@ -1415,81 +1618,319 @@ fn compile_query_expr_3vl_sql(
       }
     }
     @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
-      let c = compile_query_expr_3vl_sql(
-        col_expr,
-        table_alias,
-        col_types,
-        param_slots,
-        join_chains,
-        join_entities,
-        attach_witnesses,
-        is_filter_context,
-        visible_or_conds~,
-        join_visible_or_conds~,
-      )
-      let f = compile_query_expr_3vl_sql(
-        fallback,
-        table_alias,
-        col_types,
-        param_slots,
-        join_chains,
-        join_entities,
-        attach_witnesses,
-        is_filter_context,
-        visible_or_conds~,
-        join_visible_or_conds~,
-      )
       let ref_cols : Array[@ontology.ColRef] = []
       let ref_joins : Array[(String, String)] = []
       collect_visible_or_refs(col_expr, ref_cols, ref_joins)
       let vo_sql = if ref_cols.length() == 0 && ref_joins.length() == 0 {
+        // Zero column references: unconditionally visible; never compile or bind `fallback`.
+        let c = compile_query_expr_3vl_sql(
+          col_expr,
+          table_alias,
+          col_types,
+          param_slots,
+          join_chains,
+          join_entities,
+          attach_witnesses,
+          is_filter_context,
+          visible_or_conds~,
+          join_visible_or_conds~,
+          fk_targets~,
+          subject_entities~,
+          alloc~,
+          root_vo_env~,
+          join_vo_envs~,
+        )
         "(\{c})"
       } else {
-        let conds : Array[String] = []
-        let seen_hop : Map[String, Bool] = Map([])
-        let mut forced_false = false
-        for cr in ref_cols {
-          match visible_or_conds.get(cr) {
-            Some("TRUE") => ()
-            Some("FALSE") | None => forced_false = true
-            Some(cond_sql) => conds.push("(\{cond_sql})")
-          }
-        }
-        for jr in ref_joins {
-          // Require FULL multi-hop ancestor chain existence + column policy (`R2-C-06`)
-          match join_chains.get(jr.0) {
-            Some(ch) =>
-              for a in ch {
-                if !seen_hop.contains(a) {
-                  seen_hop[a] = true
-                  conds.push("(\{quote_pg_ident(a)}.\"id\" IS NOT NULL)")
+        match root_vo_env {
+          Some(renv) => {
+            // Single-source lazy path: classify purely statically first (zero slot allocation).
+            let mut forced_false = false
+            let mut has_conds = false
+            for cr in ref_cols {
+              let st = if cr.entity == renv.entity {
+                renv.peek_status(cr.col)
+              } else {
+                VisibleOrColStatus::AlwaysFalse
+              }
+              match st {
+                VisibleOrColStatus::AlwaysTrue => ()
+                VisibleOrColStatus::AlwaysFalse => forced_false = true
+                VisibleOrColStatus::ExclOnly
+                | VisibleOrColStatus::PositivePolicies(_) => has_conds = true
+              }
+            }
+            for jr in ref_joins {
+              has_conds = true
+              let st = match join_vo_envs.get(jr.0) {
+                Some(jenv) => jenv.peek_status(jr.1)
+                None => VisibleOrColStatus::AlwaysFalse
+              }
+              match st {
+                VisibleOrColStatus::AlwaysFalse => forced_false = true
+                _ => ()
+              }
+            }
+            if forced_false {
+              // Forced-false: ONLY compile `fallback`; never compile `col_expr` body or column policies.
+              let f = compile_query_expr_3vl_sql(
+                fallback,
+                table_alias,
+                col_types,
+                param_slots,
+                join_chains,
+                join_entities,
+                attach_witnesses,
+                is_filter_context,
+                visible_or_conds~,
+                join_visible_or_conds~,
+                fk_targets~,
+                subject_entities~,
+                alloc~,
+                root_vo_env~,
+                join_vo_envs~,
+              )
+              "(\{f})"
+            } else if !has_conds {
+              // Always-true: ONLY compile `col_expr`; never compile `fallback`.
+              let c = compile_query_expr_3vl_sql(
+                col_expr,
+                table_alias,
+                col_types,
+                param_slots,
+                join_chains,
+                join_entities,
+                attach_witnesses,
+                is_filter_context,
+                visible_or_conds~,
+                join_visible_or_conds~,
+                fk_targets~,
+                subject_entities~,
+                alloc~,
+                root_vo_env~,
+                join_vo_envs~,
+              )
+              "(\{c})"
+            } else {
+              // Guarded `CASE WHEN`: lazily resolve active column policies, then emit both branches.
+              let conds : Array[String] = []
+              let seen_hop : Map[String, Bool] = Map([])
+              for cr in ref_cols {
+                match renv.peek_status(cr.col) {
+                  VisibleOrColStatus::AlwaysTrue => ()
+                  _ => {
+                    let cond_sql = renv.resolve_col_cond(
+                      cr.col,
+                      col_types,
+                      param_slots,
+                      fk_targets,
+                      subject_entities,
+                      alloc,
+                    )
+                    if cond_sql != "TRUE" {
+                      conds.push("(\{cond_sql})")
+                    }
+                  }
                 }
               }
-            None =>
-              if !seen_hop.contains(jr.0) {
-                seen_hop[jr.0] = true
-                conds.push("(\{quote_pg_ident(jr.0)}.\"id\" IS NOT NULL)")
+              for jr in ref_joins {
+                match join_chains.get(jr.0) {
+                  Some(ch) =>
+                    for a in ch {
+                      if !seen_hop.contains(a) {
+                        seen_hop[a] = true
+                        conds.push("(\{quote_pg_ident(a)}.\"id\" IS NOT NULL)")
+                      }
+                    }
+                  None =>
+                    if !seen_hop.contains(jr.0) {
+                      seen_hop[jr.0] = true
+                      conds.push("(\{quote_pg_ident(jr.0)}.\"id\" IS NOT NULL)")
+                    }
+                }
+                match join_vo_envs.get(jr.0) {
+                  Some(jenv) =>
+                    match jenv.peek_status(jr.1) {
+                      VisibleOrColStatus::AlwaysTrue => ()
+                      _ => {
+                        let cond_sql = jenv.resolve_col_cond(
+                          jr.1,
+                          col_types,
+                          param_slots,
+                          fk_targets,
+                          subject_entities,
+                          alloc,
+                        )
+                        if cond_sql != "TRUE" {
+                          conds.push("(\{cond_sql})")
+                        }
+                      }
+                    }
+                  None => ()
+                }
               }
-          }
-          match join_visible_or_conds.get(jr) {
-            Some("TRUE") => ()
-            Some("FALSE") | None => forced_false = true
-            Some(cond_sql) => conds.push("(\{cond_sql})")
-          }
-        }
-        if forced_false {
-          "(\{f})"
-        } else if conds.length() == 0 {
-          "(\{c})"
-        } else {
-          let cbuf = StringBuilder()
-          for i = 0; i < conds.length(); i = i + 1 {
-            if i > 0 {
-              cbuf.write_string(" AND ")
+              let c = compile_query_expr_3vl_sql(
+                col_expr,
+                table_alias,
+                col_types,
+                param_slots,
+                join_chains,
+                join_entities,
+                attach_witnesses,
+                is_filter_context,
+                visible_or_conds~,
+                join_visible_or_conds~,
+                fk_targets~,
+                subject_entities~,
+                alloc~,
+                root_vo_env~,
+                join_vo_envs~,
+              )
+              let f = compile_query_expr_3vl_sql(
+                fallback,
+                table_alias,
+                col_types,
+                param_slots,
+                join_chains,
+                join_entities,
+                attach_witnesses,
+                is_filter_context,
+                visible_or_conds~,
+                join_visible_or_conds~,
+                fk_targets~,
+                subject_entities~,
+                alloc~,
+                root_vo_env~,
+                join_vo_envs~,
+              )
+              let cbuf = StringBuilder()
+              for i = 0; i < conds.length(); i = i + 1 {
+                if i > 0 {
+                  cbuf.write_string(" AND ")
+                }
+                cbuf.write_string(conds[i])
+              }
+              "(CASE WHEN (\{cbuf.to_string()}) IS TRUE THEN (\{c}) ELSE (\{f}) END)"
             }
-            cbuf.write_string(conds[i])
           }
-          "(CASE WHEN (\{cbuf.to_string()}) IS TRUE THEN (\{c}) ELSE (\{f}) END)"
+          None => {
+            // Static map path (e.g., `PolicyExpr::Predicate` with empty `visible_or_conds`):
+            // evaluate `forced_false` / `conds` BEFORE compiling `col_expr` or `fallback`
+            // so pruned branches never allocate dangling slots.
+            let conds : Array[String] = []
+            let seen_hop : Map[String, Bool] = Map([])
+            let mut forced_false = false
+            for cr in ref_cols {
+              match visible_or_conds.get(cr) {
+                Some("TRUE") => ()
+                Some("FALSE") | None => forced_false = true
+                Some(cond_sql) => conds.push("(\{cond_sql})")
+              }
+            }
+            for jr in ref_joins {
+              match join_chains.get(jr.0) {
+                Some(ch) =>
+                  for a in ch {
+                    if !seen_hop.contains(a) {
+                      seen_hop[a] = true
+                      conds.push("(\{quote_pg_ident(a)}.\"id\" IS NOT NULL)")
+                    }
+                  }
+                None =>
+                  if !seen_hop.contains(jr.0) {
+                    seen_hop[jr.0] = true
+                    conds.push("(\{quote_pg_ident(jr.0)}.\"id\" IS NOT NULL)")
+                  }
+              }
+              match join_visible_or_conds.get(jr) {
+                Some("TRUE") => ()
+                Some("FALSE") | None => forced_false = true
+                Some(cond_sql) => conds.push("(\{cond_sql})")
+              }
+            }
+            if forced_false {
+              let f = compile_query_expr_3vl_sql(
+                fallback,
+                table_alias,
+                col_types,
+                param_slots,
+                join_chains,
+                join_entities,
+                attach_witnesses,
+                is_filter_context,
+                visible_or_conds~,
+                join_visible_or_conds~,
+                fk_targets~,
+                subject_entities~,
+                alloc~,
+                root_vo_env~,
+                join_vo_envs~,
+              )
+              "(\{f})"
+            } else if conds.length() == 0 {
+              let c = compile_query_expr_3vl_sql(
+                col_expr,
+                table_alias,
+                col_types,
+                param_slots,
+                join_chains,
+                join_entities,
+                attach_witnesses,
+                is_filter_context,
+                visible_or_conds~,
+                join_visible_or_conds~,
+                fk_targets~,
+                subject_entities~,
+                alloc~,
+                root_vo_env~,
+                join_vo_envs~,
+              )
+              "(\{c})"
+            } else {
+              let c = compile_query_expr_3vl_sql(
+                col_expr,
+                table_alias,
+                col_types,
+                param_slots,
+                join_chains,
+                join_entities,
+                attach_witnesses,
+                is_filter_context,
+                visible_or_conds~,
+                join_visible_or_conds~,
+                fk_targets~,
+                subject_entities~,
+                alloc~,
+                root_vo_env~,
+                join_vo_envs~,
+              )
+              let f = compile_query_expr_3vl_sql(
+                fallback,
+                table_alias,
+                col_types,
+                param_slots,
+                join_chains,
+                join_entities,
+                attach_witnesses,
+                is_filter_context,
+                visible_or_conds~,
+                join_visible_or_conds~,
+                fk_targets~,
+                subject_entities~,
+                alloc~,
+                root_vo_env~,
+                join_vo_envs~,
+              )
+              let cbuf = StringBuilder()
+              for i = 0; i < conds.length(); i = i + 1 {
+                if i > 0 {
+                  cbuf.write_string(" AND ")
+                }
+                cbuf.write_string(conds[i])
+              }
+              "(CASE WHEN (\{cbuf.to_string()}) IS TRUE THEN (\{c}) ELSE (\{f}) END)"
+            }
+          }
         }
       }
       if attach_witnesses && is_filter_context {
@@ -1505,6 +1946,11 @@ fn compile_query_expr_3vl_sql(
             true,
             visible_or_conds~,
             join_visible_or_conds~,
+            fk_targets~,
+            subject_entities~,
+            alloc~,
+            root_vo_env~,
+            join_vo_envs~,
           ),
         )
       } else {
@@ -1530,6 +1976,11 @@ fn compile_query_expr_3vl_sql(
             is_filter_context,
             visible_or_conds~,
             join_visible_or_conds~,
+            fk_targets~,
+            subject_entities~,
+            alloc~,
+            root_vo_env~,
+            join_vo_envs~,
           )
           let rs = compile_query_expr_3vl_sql(
             r,
@@ -1542,6 +1993,11 @@ fn compile_query_expr_3vl_sql(
             is_filter_context,
             visible_or_conds~,
             join_visible_or_conds~,
+            fk_targets~,
+            subject_entities~,
+            alloc~,
+            root_vo_env~,
+            join_vo_envs~,
           )
           let is_ord = match op {
             @ontology.BinaryOp::Lt
@@ -1584,6 +2040,11 @@ fn compile_query_expr_3vl_sql(
             is_filter_context,
             visible_or_conds~,
             join_visible_or_conds~,
+            fk_targets~,
+            subject_entities~,
+            alloc~,
+            root_vo_env~,
+            join_vo_envs~,
           )
           let rs = compile_query_expr_3vl_sql(
             r,
@@ -1596,6 +2057,11 @@ fn compile_query_expr_3vl_sql(
             is_filter_context,
             visible_or_conds~,
             join_visible_or_conds~,
+            fk_targets~,
+            subject_entities~,
+            alloc~,
+            root_vo_env~,
+            join_vo_envs~,
           )
           let base = match op {
             @ontology.BinaryOp::Coalesce => "COALESCE((\{ls}), (\{rs}))"
@@ -1616,6 +2082,11 @@ fn compile_query_expr_3vl_sql(
                 is_filter_context,
                 visible_or_conds~,
                 join_visible_or_conds~,
+                fk_targets~,
+                subject_entities~,
+                alloc~,
+                root_vo_env~,
+                join_vo_envs~,
               ),
             )
           } else {
@@ -1638,6 +2109,11 @@ fn compile_query_expr_3vl_sql(
             is_filter_context,
             visible_or_conds~,
             join_visible_or_conds~,
+            fk_targets~,
+            subject_entities~,
+            alloc~,
+            root_vo_env~,
+            join_vo_envs~,
           )
           let rs = compile_query_expr_3vl_sql(
             r,
@@ -1650,6 +2126,11 @@ fn compile_query_expr_3vl_sql(
             is_filter_context,
             visible_or_conds~,
             join_visible_or_conds~,
+            fk_targets~,
+            subject_entities~,
+            alloc~,
+            root_vo_env~,
+            join_vo_envs~,
           )
           match op {
             @ontology.BinaryOp::Add =>
@@ -1710,6 +2191,11 @@ fn compile_query_expr_3vl_sql(
         is_filter_context,
         visible_or_conds~,
         join_visible_or_conds~,
+        fk_targets~,
+        subject_entities~,
+        alloc~,
+        root_vo_env~,
+        join_vo_envs~,
       )
       let rs = compile_query_expr_3vl_sql(
         rhs,
@@ -1722,6 +2208,11 @@ fn compile_query_expr_3vl_sql(
         is_filter_context,
         visible_or_conds~,
         join_visible_or_conds~,
+        fk_targets~,
+        subject_entities~,
+        alloc~,
+        root_vo_env~,
+        join_vo_envs~,
       )
       compile_expr_round_div_sql(ls, rs, rounding, out_scale)
     }
@@ -1747,6 +2238,11 @@ fn compile_query_expr_3vl_sql(
             is_filter_context,
             visible_or_conds~,
             join_visible_or_conds~,
+            fk_targets~,
+            subject_entities~,
+            alloc~,
+            root_vo_env~,
+            join_vo_envs~,
           )
           buf.write_string(quote_pg_literal(k))
           buf.write_string("::text, ")
@@ -1767,6 +2263,11 @@ fn compile_query_expr_3vl_sql(
               is_filter_context,
               visible_or_conds~,
               join_visible_or_conds~,
+              fk_targets~,
+              subject_entities~,
+              alloc~,
+              root_vo_env~,
+              join_vo_envs~,
             ),
           )
         } else {
@@ -1785,8 +2286,15 @@ fn compile_query_expr_3vl_sql(
         is_filter_context,
         visible_or_conds~,
         join_visible_or_conds~,
+        fk_targets~,
+        subject_entities~,
+        alloc~,
+        root_vo_env~,
+        join_vo_envs~,
       )
-      let slot = param_slots.get(param).unwrap_or("NULL::text[]")
+      let slot = resolve_user_param_slot(
+        alloc, param_slots, param, "NULL::text[]",
+      )
       let base = "((\{es}) = ANY(\{slot}))"
       if attach_witnesses {
         wrap_join_witness_3vl(
@@ -1801,6 +2309,11 @@ fn compile_query_expr_3vl_sql(
             is_filter_context,
             visible_or_conds~,
             join_visible_or_conds~,
+            fk_targets~,
+            subject_entities~,
+            alloc~,
+            root_vo_env~,
+            join_vo_envs~,
           ),
         )
       } else {
@@ -1819,8 +2332,15 @@ fn compile_query_expr_3vl_sql(
         is_filter_context,
         visible_or_conds~,
         join_visible_or_conds~,
+        fk_targets~,
+        subject_entities~,
+        alloc~,
+        root_vo_env~,
+        join_vo_envs~,
       )
-      let slot = param_slots.get(param).unwrap_or("NULL::text[]")
+      let slot = resolve_user_param_slot(
+        alloc, param_slots, param, "NULL::text[]",
+      )
       let base = "((\{es}) <> ALL(\{slot}))"
       if attach_witnesses {
         wrap_join_witness_3vl(
@@ -1835,6 +2355,11 @@ fn compile_query_expr_3vl_sql(
             is_filter_context,
             visible_or_conds~,
             join_visible_or_conds~,
+            fk_targets~,
+            subject_entities~,
+            alloc~,
+            root_vo_env~,
+            join_vo_envs~,
           ),
         )
       } else {
@@ -1853,6 +2378,11 @@ fn compile_query_expr_3vl_sql(
         is_filter_context,
         visible_or_conds~,
         join_visible_or_conds~,
+        fk_targets~,
+        subject_entities~,
+        alloc~,
+        root_vo_env~,
+        join_vo_envs~,
       )
       let ps = compile_query_expr_3vl_sql(
         prefix,
@@ -1865,6 +2395,11 @@ fn compile_query_expr_3vl_sql(
         is_filter_context,
         visible_or_conds~,
         join_visible_or_conds~,
+        fk_targets~,
+        subject_entities~,
+        alloc~,
+        root_vo_env~,
+        join_vo_envs~,
       )
       let base = "starts_with((\{es})::text, (\{ps})::text)"
       if attach_witnesses {
@@ -1880,6 +2415,11 @@ fn compile_query_expr_3vl_sql(
             is_filter_context,
             visible_or_conds~,
             join_visible_or_conds~,
+            fk_targets~,
+            subject_entities~,
+            alloc~,
+            root_vo_env~,
+            join_vo_envs~,
           ),
         )
       } else {
@@ -1911,6 +2451,11 @@ fn compile_query_predicate_sql(
   attach_witnesses : Bool,
   visible_or_conds~ : Map[@ontology.ColRef, String] = Map([]),
   join_visible_or_conds~ : Map[(String, String), String] = Map([]),
+  fk_targets~ : Map[@ontology.ColRef, String] = Map([]),
+  subject_entities~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
+  alloc~ : QuerySlotAlloc? = None,
+  root_vo_env~ : LazyVisibleOrEntityEnv? = None,
+  join_vo_envs~ : Map[String, LazyVisibleOrEntityEnv] = Map([]),
 ) -> String {
   compile_query_expr_3vl_sql(
     expr,
@@ -1923,6 +2468,11 @@ fn compile_query_predicate_sql(
     true,
     visible_or_conds~,
     join_visible_or_conds~,
+    fk_targets~,
+    subject_entities~,
+    alloc~,
+    root_vo_env~,
+    join_vo_envs~,
   )
 }
 
@@ -2074,6 +2624,229 @@ fn compile_is_live_exists_sql(
 }
 
 ///|
+fn compile_policy_expr_sql_impl(
+  pol : @ontology.PolicyExpr,
+  table_alias~ : String = "t",
+  col_types~ : Map[@ontology.ColRef, @ontology.ColumnValueType] = Map([]),
+  param_slots~ : Map[String, String] = Map([]),
+  join_chains~ : Map[String, Array[String]] = Map([]),
+  join_entities~ : Map[String, String] = Map([]),
+  fk_targets~ : Map[@ontology.ColRef, String] = Map([]),
+  subject_entities~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
+  onlyby_param_map~ : Map[String, String] = Map([]),
+  strict_onlyby_map~ : Bool = false,
+  alloc~ : QuerySlotAlloc? = None,
+) -> String {
+  match pol {
+    @ontology.PolicyExpr::AllowAll => "TRUE"
+    @ontology.PolicyExpr::DenyAll => "FALSE"
+    @ontology.PolicyExpr::Predicate(expr) =>
+      compile_query_predicate_sql(
+        expr,
+        table_alias,
+        col_types,
+        param_slots,
+        join_chains,
+        join_entities,
+        true,
+        fk_targets~,
+        subject_entities~,
+        alloc~,
+      )
+    @ontology.PolicyExpr::OnlyBy(col~) => {
+      let resolved_param : String? = match onlyby_param_map.get(col) {
+        Some(p) => Some(p)
+        None => if strict_onlyby_map { None } else { Some(col) }
+      }
+      match resolved_param {
+        Some(pname) => {
+          let slot_opt : String? = match alloc {
+            Some(a) =>
+              if pname == "__caller_id" {
+                Some(a.alloc_caller_id())
+              } else {
+                Some(a.alloc_user_param(pname))
+              }
+            None => param_slots.get(pname)
+          }
+          match slot_opt {
+            Some(slot) => "(\{qual_col(table_alias, col)} = \{slot})"
+            None => "NULL::boolean"
+          }
+        }
+        None => "NULL::boolean"
+      }
+    }
+    @ontology.PolicyExpr::OnlyToExclude => "NULL::boolean"
+    @ontology.PolicyExpr::And(a, b) => {
+      let sa = compile_policy_expr_sql_impl(
+        a,
+        table_alias~,
+        col_types~,
+        param_slots~,
+        join_chains~,
+        join_entities~,
+        fk_targets~,
+        subject_entities~,
+        onlyby_param_map~,
+        strict_onlyby_map~,
+        alloc~,
+      )
+      let sb = compile_policy_expr_sql_impl(
+        b,
+        table_alias~,
+        col_types~,
+        param_slots~,
+        join_chains~,
+        join_entities~,
+        fk_targets~,
+        subject_entities~,
+        onlyby_param_map~,
+        strict_onlyby_map~,
+        alloc~,
+      )
+      "((\{sa}) AND (\{sb}))"
+    }
+    @ontology.PolicyExpr::Or(a, b) => {
+      let sa = compile_policy_expr_sql_impl(
+        a,
+        table_alias~,
+        col_types~,
+        param_slots~,
+        join_chains~,
+        join_entities~,
+        fk_targets~,
+        subject_entities~,
+        onlyby_param_map~,
+        strict_onlyby_map~,
+        alloc~,
+      )
+      let sb = compile_policy_expr_sql_impl(
+        b,
+        table_alias~,
+        col_types~,
+        param_slots~,
+        join_chains~,
+        join_entities~,
+        fk_targets~,
+        subject_entities~,
+        onlyby_param_map~,
+        strict_onlyby_map~,
+        alloc~,
+      )
+      "((\{sa}) OR (\{sb}))"
+    }
+    @ontology.PolicyExpr::Not(inner) => {
+      let si = compile_policy_expr_sql_impl(
+        inner,
+        table_alias~,
+        col_types~,
+        param_slots~,
+        join_chains~,
+        join_entities~,
+        fk_targets~,
+        subject_entities~,
+        onlyby_param_map~,
+        strict_onlyby_map~,
+        alloc~,
+      )
+      "(NOT (\{si}))"
+    }
+    @ontology.PolicyExpr::Has(entity~, predicate~) => {
+      let tbl = quote_pg_ident(entity)
+      let inner = compile_policy_expr_sql_impl(
+        predicate,
+        table_alias="_hp",
+        col_types~,
+        param_slots~,
+        fk_targets~,
+        subject_entities~,
+        onlyby_param_map~,
+        strict_onlyby_map~,
+        alloc~,
+      )
+      let exists_sql = "EXISTS (SELECT 1 FROM \{tbl} AS _hp WHERE (\{inner}) IS TRUE)"
+      if policy_expr_references_caller(
+          predicate,
+          onlyby_param_map~,
+          strict_onlyby_map~,
+        ) {
+        match resolve_caller_id_slot(alloc, param_slots) {
+          Some(caller_slot) =>
+            "(CASE WHEN \{exists_sql} THEN TRUE WHEN (\{caller_slot}) IS NULL THEN NULL::boolean ELSE FALSE END)"
+          None => "(CASE WHEN \{exists_sql} THEN TRUE ELSE NULL::boolean END)"
+        }
+      } else {
+        exists_sql
+      }
+    }
+    @ontology.PolicyExpr::IsLive(subject_expr~, ..) =>
+      match subject_expr {
+        @ontology.Expr::TargetCol(entity~, col~) =>
+          match fk_targets.get(@ontology.ColRef::new(entity, col)) {
+            Some(tgt_ent) => {
+              let s = compile_query_expr_3vl_sql(
+                subject_expr,
+                table_alias,
+                col_types,
+                param_slots,
+                join_chains,
+                join_entities,
+                false,
+                false,
+                fk_targets~,
+                subject_entities~,
+                alloc~,
+              )
+              compile_is_live_exists_sql(
+                tgt_ent,
+                s,
+                None,
+                ReadOnlyArray::from_array([]),
+              )
+            }
+            None => "NULL::boolean"
+          }
+        @ontology.Expr::CallerId =>
+          // `DEF-C40-04` + Plan 2A: Fail-Closed (`NULL::boolean` so `NOT(IsLive)` stays UNKNOWN)
+          if subject_entities.length() == 1 {
+            let s = resolve_caller_id_slot(alloc, param_slots).unwrap_or("NULL")
+            compile_is_live_exists_sql(
+              subject_entities[0],
+              s,
+              None,
+              ReadOnlyArray::from_array([]),
+            )
+          } else {
+            "NULL::boolean"
+          }
+        _ => "NULL::boolean"
+      }
+    @ontology.PolicyExpr::IsLiveEntity(
+      subject_entity~,
+      subject_expr~,
+      live_col~,
+      live_states~,
+    ) => {
+      let s = compile_query_expr_3vl_sql(
+        subject_expr,
+        table_alias,
+        col_types,
+        param_slots,
+        join_chains,
+        join_entities,
+        false,
+        false,
+        fk_targets~,
+        subject_entities~,
+        alloc~,
+      )
+      compile_is_live_exists_sql(subject_entity, s, live_col, live_states)
+    }
+  }
+}
+
+///|
 /// Compiles a closed `@ontology.PolicyExpr` to a Kleene 3VL PostgreSQL 18 SQL
 /// boolean expression (`TRUE` / `FALSE` / `NULL::boolean`).
 ///
@@ -2096,173 +2869,18 @@ pub fn compile_policy_expr_sql(
   onlyby_param_map~ : Map[String, String] = Map([]),
   strict_onlyby_map~ : Bool = false,
 ) -> String {
-  match pol {
-    @ontology.PolicyExpr::AllowAll => "TRUE"
-    @ontology.PolicyExpr::DenyAll => "FALSE"
-    @ontology.PolicyExpr::Predicate(expr) =>
-      compile_query_predicate_sql(
-        expr, table_alias, col_types, param_slots, join_chains, join_entities, true,
-      )
-    @ontology.PolicyExpr::OnlyBy(col~) => {
-      let resolved_param : String? = match onlyby_param_map.get(col) {
-        Some(p) => Some(p)
-        None => if strict_onlyby_map { None } else { Some(col) }
-      }
-      match resolved_param {
-        Some(pname) =>
-          match param_slots.get(pname) {
-            Some(slot) => "(\{qual_col(table_alias, col)} = \{slot})"
-            None => "NULL::boolean"
-          }
-        None => "NULL::boolean"
-      }
-    }
-    @ontology.PolicyExpr::OnlyToExclude => "NULL::boolean"
-    @ontology.PolicyExpr::And(a, b) => {
-      let sa = compile_policy_expr_sql(
-        a,
-        table_alias~,
-        col_types~,
-        param_slots~,
-        join_chains~,
-        join_entities~,
-        fk_targets~,
-        subject_entities~,
-        onlyby_param_map~,
-        strict_onlyby_map~,
-      )
-      let sb = compile_policy_expr_sql(
-        b,
-        table_alias~,
-        col_types~,
-        param_slots~,
-        join_chains~,
-        join_entities~,
-        fk_targets~,
-        subject_entities~,
-        onlyby_param_map~,
-        strict_onlyby_map~,
-      )
-      "((\{sa}) AND (\{sb}))"
-    }
-    @ontology.PolicyExpr::Or(a, b) => {
-      let sa = compile_policy_expr_sql(
-        a,
-        table_alias~,
-        col_types~,
-        param_slots~,
-        join_chains~,
-        join_entities~,
-        fk_targets~,
-        subject_entities~,
-        onlyby_param_map~,
-        strict_onlyby_map~,
-      )
-      let sb = compile_policy_expr_sql(
-        b,
-        table_alias~,
-        col_types~,
-        param_slots~,
-        join_chains~,
-        join_entities~,
-        fk_targets~,
-        subject_entities~,
-        onlyby_param_map~,
-        strict_onlyby_map~,
-      )
-      "((\{sa}) OR (\{sb}))"
-    }
-    @ontology.PolicyExpr::Not(inner) => {
-      let si = compile_policy_expr_sql(
-        inner,
-        table_alias~,
-        col_types~,
-        param_slots~,
-        join_chains~,
-        join_entities~,
-        fk_targets~,
-        subject_entities~,
-        onlyby_param_map~,
-        strict_onlyby_map~,
-      )
-      "(NOT (\{si}))"
-    }
-    @ontology.PolicyExpr::Has(entity~, predicate~) => {
-      let tbl = quote_pg_ident(entity)
-      let inner = compile_policy_expr_sql(
-        predicate,
-        table_alias="_hp",
-        col_types~,
-        param_slots~,
-        fk_targets~,
-        subject_entities~,
-        onlyby_param_map~,
-        strict_onlyby_map~,
-      )
-      let exists_sql = "EXISTS (SELECT 1 FROM \{tbl} AS _hp WHERE (\{inner}) IS TRUE)"
-      if policy_expr_references_caller(
-          predicate,
-          onlyby_param_map~,
-          strict_onlyby_map~,
-        ) {
-        match param_slots.get("__caller_id") {
-          Some(caller_slot) =>
-            "(CASE WHEN \{exists_sql} THEN TRUE WHEN (\{caller_slot}) IS NULL THEN NULL::boolean ELSE FALSE END)"
-          None => "(CASE WHEN \{exists_sql} THEN TRUE ELSE NULL::boolean END)"
-        }
-      } else {
-        exists_sql
-      }
-    }
-    @ontology.PolicyExpr::IsLive(subject_expr~, ..) => {
-      let s = compile_expr_sql(
-        subject_expr,
-        table_alias~,
-        col_types~,
-        param_slots~,
-      )
-      match subject_expr {
-        @ontology.Expr::TargetCol(entity~, col~) =>
-          match fk_targets.get(@ontology.ColRef::new(entity, col)) {
-            Some(tgt_ent) =>
-              compile_is_live_exists_sql(
-                tgt_ent,
-                s,
-                None,
-                ReadOnlyArray::from_array([]),
-              )
-            None => "NULL::boolean"
-          }
-        @ontology.Expr::CallerId =>
-          // `DEF-C40-04` + Plan 2A: Fail-Closed (`NULL::boolean` so `NOT(IsLive)` stays UNKNOWN)
-          if subject_entities.length() == 1 {
-            compile_is_live_exists_sql(
-              subject_entities[0],
-              s,
-              None,
-              ReadOnlyArray::from_array([]),
-            )
-          } else {
-            "NULL::boolean"
-          }
-        _ => "NULL::boolean"
-      }
-    }
-    @ontology.PolicyExpr::IsLiveEntity(
-      subject_entity~,
-      subject_expr~,
-      live_col~,
-      live_states~,
-    ) => {
-      let s = compile_expr_sql(
-        subject_expr,
-        table_alias~,
-        col_types~,
-        param_slots~,
-      )
-      compile_is_live_exists_sql(subject_entity, s, live_col, live_states)
-    }
-  }
+  compile_policy_expr_sql_impl(
+    pol,
+    table_alias~,
+    col_types~,
+    param_slots~,
+    join_chains~,
+    join_entities~,
+    fk_targets~,
+    subject_entities~,
+    onlyby_param_map~,
+    strict_onlyby_map~,
+  )
 }
 
 ///|
@@ -2412,286 +3030,216 @@ fn classify_entity_visible_or_cols(
 }
 
 ///|
-fn expr_has_join_col(expr : @ontology.Expr) -> Bool {
-  let seen : Map[String, Bool] = Map([])
-  let out : Array[String] = []
-  collect_join_aliases_in_expr(expr, seen, out)
-  out.length() > 0
+/// Pure-value lazy per-entity `VisibleOr` policy environment (zero closures, zero Perceus cycles).
+/// Classifies every non-Secret column statically with zero slot allocation and compiles
+/// `OnlyToExclude` / granting column policies strictly on demand when an active `VisibleOr`
+/// actually emits a `CASE WHEN` guard into the final SQL.
+priv struct LazyVisibleOrEntityEnv {
+  entity : String
+  table_alias : String
+  col_status : Map[String, VisibleOrColStatus]
+  excl_policies : Array[@ontology.PolicySpec]
+  onlyby_param_map : Map[String, String]
+  strict_onlyby_map : Bool
+  compiled_cache : Map[String, String]
+  mut excl_compiled : Array[String]?
 }
 
 ///|
-/// Mirrors `compile_query_expr_3vl_sql`'s `VisibleOr` evaluation (including single-node
-/// `forced_false` and `conds.length() == 0` short-circuits) to collect ONLY the `(entity, col)`
-/// and `(join_alias, col)` entries whose `visible_or_conds` / `join_visible_or_conds` SQL
-/// expressions will actually be emitted into the final query SQL.
-fn collect_active_visible_or_cols(
-  expr : @ontology.Expr,
-  root_entity : String,
-  root_status : Map[String, VisibleOrColStatus],
-  join_statuses : Map[String, Map[String, VisibleOrColStatus]],
-  is_filter_context : Bool,
-  out_root_cols : Map[String, Bool],
-  out_join_cols : Map[(String, String), Bool],
-) -> Unit {
-  match expr {
-    @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
-      let ref_cols : Array[@ontology.ColRef] = []
-      let ref_joins : Array[(String, String)] = []
-      collect_visible_or_refs(col_expr, ref_cols, ref_joins)
-      if ref_cols.length() == 0 && ref_joins.length() == 0 {
-        collect_active_visible_or_cols(
-          col_expr, root_entity, root_status, join_statuses, is_filter_context, out_root_cols,
-          out_join_cols,
-        )
-      } else {
-        let mut forced_false = false
-        let mut has_conds = false
-        for cr in ref_cols {
-          let st_opt = if cr.entity == root_entity {
-            root_status.get(cr.col)
-          } else {
-            None
-          }
-          match st_opt {
-            Some(VisibleOrColStatus::AlwaysTrue) => ()
-            Some(VisibleOrColStatus::AlwaysFalse) | None => forced_false = true
-            Some(VisibleOrColStatus::ExclOnly)
-            | Some(VisibleOrColStatus::PositivePolicies(_)) => has_conds = true
-          }
-        }
-        for jr in ref_joins {
-          // `compile_query_expr_3vl_sql` always pushes `("j"."id" IS NOT NULL)` into `conds`.
-          has_conds = true
-          let st_opt = match join_statuses.get(jr.0) {
-            Some(jm) => jm.get(jr.1)
-            None => None
-          }
-          match st_opt {
-            Some(VisibleOrColStatus::AlwaysTrue) => ()
-            Some(VisibleOrColStatus::AlwaysFalse) | None => forced_false = true
-            Some(VisibleOrColStatus::ExclOnly)
-            | Some(VisibleOrColStatus::PositivePolicies(_)) => has_conds = true
-          }
-        }
-        if forced_false {
-          collect_active_visible_or_cols(
-            fallback, root_entity, root_status, join_statuses, is_filter_context,
-            out_root_cols, out_join_cols,
-          )
-          if is_filter_context && expr_has_join_col(col_expr) {
-            collect_active_visible_or_in_witness(
-              col_expr, root_entity, root_status, join_statuses, out_root_cols, out_join_cols,
-            )
-          }
-        } else if !has_conds {
-          collect_active_visible_or_cols(
-            col_expr, root_entity, root_status, join_statuses, is_filter_context,
-            out_root_cols, out_join_cols,
-          )
-        } else {
-          for cr in ref_cols {
-            if cr.entity == root_entity {
-              out_root_cols[cr.col] = true
-            }
-          }
-          for jr in ref_joins {
-            out_join_cols[jr] = true
-          }
-          collect_active_visible_or_cols(
-            col_expr, root_entity, root_status, join_statuses, is_filter_context,
-            out_root_cols, out_join_cols,
-          )
-          collect_active_visible_or_cols(
-            fallback, root_entity, root_status, join_statuses, is_filter_context,
-            out_root_cols, out_join_cols,
-          )
-        }
-      }
+fn LazyVisibleOrEntityEnv::new(
+  entity : String,
+  policies : ReadOnlyArray[@ontology.PolicySpec],
+  entity_spec : @ontology.EntitySpec?,
+  table_alias : String,
+  onlyby_param_map~ : Map[String, String] = Map([]),
+  strict_onlyby_map~ : Bool = false,
+) -> LazyVisibleOrEntityEnv {
+  let col_status = classify_entity_visible_or_cols(policies, entity_spec)
+  let excl_policies : Array[@ontology.PolicySpec] = []
+  for pol in policies {
+    match pol.mode {
+      @ontology.PolicyMode::OnlyToExclude => excl_policies.push(pol)
+      _ => ()
     }
-    @ontology.Expr::EntityCol(row_id_expr~, ..) =>
-      collect_active_visible_or_cols(
-        row_id_expr, root_entity, root_status, join_statuses, is_filter_context,
-        out_root_cols, out_join_cols,
-      )
-    @ontology.Expr::Unary(_, inner) =>
-      collect_active_visible_or_cols(
-        inner, root_entity, root_status, join_statuses, is_filter_context, out_root_cols,
-        out_join_cols,
-      )
-    @ontology.Expr::Binary(_, l, r) => {
-      collect_active_visible_or_cols(
-        l, root_entity, root_status, join_statuses, is_filter_context, out_root_cols,
-        out_join_cols,
-      )
-      collect_active_visible_or_cols(
-        r, root_entity, root_status, join_statuses, is_filter_context, out_root_cols,
-        out_join_cols,
-      )
-    }
-    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
-      collect_active_visible_or_cols(
-        cond, root_entity, root_status, join_statuses, is_filter_context, out_root_cols,
-        out_join_cols,
-      )
-      collect_active_visible_or_cols(
-        then_expr, root_entity, root_status, join_statuses, is_filter_context, out_root_cols,
-        out_join_cols,
-      )
-      collect_active_visible_or_cols(
-        else_expr, root_entity, root_status, join_statuses, is_filter_context, out_root_cols,
-        out_join_cols,
-      )
-    }
-    @ontology.Expr::RoundDiv(lhs~, rhs~, ..) => {
-      collect_active_visible_or_cols(
-        lhs, root_entity, root_status, join_statuses, is_filter_context, out_root_cols,
-        out_join_cols,
-      )
-      collect_active_visible_or_cols(
-        rhs, root_entity, root_status, join_statuses, is_filter_context, out_root_cols,
-        out_join_cols,
-      )
-    }
-    @ontology.Expr::JsonObject(fields~) =>
-      for pair in fields {
-        collect_active_visible_or_cols(
-          pair.1,
-          root_entity,
-          root_status,
-          join_statuses,
-          is_filter_context,
-          out_root_cols,
-          out_join_cols,
-        )
-      }
-    @ontology.Expr::InParam(expr=inner, ..)
-    | @ontology.Expr::NotInParam(expr=inner, ..) =>
-      collect_active_visible_or_cols(
-        inner, root_entity, root_status, join_statuses, is_filter_context, out_root_cols,
-        out_join_cols,
-      )
-    @ontology.Expr::StartsWith(expr=inner, prefix~) => {
-      collect_active_visible_or_cols(
-        inner, root_entity, root_status, join_statuses, is_filter_context, out_root_cols,
-        out_join_cols,
-      )
-      collect_active_visible_or_cols(
-        prefix, root_entity, root_status, join_statuses, is_filter_context, out_root_cols,
-        out_join_cols,
-      )
-    }
-    _ => ()
+  }
+  {
+    entity,
+    table_alias,
+    col_status,
+    excl_policies,
+    onlyby_param_map,
+    strict_onlyby_map,
+    compiled_cache: Map([]),
+    excl_compiled: None,
   }
 }
 
 ///|
-/// Mirrors `build_branch_aware_join_witness_sql` for the rare case where a `forced_false`
-/// `VisibleOr` in filter context wraps a join-referencing `And`/`Or`/`Coalesce`/`IfElse`
-/// that contains a nested `VisibleOr`.
-fn collect_active_visible_or_in_witness(
-  expr : @ontology.Expr,
-  root_entity : String,
-  root_status : Map[String, VisibleOrColStatus],
-  join_statuses : Map[String, Map[String, VisibleOrColStatus]],
-  out_root_cols : Map[String, Bool],
-  out_join_cols : Map[(String, String), Bool],
-) -> Unit {
-  match expr {
-    @ontology.Expr::Binary(@ontology.BinaryOp::And, l, r)
-    | @ontology.Expr::Binary(@ontology.BinaryOp::Or, l, r) => {
-      let hl = expr_has_join_col(l)
-      let hr = expr_has_join_col(r)
-      if hl {
-        collect_active_visible_or_in_witness(
-          l, root_entity, root_status, join_statuses, out_root_cols, out_join_cols,
+fn LazyVisibleOrEntityEnv::peek_status(
+  self : LazyVisibleOrEntityEnv,
+  col : String,
+) -> VisibleOrColStatus {
+  self.col_status.get(col).unwrap_or(VisibleOrColStatus::AlwaysFalse)
+}
+
+///|
+fn LazyVisibleOrEntityEnv::compile_excl_parts(
+  self : LazyVisibleOrEntityEnv,
+  col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
+  param_slots : Map[String, String],
+  fk_targets : Map[@ontology.ColRef, String],
+  subject_entities : ReadOnlyArray[String],
+  alloc : QuerySlotAlloc?,
+) -> Array[String] {
+  match self.excl_compiled {
+    Some(parts) => parts
+    None => {
+      let parts : Array[String] = []
+      for pol in self.excl_policies {
+        let ex = compile_policy_expr_sql_impl(
+          pol.predicate,
+          table_alias=self.table_alias,
+          col_types~,
+          param_slots~,
+          fk_targets~,
+          subject_entities~,
+          onlyby_param_map=self.onlyby_param_map,
+          strict_onlyby_map=self.strict_onlyby_map,
+          alloc~,
         )
+        parts.push("(NOT COALESCE((\{ex}), FALSE))")
       }
-      if hr {
-        collect_active_visible_or_in_witness(
-          r, root_entity, root_status, join_statuses, out_root_cols, out_join_cols,
-        )
-      }
-      if !hl && hr {
-        collect_active_visible_or_cols(
-          l, root_entity, root_status, join_statuses, true, out_root_cols, out_join_cols,
-        )
-      } else if hl && !hr {
-        collect_active_visible_or_cols(
-          r, root_entity, root_status, join_statuses, true, out_root_cols, out_join_cols,
-        )
-      }
+      self.excl_compiled = Some(parts)
+      parts
     }
-    @ontology.Expr::Binary(@ontology.BinaryOp::Coalesce, l, r) => {
-      let hl = expr_has_join_col(l)
-      let hr = expr_has_join_col(r)
-      if hl {
-        collect_active_visible_or_in_witness(
-          l, root_entity, root_status, join_statuses, out_root_cols, out_join_cols,
-        )
+  }
+}
+
+///|
+fn LazyVisibleOrEntityEnv::resolve_col_cond(
+  self : LazyVisibleOrEntityEnv,
+  col : String,
+  col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
+  param_slots : Map[String, String],
+  fk_targets : Map[@ontology.ColRef, String],
+  subject_entities : ReadOnlyArray[String],
+  alloc : QuerySlotAlloc?,
+) -> String {
+  match self.compiled_cache.get(col) {
+    Some(cached) => cached
+    None => {
+      let res = match self.peek_status(col) {
+        VisibleOrColStatus::AlwaysFalse => "FALSE"
+        VisibleOrColStatus::AlwaysTrue => "TRUE"
+        VisibleOrColStatus::ExclOnly => {
+          let excl_parts = self.compile_excl_parts(
+            col_types, param_slots, fk_targets, subject_entities, alloc,
+          )
+          if excl_parts.length() == 0 {
+            "TRUE"
+          } else if excl_parts.length() == 1 {
+            excl_parts[0]
+          } else {
+            let abuf = StringBuilder()
+            for i = 0; i < excl_parts.length(); i = i + 1 {
+              if i > 0 {
+                abuf.write_string(" AND ")
+              }
+              abuf.write_string(excl_parts[i])
+            }
+            abuf.to_string()
+          }
+        }
+        VisibleOrColStatus::PositivePolicies(granting) => {
+          let branch_conds : Array[String] = []
+          for pol in granting {
+            match pol.mode {
+              @ontology.PolicyMode::Allow =>
+                branch_conds.push(
+                  compile_policy_expr_sql_impl(
+                    pol.predicate,
+                    table_alias=self.table_alias,
+                    col_types~,
+                    param_slots~,
+                    fk_targets~,
+                    subject_entities~,
+                    onlyby_param_map=self.onlyby_param_map,
+                    strict_onlyby_map=self.strict_onlyby_map,
+                    alloc~,
+                  ),
+                )
+              @ontology.PolicyMode::OnlyBy(col=ob_col) => {
+                let by_eq = compile_policy_expr_sql_impl(
+                  @ontology.PolicyExpr::OnlyBy(col=ob_col),
+                  table_alias=self.table_alias,
+                  col_types~,
+                  param_slots~,
+                  fk_targets~,
+                  subject_entities~,
+                  onlyby_param_map=self.onlyby_param_map,
+                  strict_onlyby_map=self.strict_onlyby_map,
+                  alloc~,
+                )
+                if pol.predicate == @ontology.PolicyExpr::AllowAll {
+                  branch_conds.push(by_eq)
+                } else {
+                  let extra = compile_policy_expr_sql_impl(
+                    pol.predicate,
+                    table_alias=self.table_alias,
+                    col_types~,
+                    param_slots~,
+                    fk_targets~,
+                    subject_entities~,
+                    onlyby_param_map=self.onlyby_param_map,
+                    strict_onlyby_map=self.strict_onlyby_map,
+                    alloc~,
+                  )
+                  branch_conds.push("(\{by_eq} AND \{extra})")
+                }
+              }
+              _ => ()
+            }
+          }
+          let parts : Array[String] = []
+          if branch_conds.length() == 1 {
+            parts.push(branch_conds[0])
+          } else if branch_conds.length() > 1 {
+            let obuf = StringBuilder()
+            obuf.write_char('(')
+            for i = 0; i < branch_conds.length(); i = i + 1 {
+              if i > 0 {
+                obuf.write_string(" OR ")
+              }
+              obuf.write_string(branch_conds[i])
+            }
+            obuf.write_char(')')
+            parts.push(obuf.to_string())
+          }
+          let excl_parts = self.compile_excl_parts(
+            col_types, param_slots, fk_targets, subject_entities, alloc,
+          )
+          for ex in excl_parts {
+            parts.push(ex)
+          }
+          if parts.length() == 0 {
+            "TRUE"
+          } else if parts.length() == 1 {
+            parts[0]
+          } else {
+            let abuf = StringBuilder()
+            for i = 0; i < parts.length(); i = i + 1 {
+              if i > 0 {
+                abuf.write_string(" AND ")
+              }
+              abuf.write_string(parts[i])
+            }
+            abuf.to_string()
+          }
+        }
       }
-      if hr {
-        collect_active_visible_or_in_witness(
-          r, root_entity, root_status, join_statuses, out_root_cols, out_join_cols,
-        )
-        collect_active_visible_or_cols(
-          l, root_entity, root_status, join_statuses, true, out_root_cols, out_join_cols,
-        )
-      }
+      self.compiled_cache[col] = res
+      res
     }
-    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
-      if expr_has_join_col(cond) {
-        collect_active_visible_or_in_witness(
-          cond, root_entity, root_status, join_statuses, out_root_cols, out_join_cols,
-        )
-      }
-      if expr_has_join_col(then_expr) || expr_has_join_col(else_expr) {
-        collect_active_visible_or_cols(
-          cond, root_entity, root_status, join_statuses, true, out_root_cols, out_join_cols,
-        )
-        collect_active_visible_or_in_witness(
-          then_expr, root_entity, root_status, join_statuses, out_root_cols, out_join_cols,
-        )
-        collect_active_visible_or_in_witness(
-          else_expr, root_entity, root_status, join_statuses, out_root_cols, out_join_cols,
-        )
-      }
-    }
-    @ontology.Expr::Unary(_, inner)
-    | @ontology.Expr::InParam(expr=inner, ..)
-    | @ontology.Expr::NotInParam(expr=inner, ..) =>
-      collect_active_visible_or_in_witness(
-        inner, root_entity, root_status, join_statuses, out_root_cols, out_join_cols,
-      )
-    @ontology.Expr::Binary(_, l, r)
-    | @ontology.Expr::RoundDiv(lhs=l, rhs=r, ..)
-    | @ontology.Expr::StartsWith(expr=l, prefix=r) => {
-      collect_active_visible_or_in_witness(
-        l, root_entity, root_status, join_statuses, out_root_cols, out_join_cols,
-      )
-      collect_active_visible_or_in_witness(
-        r, root_entity, root_status, join_statuses, out_root_cols, out_join_cols,
-      )
-    }
-    @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
-      collect_active_visible_or_in_witness(
-        col_expr, root_entity, root_status, join_statuses, out_root_cols, out_join_cols,
-      )
-      collect_active_visible_or_in_witness(
-        fallback, root_entity, root_status, join_statuses, out_root_cols, out_join_cols,
-      )
-    }
-    @ontology.Expr::JsonObject(fields~) =>
-      for pair in fields {
-        collect_active_visible_or_in_witness(
-          pair.1,
-          root_entity,
-          root_status,
-          join_statuses,
-          out_root_cols,
-          out_join_cols,
-        )
-      }
-    _ => ()
   }
 }
 
@@ -2740,46 +3288,7 @@ pub fn effective_where_policies(
 }
 
 ///|
-/// Returns the exact subset of `policies` whose predicates will be emitted into SQL
-/// (union of `effective_where_policies` and ONLY the `Allow`/`OnlyBy` policies actually
-/// emitted by `build_visible_or_conds` for columns in `active_visible_or_cols`).
-fn effective_policies_for_query_slots_by_cols(
-  policies : ReadOnlyArray[@ontology.PolicySpec],
-  col_status : Map[String, VisibleOrColStatus],
-  active_visible_or_cols : Map[String, Bool],
-  is_count_query~ : Bool = false,
-) -> Array[@ontology.PolicySpec] {
-  let eff_where = effective_where_policies(policies, is_count_query~)
-  let out : Array[@ontology.PolicySpec] = []
-  let seen : Map[String, Bool] = Map([])
-  for p in eff_where {
-    out.push(p)
-    seen[p.name] = true
-  }
-  for col_name, _ in active_visible_or_cols {
-    match col_status.get(col_name) {
-      Some(VisibleOrColStatus::PositivePolicies(pols)) =>
-        for p in pols {
-          if !seen.contains(p.name) {
-            out.push(p)
-            seen[p.name] = true
-          }
-        }
-      _ => ()
-    }
-  }
-  out
-}
-
-///|
-/// Compiles all applicable `PolicySpec`s on an entity into a single index-friendly
-/// PostgreSQL `WHERE` predicate (disjunctive `OR` across Allow/OnlyBy policies,
-/// conjunctive `AND NOT COALESCE(..., FALSE)` across `OnlyToExclude` policies).
-/// `PolicyMode::CountOnly` policies ONLY grant visibility when `is_count_query=true`;
-/// on row-returning queries (`is_count_query=false`) they never bypass `Allow`/`OnlyBy`
-/// row restrictions and fail closed (`FALSE`) if no positive row policy grants access.
-/// Shared between read-side `Engine::query`, `LEFT JOIN` pushdown, and write-side `OutcomeSpec::Projected`.
-pub fn compile_entity_policies_sql(
+fn compile_entity_policies_sql_impl(
   policies : ReadOnlyArray[@ontology.PolicySpec],
   table_alias~ : String = "t",
   col_types~ : Map[@ontology.ColRef, @ontology.ColumnValueType] = Map([]),
@@ -2789,21 +3298,40 @@ pub fn compile_entity_policies_sql(
   onlyby_param_map~ : Map[String, String] = Map([]),
   strict_onlyby_map~ : Bool = false,
   is_count_query~ : Bool = false,
+  alloc~ : QuerySlotAlloc? = None,
 ) -> String? {
-  let allow_parts : Array[String] = []
-  let excl_parts : Array[String] = []
+  // Compute positive/unconditional flags from the unfiltered `policies` first (`REV-d0-N01`),
+  // so CountOnly-only entities under `is_count_query=false` still fail closed with `Some("FALSE")`
+  // while never compiling or allocating slots for discarded policy predicates.
   let mut has_positive_policy = false
   let mut has_unconditional_allow = false
-
   for pol in policies {
     match pol.mode {
       @ontology.PolicyMode::Allow => {
         has_positive_policy = true
         if pol.predicate == @ontology.PolicyExpr::AllowAll {
           has_unconditional_allow = true
-        } else {
+        }
+      }
+      @ontology.PolicyMode::OnlyBy(..) => has_positive_policy = true
+      @ontology.PolicyMode::CountOnly => {
+        has_positive_policy = true
+        if is_count_query && pol.predicate == @ontology.PolicyExpr::AllowAll {
+          has_unconditional_allow = true
+        }
+      }
+      @ontology.PolicyMode::OnlyToExclude => ()
+    }
+  }
+
+  let allow_parts : Array[String] = []
+  let excl_parts : Array[String] = []
+  for pol in effective_where_policies(policies, is_count_query~) {
+    match pol.mode {
+      @ontology.PolicyMode::Allow =>
+        if pol.predicate != @ontology.PolicyExpr::AllowAll {
           allow_parts.push(
-            compile_policy_expr_sql(
+            compile_policy_expr_sql_impl(
               pol.predicate,
               table_alias~,
               col_types~,
@@ -2812,13 +3340,12 @@ pub fn compile_entity_policies_sql(
               subject_entities~,
               onlyby_param_map~,
               strict_onlyby_map~,
+              alloc~,
             ),
           )
         }
-      }
       @ontology.PolicyMode::OnlyBy(col~) => {
-        has_positive_policy = true
-        let by_eq = compile_policy_expr_sql(
+        let by_eq = compile_policy_expr_sql_impl(
           @ontology.PolicyExpr::OnlyBy(col~),
           table_alias~,
           col_types~,
@@ -2827,11 +3354,12 @@ pub fn compile_entity_policies_sql(
           subject_entities~,
           onlyby_param_map~,
           strict_onlyby_map~,
+          alloc~,
         )
         if pol.predicate == @ontology.PolicyExpr::AllowAll {
           allow_parts.push(by_eq)
         } else {
-          let extra = compile_policy_expr_sql(
+          let extra = compile_policy_expr_sql_impl(
             pol.predicate,
             table_alias~,
             col_types~,
@@ -2840,12 +3368,13 @@ pub fn compile_entity_policies_sql(
             subject_entities~,
             onlyby_param_map~,
             strict_onlyby_map~,
+            alloc~,
           )
           allow_parts.push("(\{by_eq} AND \{extra})")
         }
       }
       @ontology.PolicyMode::OnlyToExclude => {
-        let ex = compile_policy_expr_sql(
+        let ex = compile_policy_expr_sql_impl(
           pol.predicate,
           table_alias~,
           col_types~,
@@ -2854,30 +3383,26 @@ pub fn compile_entity_policies_sql(
           subject_entities~,
           onlyby_param_map~,
           strict_onlyby_map~,
+          alloc~,
         )
         excl_parts.push("(NOT COALESCE((\{ex}), FALSE))")
       }
-      @ontology.PolicyMode::CountOnly => {
-        has_positive_policy = true
-        if is_count_query {
-          if pol.predicate != @ontology.PolicyExpr::AllowAll {
-            allow_parts.push(
-              compile_policy_expr_sql(
-                pol.predicate,
-                table_alias~,
-                col_types~,
-                param_slots~,
-                fk_targets~,
-                subject_entities~,
-                onlyby_param_map~,
-                strict_onlyby_map~,
-              ),
-            )
-          } else {
-            has_unconditional_allow = true
-          }
+      @ontology.PolicyMode::CountOnly =>
+        if is_count_query && pol.predicate != @ontology.PolicyExpr::AllowAll {
+          allow_parts.push(
+            compile_policy_expr_sql_impl(
+              pol.predicate,
+              table_alias~,
+              col_types~,
+              param_slots~,
+              fk_targets~,
+              subject_entities~,
+              onlyby_param_map~,
+              strict_onlyby_map~,
+              alloc~,
+            ),
+          )
         }
-      }
     }
   }
 
@@ -2920,6 +3445,38 @@ pub fn compile_entity_policies_sql(
 }
 
 ///|
+/// Compiles all applicable `PolicySpec`s on an entity into a single index-friendly
+/// PostgreSQL `WHERE` predicate (disjunctive `OR` across Allow/OnlyBy policies,
+/// conjunctive `AND NOT COALESCE(..., FALSE)` across `OnlyToExclude` policies).
+/// `PolicyMode::CountOnly` policies ONLY grant visibility when `is_count_query=true`;
+/// on row-returning queries (`is_count_query=false`) they never bypass `Allow`/`OnlyBy`
+/// row restrictions and fail closed (`FALSE`) if no positive row policy grants access.
+/// Shared between read-side `Engine::query`, `LEFT JOIN` pushdown, and write-side `OutcomeSpec::Projected`.
+pub fn compile_entity_policies_sql(
+  policies : ReadOnlyArray[@ontology.PolicySpec],
+  table_alias~ : String = "t",
+  col_types~ : Map[@ontology.ColRef, @ontology.ColumnValueType] = Map([]),
+  param_slots~ : Map[String, String] = Map([]),
+  fk_targets~ : Map[@ontology.ColRef, String] = Map([]),
+  subject_entities~ : ReadOnlyArray[String] = ReadOnlyArray::from_array([]),
+  onlyby_param_map~ : Map[String, String] = Map([]),
+  strict_onlyby_map~ : Bool = false,
+  is_count_query~ : Bool = false,
+) -> String? {
+  compile_entity_policies_sql_impl(
+    policies,
+    table_alias~,
+    col_types~,
+    param_slots~,
+    fk_targets~,
+    subject_entities~,
+    onlyby_param_map~,
+    strict_onlyby_map~,
+    is_count_query~,
+  )
+}
+
+///|
 /// Builds `LEFT JOIN` clauses with target-entity row-policy pushdown into each `ON` clause
 /// (`DEF-C40-02`) so unauthorized target rows evaluate to NULL and remain indistinguishable from
 /// absent rows while leaving unrestricted joins and 3VL witnesses untouched.
@@ -2930,6 +3487,7 @@ fn build_left_joins_sql(
   param_slots : Map[String, String],
   fk_targets : Map[@ontology.ColRef, String],
   subject_entities : ReadOnlyArray[String],
+  alloc~ : QuerySlotAlloc? = None,
 ) -> String {
   if joins.length() == 0 {
     return ""
@@ -2954,7 +3512,7 @@ fn build_left_joins_sql(
     }
     if tgt_pols.length() > 0 {
       match
-        compile_entity_policies_sql(
+        compile_entity_policies_sql_impl(
           ReadOnlyArray::from_array(tgt_pols),
           table_alias=to_a,
           col_types~,
@@ -2962,6 +3520,7 @@ fn build_left_joins_sql(
           fk_targets~,
           subject_entities~,
           strict_onlyby_map=true,
+          alloc~,
         ) {
         Some(pol_sql) => buf.write_string(" AND (\{pol_sql})")
         None => ()
@@ -3005,222 +3564,6 @@ fn format_order_col_expr(
 }
 
 ///|
-/// Builds per-column policy authorization predicates for `Expr::VisibleOr(col_expr, fallback)`
-/// (`D-09.2` Q2, `DEF-C41-01`). Explicitly populates EVERY non-Secret column of `entity`
-/// (including `"id"`, `"_version"`, and unrestricted entities without `shows_cols` policies) so
-/// `compile_expr_sql` can enforce strict Fail-Closed semantics for any missing map key.
-fn build_visible_or_conds(
-  entity : String,
-  policies : ReadOnlyArray[@ontology.PolicySpec],
-  entity_spec : @ontology.EntitySpec?,
-  table_alias : String,
-  col_types : Map[@ontology.ColRef, @ontology.ColumnValueType],
-  param_slots : Map[String, String],
-  fk_targets : Map[@ontology.ColRef, String],
-  subject_entities : ReadOnlyArray[String],
-  onlyby_param_map~ : Map[String, String] = Map([]),
-  strict_onlyby_map~ : Bool = false,
-) -> Map[@ontology.ColRef, String] {
-  let out : Map[@ontology.ColRef, String] = Map([])
-  let mut any_shows_restriction = false
-  let mut has_allow_or_onlyby = false
-  let mut has_count_only = false
-  for pol in policies {
-    match pol.mode {
-      @ontology.PolicyMode::Allow | @ontology.PolicyMode::OnlyBy(..) => {
-        has_allow_or_onlyby = true
-        if pol.shows_cols.length() > 0 {
-          any_shows_restriction = true
-        }
-      }
-      @ontology.PolicyMode::CountOnly => {
-        has_count_only = true
-        any_shows_restriction = true
-      }
-      @ontology.PolicyMode::OnlyToExclude => ()
-    }
-  }
-  let excl_parts : Array[String] = []
-  for pol in policies {
-    match pol.mode {
-      @ontology.PolicyMode::OnlyToExclude => {
-        let ex = compile_policy_expr_sql(
-          pol.predicate,
-          table_alias~,
-          col_types~,
-          param_slots~,
-          fk_targets~,
-          subject_entities~,
-          onlyby_param_map~,
-          strict_onlyby_map~,
-        )
-        excl_parts.push("(NOT COALESCE((\{ex}), FALSE))")
-      }
-      _ => ()
-    }
-  }
-  let secret_cols : Map[String, Bool] = Map([])
-  let cols_to_check : Array[String] = ["id", "_version"]
-  match entity_spec {
-    Some(spec) =>
-      for c in spec.columns() {
-        cols_to_check.push(c.name)
-        match c.sensitivity {
-          @ontology.FieldSensitivity::Secret
-          | @ontology.FieldSensitivity::SecretPersonal(..) =>
-            secret_cols[c.name] = true
-          @ontology.FieldSensitivity::Public
-          | @ontology.FieldSensitivity::Personal(..) => ()
-        }
-      }
-    None => ()
-  }
-  if !any_shows_restriction {
-    // No `shows_cols` or `CountOnly` restriction: every non-Secret column is authorized
-    // whenever `OnlyToExclude` exclusions do not exclude the row.
-    let base_ok = if excl_parts.length() == 0 {
-      "TRUE"
-    } else if excl_parts.length() == 1 {
-      excl_parts[0]
-    } else {
-      let abuf = StringBuilder()
-      for i = 0; i < excl_parts.length(); i = i + 1 {
-        if i > 0 {
-          abuf.write_string(" AND ")
-        }
-        abuf.write_string(excl_parts[i])
-      }
-      abuf.to_string()
-    }
-    for col_name in cols_to_check {
-      let cr = @ontology.ColRef::new(entity, col_name)
-      out[cr] = if secret_cols.contains(col_name) { "FALSE" } else { base_ok }
-    }
-    return out
-  }
-  let _ = (has_allow_or_onlyby, has_count_only)
-  for col_name in cols_to_check {
-    let cr = @ontology.ColRef::new(entity, col_name)
-    if secret_cols.contains(col_name) {
-      out[cr] = "FALSE"
-      continue
-    }
-    let branch_conds : Array[String] = []
-    let mut unconditional = false
-    for pol in policies {
-      let grants_col = match pol.mode {
-        @ontology.PolicyMode::Allow | @ontology.PolicyMode::OnlyBy(..) =>
-          if col_name == "id" || pol.shows_cols.length() == 0 {
-            true
-          } else {
-            let mut found = false
-            for sc in pol.shows_cols {
-              if sc == col_name {
-                found = true
-                break
-              }
-            }
-            found
-          }
-        @ontology.PolicyMode::CountOnly | @ontology.PolicyMode::OnlyToExclude =>
-          false
-      }
-      if !grants_col {
-        continue
-      }
-      match pol.mode {
-        @ontology.PolicyMode::Allow =>
-          if pol.predicate == @ontology.PolicyExpr::AllowAll {
-            unconditional = true
-          } else {
-            branch_conds.push(
-              compile_policy_expr_sql(
-                pol.predicate,
-                table_alias~,
-                col_types~,
-                param_slots~,
-                fk_targets~,
-                subject_entities~,
-                onlyby_param_map~,
-                strict_onlyby_map~,
-              ),
-            )
-          }
-        @ontology.PolicyMode::OnlyBy(col~) => {
-          let by_eq = compile_policy_expr_sql(
-            @ontology.PolicyExpr::OnlyBy(col~),
-            table_alias~,
-            col_types~,
-            param_slots~,
-            fk_targets~,
-            subject_entities~,
-            onlyby_param_map~,
-            strict_onlyby_map~,
-          )
-          if pol.predicate == @ontology.PolicyExpr::AllowAll {
-            branch_conds.push(by_eq)
-          } else {
-            let extra = compile_policy_expr_sql(
-              pol.predicate,
-              table_alias~,
-              col_types~,
-              param_slots~,
-              fk_targets~,
-              subject_entities~,
-              onlyby_param_map~,
-              strict_onlyby_map~,
-            )
-            branch_conds.push("(\{by_eq} AND \{extra})")
-          }
-        }
-        @ontology.PolicyMode::CountOnly | @ontology.PolicyMode::OnlyToExclude =>
-          ()
-      }
-    }
-    let cr = @ontology.ColRef::new(entity, col_name)
-    if !unconditional && branch_conds.length() == 0 {
-      out[cr] = "FALSE"
-    } else {
-      let parts : Array[String] = []
-      if !unconditional {
-        if branch_conds.length() == 1 {
-          parts.push(branch_conds[0])
-        } else {
-          let obuf = StringBuilder()
-          obuf.write_char('(')
-          for i = 0; i < branch_conds.length(); i = i + 1 {
-            if i > 0 {
-              obuf.write_string(" OR ")
-            }
-            obuf.write_string(branch_conds[i])
-          }
-          obuf.write_char(')')
-          parts.push(obuf.to_string())
-        }
-      }
-      for ex in excl_parts {
-        parts.push(ex)
-      }
-      if parts.length() == 0 {
-        out[cr] = "TRUE"
-      } else if parts.length() == 1 {
-        out[cr] = parts[0]
-      } else {
-        let abuf = StringBuilder()
-        for i = 0; i < parts.length(); i = i + 1 {
-          if i > 0 {
-            abuf.write_string(" AND ")
-          }
-          abuf.write_string(parts[i])
-        }
-        out[cr] = abuf.to_string()
-      }
-    }
-  }
-  out
-}
-
-///|
 /// Builds the projected output column list (always starting with `"id"` if not already listed
 /// for non-GROUP-BY row queries) and returns `(inner_select_sql, outer_select_sql, output_col_names)`.
 fn build_row_projection_clauses(
@@ -3229,8 +3572,11 @@ fn build_row_projection_clauses(
   param_slots : Map[String, String],
   join_chains : Map[String, Array[String]],
   join_entities : Map[String, String],
-  visible_or_conds : Map[@ontology.ColRef, String],
-  join_visible_or_conds : Map[(String, String), String],
+  fk_targets : Map[@ontology.ColRef, String],
+  subject_entities : ReadOnlyArray[String],
+  alloc : QuerySlotAlloc,
+  root_vo_env : LazyVisibleOrEntityEnv,
+  join_vo_envs : Map[String, LazyVisibleOrEntityEnv],
 ) -> (String, String, Array[String]) {
   let inner_parts : Array[String] = []
   let outer_parts : Array[String] = []
@@ -3290,8 +3636,11 @@ fn build_row_projection_clauses(
         join_entities,
         true,
         false,
-        visible_or_conds~,
-        join_visible_or_conds~,
+        fk_targets~,
+        subject_entities~,
+        alloc=Some(alloc),
+        root_vo_env=Some(root_vo_env),
+        join_vo_envs~,
       )
       inner_parts.push("(\{esql}) AS \{qa}")
       outer_parts.push(qa)
@@ -3324,8 +3673,9 @@ fn compile_rel_filter_sql(
   param_slots : Map[String, String],
   fk_targets : Map[@ontology.ColRef, String],
   subject_entities : ReadOnlyArray[String],
-  root_visible_or_conds : Map[@ontology.ColRef, String],
-  join_visible_or_conds : Map[(String, String), String],
+  alloc : QuerySlotAlloc,
+  root_vo_env : LazyVisibleOrEntityEnv,
+  join_vo_envs : Map[String, LazyVisibleOrEntityEnv],
   join_chains : Map[String, Array[String]],
   join_entities : Map[String, String],
 ) -> String {
@@ -3355,7 +3705,7 @@ fn compile_rel_filter_sql(
     "_rel.\{quote_pg_ident(t_fk)} = t.\{quote_pg_ident(r_ref)}",
   ]
   match
-    compile_entity_policies_sql(
+    compile_entity_policies_sql_impl(
       rel_pols_ro,
       table_alias="_rel",
       col_types~,
@@ -3363,22 +3713,19 @@ fn compile_rel_filter_sql(
       fk_targets~,
       subject_entities~,
       strict_onlyby_map=true,
+      alloc=Some(alloc),
     ) {
     Some(psql) => rel_where.push(psql)
     None => ()
   }
   match pred_opt {
     Some(pred) => {
-      // `DEF-C41-01`: Build real policy-aware `VisibleOr` conditions for `t_ent` on alias `"_rel"`
-      let rel_vo_conds = build_visible_or_conds(
+      // `DEF-C41-01` + `F-02b`: Lazy policy-aware `VisibleOr` environment for `t_ent` on `"_rel"`
+      let rel_vo_env = LazyVisibleOrEntityEnv::new(
         t_ent,
         rel_pols_ro,
         plan.entity(t_ent),
         "_rel",
-        col_types,
-        param_slots,
-        fk_targets,
-        subject_entities,
         strict_onlyby_map=true,
       )
       rel_where.push(
@@ -3390,7 +3737,10 @@ fn compile_rel_filter_sql(
           Map([]),
           Map([]),
           true,
-          visible_or_conds=rel_vo_conds,
+          fk_targets~,
+          subject_entities~,
+          alloc=Some(alloc),
+          root_vo_env=Some(rel_vo_env),
         ),
       )
     }
@@ -3417,8 +3767,11 @@ fn compile_rel_filter_sql(
         join_entities,
         true,
         true,
-        visible_or_conds=root_visible_or_conds,
-        join_visible_or_conds~,
+        fk_targets~,
+        subject_entities~,
+        alloc=Some(alloc),
+        root_vo_env=Some(root_vo_env),
+        join_vo_envs~,
       )
       let cmp_op = match op {
         @ontology.BinaryOp::Eq => "="
@@ -3436,12 +3789,15 @@ fn compile_rel_filter_sql(
 
 ///|
 /// Compiles a read-only `QuerySpec` + `CompiledQueryPlan` into a single parameterized
-/// PostgreSQL 18 `WITH ... SELECT` statement (`D-07.1..2`, `D-09.2` Q1..Q13):
+/// PostgreSQL 18 `WITH ... SELECT` statement (`D-07.1..2`, `D-09.2` Q1..Q13, `F-02b`):
 /// - `ReadQueryGroupBy` when `group_by` or `aggregates` is non-empty
 /// - `ReadQueryNearestExact` (Mode A) or `ReadQueryNearestHnsw` (Mode B) when `nearest` is set
 /// - `ReadQuerySeekCursor` when `cursor_null_mask` is `Some(...)` (pure `AND` `WITH "_seek" AS (... UNION ALL ...)`)
 /// - `ReadQuerySelect` otherwise (with policy pushdown, multi-hop `LEFT JOIN` 3VL witness protection,
 ///   policy-aware `VisibleOr`, related-table `QueryRelFilter`, explicit `ASC NULLS FIRST` / `DESC NULLS LAST` + `"id" COLLATE "C" ASC`).
+///
+/// Parameter slots (`$1..$N`) are allocated strictly lazily at emission time (single source of truth),
+/// guaranteeing that every bound slot appears in the emitted SQL and no out-of-range slot can exist.
 pub fn compile_read_query(
   plan : @plan.CompiledPlan,
   q : @ontology.QuerySpec,
@@ -3472,216 +3828,36 @@ pub fn compile_read_query(
   let is_group_or_agg_query = q.group_by.length() > 0 ||
     q.aggregates.length() > 0
 
-  // Pre-classify column visibility outcomes for root and every joined alias so parameter slot
-  // allocation mirrors `build_visible_or_conds` + `compile_query_expr_3vl_sql` 1-to-1.
-  let root_vo_status = classify_entity_visible_or_cols(
-    cqp.applicable_policies,
-    plan.entity(q.entity),
-  )
-  let hop_pols_by_alias : Map[String, ReadOnlyArray[@ontology.PolicySpec]] = Map([],
-  )
-  let join_vo_statuses : Map[String, Map[String, VisibleOrColStatus]] = Map([])
-  for hop in q.joins {
-    let hop_pols : Array[@ontology.PolicySpec] = []
-    for p in plan.policies() {
-      if p.entity == hop.target_entity {
-        hop_pols.push(p)
+  let effective_nmode : @plan.NearestExecutionMode? = match
+    (q.nearest, cqp.nearest_mode) {
+    (Some(_), Some(@plan.NearestExecutionMode::HnswApprox(..) as nm)) =>
+      if optional_eq_filters.length() > 0 {
+        Some(@plan.NearestExecutionMode::AuthorizedExact)
+      } else {
+        Some(nm)
       }
-    }
-    let hop_pols_ro = ReadOnlyArray::from_array(hop_pols)
-    hop_pols_by_alias[hop.join_alias] = hop_pols_ro
-    join_vo_statuses[hop.join_alias] = classify_entity_visible_or_cols(
-      hop_pols_ro,
-      plan.entity(hop.target_entity),
-    )
+    (Some(_), Some(nm)) => Some(nm)
+    _ => None
   }
-
-  let active_root_vo_cols : Map[String, Bool] = Map([])
-  let active_join_vo_cols : Map[(String, String), Bool] = Map([])
-  match q.filter {
-    Some(qf) =>
-      collect_active_visible_or_cols(
-        qf.expr(),
-        q.entity,
-        root_vo_status,
-        join_vo_statuses,
-        true,
-        active_root_vo_cols,
-        active_join_vo_cols,
-      )
-    None => ()
-  }
-  if !is_group_or_agg_query {
-    for cp in q.computed_projections {
-      collect_active_visible_or_cols(
-        cp.1,
-        q.entity,
-        root_vo_status,
-        join_vo_statuses,
-        false,
-        active_root_vo_cols,
-        active_join_vo_cols,
-      )
-    }
-  }
-  for rf in q.rel_filters {
-    match rf {
-      @ontology.QueryRelFilter::RelCountCmp(rhs~, ..) =>
-        collect_active_visible_or_cols(
-          rhs,
-          q.entity,
-          root_vo_status,
-          join_vo_statuses,
-          true,
-          active_root_vo_cols,
-          active_join_vo_cols,
-        )
-      @ontology.QueryRelFilter::RelExists(..) => ()
-    }
+  let is_hnsw_approx = match effective_nmode {
+    Some(@plan.NearestExecutionMode::HnswApprox(..)) => !is_group_or_agg_query
+    _ => false
   }
 
   let alloc = QuerySlotAlloc::new(q.params)
-  // Pre-allocate policy, joined-entity policy, filter, rel_filter, computed_projection, & optional filter slots
-  // ONLY for policies that will actually be emitted in SQL (prevents PG `08P01` unused parameter errors).
-  for
-    pol in effective_policies_for_query_slots_by_cols(
-      cqp.applicable_policies,
-      root_vo_status,
-      active_root_vo_cols,
-      is_count_query~,
-    ) {
-    alloc_policy_slots(
-      alloc,
-      pol.predicate,
-      onlyby_param_map~,
-      strict_onlyby_map=true,
-    )
-    match pol.mode {
-      @ontology.PolicyMode::OnlyBy(col~) =>
-        alloc_policy_slots(
-          alloc,
-          @ontology.PolicyExpr::OnlyBy(col~),
-          onlyby_param_map~,
-          strict_onlyby_map=true,
-        )
-      _ => ()
-    }
-  }
-  for hop in q.joins {
-    let hop_pols_ro = hop_pols_by_alias
-      .get(hop.join_alias)
-      .unwrap_or(ReadOnlyArray::from_array([]))
-    let hop_vo_status = join_vo_statuses.get(hop.join_alias).unwrap_or(Map([]))
-    let active_hop_cols : Map[String, Bool] = Map([])
-    for jr, _ in active_join_vo_cols {
-      if jr.0 == hop.join_alias {
-        active_hop_cols[jr.1] = true
-      }
-    }
-    for
-      p in effective_policies_for_query_slots_by_cols(
-        hop_pols_ro,
-        hop_vo_status,
-        active_hop_cols,
-        is_count_query=false,
-      ) {
-      alloc_policy_slots(alloc, p.predicate, strict_onlyby_map=true)
-    }
-  }
-  match q.filter {
-    Some(qf) => alloc_expr_slots(alloc, qf.expr())
-    None => ()
-  }
-  for rf in q.rel_filters {
-    let (t_ent, pred_opt, rhs_opt) = match rf {
-      @ontology.QueryRelFilter::RelExists(target_entity~, predicate~, ..) =>
-        (target_entity, predicate, None)
-      @ontology.QueryRelFilter::RelCountCmp(
-        target_entity~,
-        predicate~,
-        rhs~,
-        ..
-      ) => (target_entity, predicate, Some(rhs))
-    }
-    let rel_pols_alloc : Array[@ontology.PolicySpec] = []
-    for p in plan.policies() {
-      if p.entity == t_ent {
-        rel_pols_alloc.push(p)
-      }
-    }
-    let rel_pols_ro = ReadOnlyArray::from_array(rel_pols_alloc)
-    let rel_vo_status = classify_entity_visible_or_cols(
-      rel_pols_ro,
-      plan.entity(t_ent),
-    )
-    let active_rel_cols : Map[String, Bool] = Map([])
-    let empty_rel_join_cols : Map[(String, String), Bool] = Map([])
-    match pred_opt {
-      Some(pred) =>
-        collect_active_visible_or_cols(
-          pred,
-          t_ent,
-          rel_vo_status,
-          Map([]),
-          true,
-          active_rel_cols,
-          empty_rel_join_cols,
-        )
-      None => ()
-    }
-    for
-      p in effective_policies_for_query_slots_by_cols(
-        rel_pols_ro,
-        rel_vo_status,
-        active_rel_cols,
-        is_count_query=false,
-      ) {
-      alloc_policy_slots(alloc, p.predicate, strict_onlyby_map=true)
-    }
-    match pred_opt {
-      Some(pred) => alloc_expr_slots(alloc, pred)
-      None => ()
-    }
-    match rhs_opt {
-      Some(rhs) => alloc_expr_slots(alloc, rhs)
-      None => ()
-    }
-  }
-  for cp in q.computed_projections {
-    alloc_expr_slots(alloc, cp.1)
-  }
-  let opt_flt_preds : Array[String] = []
-  for oflt in optional_eq_filters {
-    let (ocol, oty) = oflt
-    let slot = alloc.alloc_optional_filter(ocol, oty)
-    opt_flt_preds.push("(t.\{quote_pg_ident(ocol)} = \{slot})")
-  }
-
   let (join_chains, join_entities) = build_join_chains(q.joins)
-  let joins_sql = build_left_joins_sql(
-    plan,
-    q.joins,
-    col_types,
-    alloc.slots,
-    fk_targets,
-    subject_entities,
-  )
   let tbl = quote_pg_ident(q.entity)
 
-  // Build policy-aware `VisibleOr` conditions for `q.entity` AND every joined alias (`D-09.2` Q2, `DEF-C40-02`)
-  let visible_or_conds = build_visible_or_conds(
+  // Construct pure static lazy `VisibleOr` environments (zero slot allocation until emitted).
+  let root_vo_env = LazyVisibleOrEntityEnv::new(
     q.entity,
     cqp.applicable_policies,
     plan.entity(q.entity),
     "t",
-    col_types,
-    alloc.slots,
-    fk_targets,
-    subject_entities,
     onlyby_param_map~,
     strict_onlyby_map=true,
   )
-  let join_visible_or_conds : Map[(String, String), String] = Map([])
+  let join_vo_envs : Map[String, LazyVisibleOrEntityEnv] = Map([])
   for hop in q.joins {
     let tgt_pols : Array[@ontology.PolicySpec] = []
     for p in plan.policies() {
@@ -3689,28 +3865,20 @@ pub fn compile_read_query(
         tgt_pols.push(p)
       }
     }
-    // `DEF-C41-01`: Always populate `join_visible_or_conds` even for policy-free public joined
-    // entities so Fail-Closed `VisibleOr` explicitly recognizes authorized columns as `"TRUE"`.
-    let j_conds = build_visible_or_conds(
+    join_vo_envs[hop.join_alias] = LazyVisibleOrEntityEnv::new(
       hop.target_entity,
       ReadOnlyArray::from_array(tgt_pols),
       plan.entity(hop.target_entity),
       quote_pg_ident(hop.join_alias),
-      col_types,
-      alloc.slots,
-      fk_targets,
-      subject_entities,
       strict_onlyby_map=true,
     )
-    for cr, csql in j_conds {
-      join_visible_or_conds[(hop.join_alias, cr.col)] = csql
-    }
   }
 
-  // Compile combined WHERE (policies AND filter AND rel_filters AND authorized optional_filters)
+  // Emit and lazily bind in deterministic clause order:
+  // 1) Root policies  2) LEFT JOINs (skipped for HnswApprox)  3) q.filter  4) q.rel_filters
   let where_parts : Array[String] = []
   match
-    compile_entity_policies_sql(
+    compile_entity_policies_sql_impl(
       cqp.applicable_policies,
       table_alias="t",
       col_types~,
@@ -3720,9 +3888,23 @@ pub fn compile_read_query(
       onlyby_param_map~,
       strict_onlyby_map=true,
       is_count_query~,
+      alloc=Some(alloc),
     ) {
     Some(psql) => where_parts.push(psql)
     None => ()
+  }
+  let joins_sql = if is_hnsw_approx {
+    ""
+  } else {
+    build_left_joins_sql(
+      plan,
+      q.joins,
+      col_types,
+      alloc.slots,
+      fk_targets,
+      subject_entities,
+      alloc=Some(alloc),
+    )
   }
   match q.filter {
     Some(qf) =>
@@ -3735,8 +3917,11 @@ pub fn compile_read_query(
           join_chains,
           join_entities,
           true,
-          visible_or_conds~,
-          join_visible_or_conds~,
+          fk_targets~,
+          subject_entities~,
+          alloc=Some(alloc),
+          root_vo_env=Some(root_vo_env),
+          join_vo_envs~,
         ),
       )
     None => ()
@@ -3750,15 +3935,13 @@ pub fn compile_read_query(
         alloc.slots,
         fk_targets,
         subject_entities,
-        visible_or_conds,
-        join_visible_or_conds,
+        alloc,
+        root_vo_env,
+        join_vo_envs,
         join_chains,
         join_entities,
       ),
     )
-  }
-  for opred in opt_flt_preds {
-    where_parts.push(opred)
   }
 
   fn combine_where(extra : Array[String]) -> String {
@@ -3786,7 +3969,13 @@ pub fn compile_read_query(
   }
 
   // Case 1: `GROUP BY` / Aggregate read query (`ReadQueryGroupBy`)
-  if q.group_by.length() > 0 || q.aggregates.length() > 0 {
+  // Never compiles or allocates slots for `q.computed_projections`.
+  if is_group_or_agg_query {
+    for oflt in optional_eq_filters {
+      let (ocol, oty) = oflt
+      let slot = alloc.alloc_optional_filter(ocol, oty)
+      where_parts.push("(t.\{quote_pg_ident(ocol)} = \{slot})")
+    }
     let inner_sel : Array[String] = []
     let outer_sel : Array[String] = []
     let grp_cols : Array[String] = []
@@ -3942,42 +4131,40 @@ pub fn compile_read_query(
     }
   }
 
+  // Row-returning paths (Cases 2, 3, 4): compile projected columns (skipping shadowed duplicate
+  // `out_alias`) and bind optional equality filters in deterministic order.
+  let (inner_proj, outer_proj, out_names) = build_row_projection_clauses(
+    q,
+    col_types,
+    alloc.slots,
+    join_chains,
+    join_entities,
+    fk_targets,
+    subject_entities,
+    alloc,
+    root_vo_env,
+    join_vo_envs,
+  )
+  for oflt in optional_eq_filters {
+    let (ocol, oty) = oflt
+    let slot = alloc.alloc_optional_filter(ocol, oty)
+    where_parts.push("(t.\{quote_pg_ident(ocol)} = \{slot})")
+  }
+
   // Case 2: Dual-mode `pgvector` `Nearest` (`ReadQueryNearestExact` Mode A vs `ReadQueryNearestHnsw` Mode B)
-  match (q.nearest, cqp.nearest_mode) {
+  match (q.nearest, effective_nmode) {
     (Some(ns), Some(nmode)) => {
       let dist_op = match ns.metric {
         @ontology.VectorMetric::Cosine => "<=>"
         @ontology.VectorMetric::L2 => "<->"
       }
       let qvcol = quote_pg_ident(ns.vector_col)
-      let (inner_proj, outer_proj, out_names) = build_row_projection_clauses(
-        q,
-        col_types,
-        alloc.slots,
-        join_chains,
-        join_entities,
-        visible_or_conds,
-        join_visible_or_conds,
-      )
       out_names.push("_dist")
 
       let vec_slot = alloc.alloc_nearest_vector(ns.param_name)
       let eff_limit = limit_override.unwrap_or(ns.limit)
 
-      // Runtime optional_eq_filters violate Mode B physical isolation (`D-01`):
-      // dynamically downgrade `HnswApprox` to `AuthorizedExact` (`ReadQueryNearestExact`).
-      let effective_nmode = match nmode {
-        @plan.NearestExecutionMode::HnswApprox(..) =>
-          if optional_eq_filters.length() > 0 {
-            @plan.NearestExecutionMode::AuthorizedExact
-          } else {
-            nmode
-          }
-        @plan.NearestExecutionMode::AuthorizedExact =>
-          @plan.NearestExecutionMode::AuthorizedExact
-      }
-
-      match effective_nmode {
+      match nmode {
         @plan.NearestExecutionMode::AuthorizedExact => {
           // Mode A: Authorized subset `MATERIALIZED` exact distance sort + `"id" COLLATE "C" ASC`
           let extra_where : Array[String] = []
@@ -4066,15 +4253,6 @@ pub fn compile_read_query(
   }
 
   // Case 3 & 4: Row query (`ReadQuerySelect` or `ReadQuerySeekCursor`)
-  let (inner_proj, outer_proj, out_names) = build_row_projection_clauses(
-    q,
-    col_types,
-    alloc.slots,
-    join_chains,
-    join_entities,
-    visible_or_conds,
-    join_visible_or_conds,
-  )
   let base_order = match order_by_override {
     Some(ov) => ov
     None => cqp.effective_order_by

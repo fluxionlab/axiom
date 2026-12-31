@@ -1380,6 +1380,17 @@ fn RefEvalCtx::expr_join_witness_ok(
       self.expr_join_witness_ok(l, is_filter_context~) &&
       self.expr_join_witness_ok(r, is_filter_context~)
     }
+    @ontology.Expr::Binary(@ontology.BinaryOp::Coalesce, l, r) => {
+      if !self.expr_join_witness_ok(l, is_filter_context~) {
+        return false
+      }
+      let lv = self.eval_expr(l, join_witness=true, is_filter_context~)
+      if lv != @driver.SqlValue::Null {
+        true
+      } else {
+        self.expr_join_witness_ok(r, is_filter_context~)
+      }
+    }
     @ontology.Expr::Binary(_, l, r) =>
       self.expr_join_witness_ok(l, is_filter_context~) &&
       self.expr_join_witness_ok(r, is_filter_context~)
@@ -1777,28 +1788,43 @@ fn RefEvalCtx::eval_expr(
         !self.expr_join_witness_ok(col_expr, is_filter_context~) {
         return @driver.SqlValue::Null
       }
-      let visible = match col_expr {
-        @ontology.Expr::TargetCol(entity~, col~) =>
-          match self.target_row {
-            Some(r) => self.is_col_visible_on_row(entity, r, col)
-            None => false
-          }
-        @ontology.Expr::JoinCol(join_alias~, col~) =>
-          match self.join_rows.get(join_alias) {
+      let ref_cols : Array[@ontology.ColRef] = []
+      let ref_joins : Array[(String, String)] = []
+      ref_collect_visible_or_refs(col_expr, ref_cols, ref_joins)
+      let mut visible = true
+      for cr in ref_cols {
+        let col_ok = match self.target_row {
+          Some(r) =>
+            match self.target_ent {
+              Some(te) if te == cr.entity =>
+                self.is_col_visible_on_row(cr.entity, r, cr.col)
+              _ => false
+            }
+          None => false
+        }
+        if !col_ok {
+          visible = false
+          break
+        }
+      }
+      if visible {
+        for jr in ref_joins {
+          let join_ok = match self.join_rows.get(jr.0) {
             Some((jent, Some(r))) => {
               let jctx : RefEvalCtx = {
                 ..self,
                 onlyby_param_map: Map([]),
                 strict_onlyby_map: true,
               }
-              jctx.is_col_visible_on_row(jent, r, col)
+              jctx.is_col_visible_on_row(jent, r, jr.1)
             }
             _ => false
           }
-        _ =>
-          raise RefOracleError::UnsupportedFeature(
-            "VisibleOr col_expr must be TargetCol or JoinCol",
-          )
+          if !join_ok {
+            visible = false
+            break
+          }
+        }
       }
       if visible {
         self.eval_expr(col_expr, join_witness~, is_filter_context~)
@@ -5907,35 +5933,55 @@ fn RefOracleDb::query(
       onlyby_param_map: onlyby_map,
       strict_onlyby_map: true,
     }
-    let out : Array[(String, @driver.SqlValue)] = [
-      ("id", @driver.SqlValue::Text(rrow.id)),
-    ]
-    let val_map : Map[String, @driver.SqlValue] = Map([
-      ("id", @driver.SqlValue::Text(rrow.id)),
-    ])
+    let out : Array[(String, @driver.SqlValue)] = []
+    let val_map : Map[String, @driver.SqlValue] = Map([])
+    let seen_out : Map[String, Bool] = Map([])
+    let mut has_id = false
     for pc in q.projections {
-      let v = self.col_val(rrow, pc.col())
-      out.push((pc.col(), v))
-      val_map[pc.col()] = v
+      if pc.col() == "id" {
+        has_id = true
+        break
+      }
+    }
+    if !has_id {
+      let id_v = @driver.SqlValue::Text(rrow.id)
+      out.push(("id", id_v))
+      val_map["id"] = id_v
+      seen_out["id"] = true
+    }
+    for pc in q.projections {
+      let cname = pc.col()
+      if !seen_out.contains(cname) {
+        seen_out[cname] = true
+        let v = self.col_val(rrow, cname)
+        out.push((cname, v))
+        val_map[cname] = v
+      }
     }
     for jp in q.join_projections {
       let (alias_name, jcol, out_name) = jp
-      let v = match jst.get(alias_name) {
-        Some((_, Some(jr))) => self.col_val(jr, jcol)
-        _ => @driver.SqlValue::Null
+      if !seen_out.contains(out_name) {
+        seen_out[out_name] = true
+        let v = match jst.get(alias_name) {
+          Some((_, Some(jr))) => self.col_val(jr, jcol)
+          _ => @driver.SqlValue::Null
+        }
+        out.push((out_name, v))
+        val_map[out_name] = v
       }
-      out.push((out_name, v))
-      val_map[out_name] = v
     }
     for cp in q.computed_projections {
       let (out_name, cexpr) = cp
-      let v = row_ctx.eval_expr(
-        cexpr,
-        join_witness=true,
-        is_filter_context=false,
-      )
-      out.push((out_name, v))
-      val_map[out_name] = v
+      if !seen_out.contains(out_name) {
+        seen_out[out_name] = true
+        let v = row_ctx.eval_expr(
+          cexpr,
+          join_witness=true,
+          is_filter_context=false,
+        )
+        out.push((out_name, v))
+        val_map[out_name] = v
+      }
     }
     projected_with_sort.push((out, rrow, val_map))
   }
@@ -5958,6 +6004,67 @@ fn RefOracleDb::query(
     out_rows.push(item.0)
   }
   ref_apply_offset_limit(out_rows, input.offset, input.limit_override, q.limit)
+}
+
+///|
+fn ref_collect_visible_or_refs(
+  expr : @ontology.Expr,
+  out_cols : Array[@ontology.ColRef],
+  out_joins : Array[(String, String)],
+) -> Unit {
+  match expr {
+    @ontology.Expr::LitInt(_)
+    | @ontology.Expr::LitDecimal(..)
+    | @ontology.Expr::LitString(_)
+    | @ontology.Expr::LitBool(_)
+    | @ontology.Expr::LitNull
+    | @ontology.Expr::Param(_)
+    | @ontology.Expr::ArgField(_)
+    | @ontology.Expr::TargetPk
+    | @ontology.Expr::TargetVersion
+    | @ontology.Expr::CausePk
+    | @ontology.Expr::CallerId
+    | @ontology.Expr::NowMs => ()
+    @ontology.Expr::TargetCol(entity~, col~)
+    | @ontology.Expr::CauseCol(entity~, col~) =>
+      out_cols.push(@ontology.ColRef::new(entity, col))
+    @ontology.Expr::JoinCol(join_alias~, col~) =>
+      out_joins.push((join_alias, col))
+    @ontology.Expr::EntityCol(entity~, row_id_expr~, col~) => {
+      out_cols.push(@ontology.ColRef::new(entity, col))
+      ref_collect_visible_or_refs(row_id_expr, out_cols, out_joins)
+    }
+    @ontology.Expr::Unary(_, inner) =>
+      ref_collect_visible_or_refs(inner, out_cols, out_joins)
+    @ontology.Expr::Binary(_, lhs, rhs) => {
+      ref_collect_visible_or_refs(lhs, out_cols, out_joins)
+      ref_collect_visible_or_refs(rhs, out_cols, out_joins)
+    }
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
+      ref_collect_visible_or_refs(cond, out_cols, out_joins)
+      ref_collect_visible_or_refs(then_expr, out_cols, out_joins)
+      ref_collect_visible_or_refs(else_expr, out_cols, out_joins)
+    }
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
+      ref_collect_visible_or_refs(col_expr, out_cols, out_joins)
+      ref_collect_visible_or_refs(fallback, out_cols, out_joins)
+    }
+    @ontology.Expr::RoundDiv(lhs~, rhs~, ..) => {
+      ref_collect_visible_or_refs(lhs, out_cols, out_joins)
+      ref_collect_visible_or_refs(rhs, out_cols, out_joins)
+    }
+    @ontology.Expr::JsonObject(fields~) =>
+      for kv in fields {
+        ref_collect_visible_or_refs(kv.1, out_cols, out_joins)
+      }
+    @ontology.Expr::InParam(expr~, ..)
+    | @ontology.Expr::NotInParam(expr~, ..) =>
+      ref_collect_visible_or_refs(expr, out_cols, out_joins)
+    @ontology.Expr::StartsWith(expr~, prefix~) => {
+      ref_collect_visible_or_refs(expr, out_cols, out_joins)
+      ref_collect_visible_or_refs(prefix, out_cols, out_joins)
+    }
+  }
 }
 
 ///|

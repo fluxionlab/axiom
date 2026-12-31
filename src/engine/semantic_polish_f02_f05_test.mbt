@@ -966,3 +966,795 @@ async test "m01_s1_f05_order_spec_homogeneous_and_dynamic_total_order_pg" {
     }
   })
 }
+
+///|
+priv enum SpF02bPgJoin {
+  W
+}
+
+///|
+priv enum SpF02bPgRoot {
+  W
+}
+
+///|
+/// PostgreSQL 18 + `RefOracleDb` end-to-end parity test for `F-02b`:
+/// exercises `VO_INNER_A1`, `VO_INNER_A2`, `VO_INNER_B1` (no join, simple `JoinCol` witness,
+/// branch-aware `And`/`Or`/`Coalesce`/`IfElse` witnesses with live+dead params and `wa == wb`
+/// collapse), `NowMs`/`InParam`/`NotInParam`, `is_group_or_agg_query + computed_projections`,
+/// and duplicate `out_alias` shadowing on real PG 18 with zero `08P01`/`42P02` and 100%
+/// value parity against `RefOracleDb`.
+async test "m01_s1_f02b_visible_or_inner_expr_and_group_slots_pg18" {
+  @driver.with_isolated_pg_db("m01_s1_f02b_pg", max_connections=2, async fn(
+    driver,
+  ) {
+    let (auth_j, ent_j, (j_pub, j_priv, j_owner, j_denied)) = @ontology.define_entity(
+      SpF02bPgJoin::W,
+      "f02b_pg_j",
+      fn(m) {
+        (
+          m.registered_string("jpub"),
+          m.registered_string("jpriv"),
+          m.fact_string("jowner"),
+          m.registered_string("jdenied"),
+        )
+      },
+    )
+    let (
+      auth_r,
+      _ent_r,
+      (r_pub, r_priv, r_ungranted, r_owner, r_grp, r_jfk, r_ts),
+    ) = @ontology.define_entity(SpF02bPgRoot::W, "f02b_pg_r", fn(m) {
+      (
+        m.registered_string("pub_col"),
+        m.registered_string("priv_col"),
+        m.registered_string("ungranted_col", nullable=true),
+        m.fact_string("owner_id"),
+        m.registered_string("grp_col"),
+        m.fact_ref(ent_j, "join_id", nullable=true),
+        m.registered_timestamp("ts_col"),
+      )
+    })
+
+    let b_j = auth_j.export_birth(
+      "b_f02b_j",
+      body=@ontology.patch_stmt([
+        @ontology.birth_set(auth_j, j_pub, @ontology.Expr::Param("jpub")),
+        @ontology.birth_set(auth_j, j_priv, @ontology.Expr::Param("jpriv")),
+        @ontology.birth_set(auth_j, j_owner, @ontology.Expr::Param("jowner")),
+        @ontology.birth_set(auth_j, j_denied, @ontology.Expr::Param("jdenied")),
+      ]),
+    )
+    let b_r = auth_r.export_birth(
+      "b_f02b_r",
+      body=@ontology.patch_stmt([
+        @ontology.birth_set(auth_r, r_pub, @ontology.Expr::Param("pub_col")),
+        @ontology.birth_set(auth_r, r_priv, @ontology.Expr::Param("priv_col")),
+        @ontology.birth_set(
+          auth_r,
+          r_ungranted,
+          @ontology.Expr::Param("ungranted_col"),
+        ),
+        @ontology.birth_set(auth_r, r_owner, @ontology.Expr::Param("owner_id")),
+        @ontology.birth_set(auth_r, r_grp, @ontology.Expr::Param("grp_col")),
+        @ontology.birth_set(auth_r, r_jfk, @ontology.Expr::Param("join_id")),
+        @ontology.birth_set(auth_r, r_ts, @ontology.Expr::Param("ts_col")),
+      ]),
+    )
+
+    let hop_j = @ontology.QueryJoinHop::new(
+      join_alias="j",
+      from_fk_col="join_id",
+      target_entity="f02b_pg_j",
+    )
+
+    let mod = @ontology.SchemaModule::new(
+      "m_f02b_pg",
+      entities=[auth_j.build_spec(), auth_r.build_spec()],
+      policies=[
+        @ontology.PolicySpec::new(
+          name="pol_f02b_pg_r_pub",
+          entity="f02b_pg_r",
+          mode=@ontology.PolicyMode::Allow,
+          shows_cols=["pub_col", "grp_col", "join_id", "ts_col"],
+          predicate=@ontology.PolicyExpr::AllowAll,
+        ),
+        @ontology.PolicySpec::new(
+          name="pol_f02b_pg_r_priv",
+          entity="f02b_pg_r",
+          mode=@ontology.PolicyMode::Allow,
+          shows_cols=["pub_col", "grp_col", "join_id", "ts_col", "priv_col"],
+          predicate=@ontology.PolicyExpr::Predicate(
+            @ontology.Expr::Binary(
+              @ontology.BinaryOp::Eq,
+              @ontology.Expr::TargetCol(entity="f02b_pg_r", col="owner_id"),
+              @ontology.Expr::CallerId,
+            ),
+          ),
+        ),
+        @ontology.PolicySpec::new(
+          name="pol_f02b_pg_r_denied",
+          entity="f02b_pg_r",
+          mode=@ontology.PolicyMode::Allow,
+          shows_cols=[
+            "pub_col", "grp_col", "join_id", "ts_col", "ungranted_col",
+          ],
+          predicate=@ontology.PolicyExpr::DenyAll,
+        ),
+        @ontology.PolicySpec::new(
+          name="pol_f02b_pg_j_pub",
+          entity="f02b_pg_j",
+          mode=@ontology.PolicyMode::Allow,
+          shows_cols=["jpub"],
+          predicate=@ontology.PolicyExpr::AllowAll,
+        ),
+        @ontology.PolicySpec::new(
+          name="pol_f02b_pg_j_priv",
+          entity="f02b_pg_j",
+          mode=@ontology.PolicyMode::Allow,
+          shows_cols=["jpriv"],
+          predicate=@ontology.PolicyExpr::Predicate(
+            @ontology.Expr::Binary(
+              @ontology.BinaryOp::Eq,
+              @ontology.Expr::TargetCol(entity="f02b_pg_j", col="jowner"),
+              @ontology.Expr::CallerId,
+            ),
+          ),
+        ),
+        @ontology.PolicySpec::new(
+          name="pol_f02b_pg_j_denied",
+          entity="f02b_pg_j",
+          mode=@ontology.PolicyMode::Allow,
+          shows_cols=["jdenied"],
+          predicate=@ontology.PolicyExpr::DenyAll,
+        ),
+      ],
+      interactions=[
+        @ontology.InteractionDecl::new(
+          "add_j",
+          params=[
+            sp_eng_param("id", @ontology.ColumnValueType::Text),
+            sp_eng_param("jpub", @ontology.ColumnValueType::Text),
+            sp_eng_param("jpriv", @ontology.ColumnValueType::Text),
+            sp_eng_param("jowner", @ontology.ColumnValueType::Text),
+            sp_eng_param("jdenied", @ontology.ColumnValueType::Text),
+          ],
+          actions=[
+            @ontology.bind_birth_action(
+              "a_bj",
+              b_j,
+              id_expr=@ontology.Expr::Param("id"),
+            ),
+          ],
+          outcome=@ontology.OutcomeSpec::CreatedIds(entity="f02b_pg_j"),
+        ),
+        @ontology.InteractionDecl::new(
+          "add_r",
+          params=[
+            sp_eng_param("id", @ontology.ColumnValueType::Text),
+            sp_eng_param("pub_col", @ontology.ColumnValueType::Text),
+            sp_eng_param("priv_col", @ontology.ColumnValueType::Text),
+            sp_eng_param(
+              "ungranted_col",
+              @ontology.ColumnValueType::Text,
+              required=false,
+            ),
+            sp_eng_param("owner_id", @ontology.ColumnValueType::Text),
+            sp_eng_param("grp_col", @ontology.ColumnValueType::Text),
+            sp_eng_param(
+              "join_id",
+              @ontology.ColumnValueType::Text,
+              required=false,
+            ),
+            sp_eng_param("ts_col", @ontology.ColumnValueType::TimestampMs),
+          ],
+          actions=[
+            @ontology.bind_birth_action(
+              "a_br",
+              b_r,
+              id_expr=@ontology.Expr::Param("id"),
+            ),
+          ],
+          outcome=@ontology.OutcomeSpec::CreatedIds(entity="f02b_pg_r"),
+        ),
+      ],
+      queries=[
+        // 1) VO_INNER_A1: AlwaysTrue VisibleOr with fallback Param
+        @ontology.QuerySpec::new(
+          name="q_vo_inner_a1",
+          entity="f02b_pg_r",
+          params=[sp_eng_param("fb_p", @ontology.ColumnValueType::Text)],
+          projections=[],
+          computed_projections=[
+            (
+              "v_a1",
+              @ontology.Expr::VisibleOr(
+                col_expr=@ontology.Expr::TargetCol(
+                  entity="f02b_pg_r",
+                  col="pub_col",
+                ),
+                fallback=@ontology.Expr::Param("fb_p"),
+              ),
+            ),
+          ],
+        ),
+        // 2) VO_INNER_A2: AlwaysTrue VisibleOr with fallback CallerId
+        @ontology.QuerySpec::new(
+          name="q_vo_inner_a2",
+          entity="f02b_pg_r",
+          projections=[],
+          computed_projections=[
+            (
+              "v_a2",
+              @ontology.Expr::VisibleOr(
+                col_expr=@ontology.Expr::TargetCol(
+                  entity="f02b_pg_r",
+                  col="pub_col",
+                ),
+                fallback=@ontology.Expr::CallerId,
+              ),
+            ),
+          ],
+        ),
+        // 3) VO_INNER_B1 (no join): forced_false VisibleOr with Param & CallerId inside col_expr
+        @ontology.QuerySpec::new(
+          name="q_vo_inner_b1_nojoin",
+          entity="f02b_pg_r",
+          params=[sp_eng_param("dead_p", @ontology.ColumnValueType::Text)],
+          projections=[],
+          computed_projections=[
+            (
+              "v_b1_p",
+              @ontology.Expr::VisibleOr(
+                col_expr=@ontology.Expr::Binary(
+                  @ontology.BinaryOp::Add,
+                  @ontology.Expr::TargetCol(
+                    entity="f02b_pg_r",
+                    col="ungranted_col",
+                  ),
+                  @ontology.Expr::Param("dead_p"),
+                ),
+                fallback=@ontology.Expr::LitString("fb_p"),
+              ),
+            ),
+            (
+              "v_b1_c",
+              @ontology.Expr::VisibleOr(
+                col_expr=@ontology.Expr::Binary(
+                  @ontology.BinaryOp::Add,
+                  @ontology.Expr::TargetCol(
+                    entity="f02b_pg_r",
+                    col="ungranted_col",
+                  ),
+                  @ontology.Expr::CallerId,
+                ),
+                fallback=@ontology.Expr::LitString("fb_c"),
+              ),
+            ),
+          ],
+        ),
+        // 4) VO_INNER_B1 (simple JoinCol witness in filter + computed projection)
+        @ontology.QuerySpec::new(
+          name="q_vo_inner_b1_simple_join",
+          entity="f02b_pg_r",
+          params=[sp_eng_param("dead_p", @ontology.ColumnValueType::Text)],
+          joins=[hop_j],
+          filter=Some(
+            @ontology.query_where(
+              @ontology.Expr::Binary(
+                @ontology.BinaryOp::Eq,
+                @ontology.Expr::VisibleOr(
+                  col_expr=@ontology.Expr::Binary(
+                    @ontology.BinaryOp::Add,
+                    @ontology.Expr::JoinCol(join_alias="j", col="jdenied"),
+                    @ontology.Expr::Param("dead_p"),
+                  ),
+                  fallback=@ontology.Expr::LitString("fb"),
+                ),
+                @ontology.Expr::LitString("fb"),
+              ),
+            ),
+          ),
+          projections=[],
+          computed_projections=[
+            (
+              "v_b1_j",
+              @ontology.Expr::VisibleOr(
+                col_expr=@ontology.Expr::Binary(
+                  @ontology.BinaryOp::Add,
+                  @ontology.Expr::JoinCol(join_alias="j", col="jdenied"),
+                  @ontology.Expr::Param("dead_p"),
+                ),
+                fallback=@ontology.Expr::LitString("fb_j"),
+              ),
+            ),
+          ],
+        ),
+        // 5a) VO_INNER_B1 branch-aware witness: And (live cond_p, dead dead_r)
+        @ontology.QuerySpec::new(
+          name="q_vo_b1_branch_and",
+          entity="f02b_pg_r",
+          params=[
+            sp_eng_param("cond_p", @ontology.ColumnValueType::Text),
+            sp_eng_param("dead_r", @ontology.ColumnValueType::Text),
+          ],
+          joins=[hop_j],
+          filter=Some(
+            @ontology.query_where(
+              @ontology.Expr::VisibleOr(
+                col_expr=@ontology.Expr::Binary(
+                  @ontology.BinaryOp::And,
+                  @ontology.Expr::Binary(
+                    @ontology.BinaryOp::Eq,
+                    @ontology.Expr::TargetCol(
+                      entity="f02b_pg_r",
+                      col="ungranted_col",
+                    ),
+                    @ontology.Expr::Param("cond_p"),
+                  ),
+                  @ontology.Expr::Binary(
+                    @ontology.BinaryOp::Eq,
+                    @ontology.Expr::JoinCol(join_alias="j", col="jdenied"),
+                    @ontology.Expr::Param("dead_r"),
+                  ),
+                ),
+                fallback=@ontology.Expr::LitBool(true),
+              ),
+            ),
+          ),
+          projections=[],
+        ),
+        // 5b) VO_INNER_B1 branch-aware witness: Or (live cond_p, dead dead_r)
+        @ontology.QuerySpec::new(
+          name="q_vo_b1_branch_or",
+          entity="f02b_pg_r",
+          params=[
+            sp_eng_param("cond_p", @ontology.ColumnValueType::Text),
+            sp_eng_param("dead_r", @ontology.ColumnValueType::Text),
+          ],
+          joins=[hop_j],
+          filter=Some(
+            @ontology.query_where(
+              @ontology.Expr::VisibleOr(
+                col_expr=@ontology.Expr::Binary(
+                  @ontology.BinaryOp::Or,
+                  @ontology.Expr::Binary(
+                    @ontology.BinaryOp::Eq,
+                    @ontology.Expr::TargetCol(
+                      entity="f02b_pg_r",
+                      col="ungranted_col",
+                    ),
+                    @ontology.Expr::Param("cond_p"),
+                  ),
+                  @ontology.Expr::Binary(
+                    @ontology.BinaryOp::Eq,
+                    @ontology.Expr::JoinCol(join_alias="j", col="jdenied"),
+                    @ontology.Expr::Param("dead_r"),
+                  ),
+                ),
+                fallback=@ontology.Expr::LitBool(true),
+              ),
+            ),
+          ),
+          projections=[],
+        ),
+        // 5c) VO_INNER_B1 branch-aware witness: Coalesce (live cond_p, dead dead_r)
+        @ontology.QuerySpec::new(
+          name="q_vo_b1_branch_coalesce",
+          entity="f02b_pg_r",
+          params=[
+            sp_eng_param("cond_p", @ontology.ColumnValueType::Text),
+            sp_eng_param("dead_r", @ontology.ColumnValueType::Text),
+          ],
+          joins=[hop_j],
+          filter=Some(
+            @ontology.query_where(
+              @ontology.Expr::Binary(
+                @ontology.BinaryOp::Eq,
+                @ontology.Expr::VisibleOr(
+                  col_expr=@ontology.Expr::Binary(
+                    @ontology.BinaryOp::Coalesce,
+                    @ontology.Expr::Binary(
+                      @ontology.BinaryOp::Add,
+                      @ontology.Expr::TargetCol(
+                        entity="f02b_pg_r",
+                        col="ungranted_col",
+                      ),
+                      @ontology.Expr::Param("cond_p"),
+                    ),
+                    @ontology.Expr::Binary(
+                      @ontology.BinaryOp::Add,
+                      @ontology.Expr::JoinCol(join_alias="j", col="jdenied"),
+                      @ontology.Expr::Param("dead_r"),
+                    ),
+                  ),
+                  fallback=@ontology.Expr::LitString("fb"),
+                ),
+                @ontology.Expr::LitString("fb"),
+              ),
+            ),
+          ),
+          projections=[],
+        ),
+        // 5d) VO_INNER_B1 branch-aware witness: IfElse (live cond_p, dead dead_t/dead_e)
+        @ontology.QuerySpec::new(
+          name="q_vo_b1_branch_ifelse",
+          entity="f02b_pg_r",
+          params=[
+            sp_eng_param("cond_p", @ontology.ColumnValueType::Text),
+            sp_eng_param("dead_t", @ontology.ColumnValueType::Text),
+            sp_eng_param("dead_e", @ontology.ColumnValueType::Text),
+          ],
+          joins=[hop_j],
+          filter=Some(
+            @ontology.query_where(
+              @ontology.Expr::Binary(
+                @ontology.BinaryOp::Eq,
+                @ontology.Expr::VisibleOr(
+                  col_expr=@ontology.Expr::IfElse(
+                    cond=@ontology.Expr::Binary(
+                      @ontology.BinaryOp::Eq,
+                      @ontology.Expr::TargetCol(
+                        entity="f02b_pg_r",
+                        col="ungranted_col",
+                      ),
+                      @ontology.Expr::Param("cond_p"),
+                    ),
+                    then_expr=@ontology.Expr::Binary(
+                      @ontology.BinaryOp::Add,
+                      @ontology.Expr::JoinCol(join_alias="j", col="jdenied"),
+                      @ontology.Expr::Param("dead_t"),
+                    ),
+                    else_expr=@ontology.Expr::Param("dead_e"),
+                  ),
+                  fallback=@ontology.Expr::LitString("fb"),
+                ),
+                @ontology.Expr::LitString("fb"),
+              ),
+            ),
+          ),
+          projections=[],
+        ),
+        // 6) VO_INNER_B1 branch-aware witness `wa == wb` / `wt == we` collapse
+        @ontology.QuerySpec::new(
+          name="q_vo_b1_eq_witness",
+          entity="f02b_pg_r",
+          params=[
+            sp_eng_param("p1", @ontology.ColumnValueType::Text),
+            sp_eng_param("p2", @ontology.ColumnValueType::Text),
+          ],
+          joins=[hop_j],
+          filter=Some(
+            @ontology.query_where(
+              @ontology.Expr::Binary(
+                @ontology.BinaryOp::And,
+                @ontology.Expr::Binary(
+                  @ontology.BinaryOp::Eq,
+                  @ontology.Expr::VisibleOr(
+                    col_expr=@ontology.Expr::IfElse(
+                      cond=@ontology.Expr::Binary(
+                        @ontology.BinaryOp::Eq,
+                        @ontology.Expr::TargetCol(
+                          entity="f02b_pg_r",
+                          col="ungranted_col",
+                        ),
+                        @ontology.Expr::Param("p1"),
+                      ),
+                      then_expr=@ontology.Expr::JoinCol(
+                        join_alias="j",
+                        col="jdenied",
+                      ),
+                      else_expr=@ontology.Expr::JoinCol(
+                        join_alias="j",
+                        col="jpub",
+                      ),
+                    ),
+                    fallback=@ontology.Expr::LitString("fb"),
+                  ),
+                  @ontology.Expr::LitString("fb"),
+                ),
+                @ontology.Expr::VisibleOr(
+                  col_expr=@ontology.Expr::Binary(
+                    @ontology.BinaryOp::And,
+                    @ontology.Expr::Binary(
+                      @ontology.BinaryOp::Eq,
+                      @ontology.Expr::JoinCol(join_alias="j", col="jdenied"),
+                      @ontology.Expr::Param("p1"),
+                    ),
+                    @ontology.Expr::Binary(
+                      @ontology.BinaryOp::Eq,
+                      @ontology.Expr::JoinCol(join_alias="j", col="jpub"),
+                      @ontology.Expr::Param("p2"),
+                    ),
+                  ),
+                  fallback=@ontology.Expr::LitBool(true),
+                ),
+              ),
+            ),
+          ),
+          projections=[],
+        ),
+        // 7) NowMs / InParam / NotInParam pruned vs active
+        @ontology.QuerySpec::new(
+          name="q_vo_nowms_in_pruned",
+          entity="f02b_pg_r",
+          params=[
+            sp_eng_param("dead_in", @ontology.ColumnValueType::TextArray),
+            sp_eng_param("dead_notin", @ontology.ColumnValueType::TextArray),
+          ],
+          filter=Some(
+            @ontology.query_where(
+              @ontology.Expr::Binary(
+                @ontology.BinaryOp::And,
+                @ontology.Expr::VisibleOr(
+                  col_expr=@ontology.Expr::Binary(
+                    @ontology.BinaryOp::Gte,
+                    @ontology.Expr::TargetCol(entity="f02b_pg_r", col="ts_col"),
+                    @ontology.Expr::LitInt(0L),
+                  ),
+                  fallback=@ontology.Expr::Binary(
+                    @ontology.BinaryOp::And,
+                    @ontology.Expr::Binary(
+                      @ontology.BinaryOp::Lte,
+                      @ontology.Expr::TargetCol(
+                        entity="f02b_pg_r",
+                        col="ts_col",
+                      ),
+                      @ontology.Expr::NowMs,
+                    ),
+                    @ontology.Expr::InParam(
+                      expr=@ontology.Expr::TargetCol(
+                        entity="f02b_pg_r",
+                        col="pub_col",
+                      ),
+                      param="dead_in",
+                    ),
+                  ),
+                ),
+                @ontology.Expr::VisibleOr(
+                  col_expr=@ontology.Expr::NotInParam(
+                    expr=@ontology.Expr::TargetCol(
+                      entity="f02b_pg_r",
+                      col="ungranted_col",
+                    ),
+                    param="dead_notin",
+                  ),
+                  fallback=@ontology.Expr::LitBool(true),
+                ),
+              ),
+            ),
+          ),
+          projections=[],
+        ),
+        @ontology.QuerySpec::new(
+          name="q_vo_nowms_in_active",
+          entity="f02b_pg_r",
+          params=[
+            sp_eng_param("live_in", @ontology.ColumnValueType::TextArray),
+            sp_eng_param("live_notin", @ontology.ColumnValueType::TextArray),
+          ],
+          filter=Some(
+            @ontology.query_where(
+              @ontology.Expr::Binary(
+                @ontology.BinaryOp::And,
+                @ontology.Expr::VisibleOr(
+                  col_expr=@ontology.Expr::Binary(
+                    @ontology.BinaryOp::Lte,
+                    @ontology.Expr::TargetCol(entity="f02b_pg_r", col="ts_col"),
+                    @ontology.Expr::NowMs,
+                  ),
+                  fallback=@ontology.Expr::LitBool(false),
+                ),
+                @ontology.Expr::Binary(
+                  @ontology.BinaryOp::And,
+                  @ontology.Expr::InParam(
+                    expr=@ontology.Expr::TargetCol(
+                      entity="f02b_pg_r",
+                      col="pub_col",
+                    ),
+                    param="live_in",
+                  ),
+                  @ontology.Expr::NotInParam(
+                    expr=@ontology.Expr::TargetCol(
+                      entity="f02b_pg_r",
+                      col="pub_col",
+                    ),
+                    param="live_notin",
+                  ),
+                ),
+              ),
+            ),
+          ),
+          projections=[],
+        ),
+        // 8) GROUP BY + computed_projections (Param + VisibleOr)
+        @ontology.QuerySpec::new(
+          name="q_group_with_computed",
+          entity="f02b_pg_r",
+          params=[
+            sp_eng_param("unused_cp", @ontology.ColumnValueType::Text),
+            sp_eng_param("unused_fb", @ontology.ColumnValueType::Text),
+          ],
+          group_by=["grp_col"],
+          aggregates=[
+            @ontology.QueryAggCol::new(
+              output_name="cnt",
+              op=@ontology.QueryAggOp::CountAll,
+            ),
+          ],
+          computed_projections=[
+            ("dead_cp1", @ontology.Expr::Param("unused_cp")),
+            (
+              "dead_cp2",
+              @ontology.Expr::VisibleOr(
+                col_expr=@ontology.Expr::TargetCol(
+                  entity="f02b_pg_r",
+                  col="priv_col",
+                ),
+                fallback=@ontology.Expr::Param("unused_fb"),
+              ),
+            ),
+          ],
+        ),
+        // 9) Duplicate `out_alias` shadowing
+        @ontology.QuerySpec::new(
+          name="q_dup_out_alias",
+          entity="f02b_pg_r",
+          params=[
+            sp_eng_param("live_cp", @ontology.ColumnValueType::Text),
+            sp_eng_param("shadowed_p1", @ontology.ColumnValueType::Text),
+            sp_eng_param("shadowed_p2", @ontology.ColumnValueType::Text),
+          ],
+          projections=[@ontology.project_field(r_pub)],
+          computed_projections=[
+            ("pub_col", @ontology.Expr::Param("shadowed_p1")),
+            ("calc_x", @ontology.Expr::Param("live_cp")),
+            (
+              "calc_x",
+              @ontology.Expr::VisibleOr(
+                col_expr=@ontology.Expr::TargetCol(
+                  entity="f02b_pg_r",
+                  col="priv_col",
+                ),
+                fallback=@ontology.Expr::Param("shadowed_p2"),
+              ),
+            ),
+          ],
+        ),
+      ],
+    )
+
+    let plan = @plan.compile_modules([mod])
+    let eng = @engine.Engine::open(driver, plan)
+    let oracle = RefOracleDb::new([mod])
+
+    ref_run_and_verify_step(
+      702,
+      1,
+      eng,
+      oracle,
+      "add_j",
+      @engine.DispatchInput::new(
+        params=Map([
+          ("id", @driver.SqlValue::Text("j1")),
+          ("jpub", @driver.SqlValue::Text("jp_1")),
+          ("jpriv", @driver.SqlValue::Text("jsec_1")),
+          ("jowner", @driver.SqlValue::Text("alice")),
+          ("jdenied", @driver.SqlValue::Text("jd_1")),
+        ]),
+      ),
+      [],
+    )
+    // r1: has join j1, ungranted_col = "hit", ts = 1000
+    ref_run_and_verify_step(
+      702,
+      2,
+      eng,
+      oracle,
+      "add_r",
+      @engine.DispatchInput::new(
+        params=Map([
+          ("id", @driver.SqlValue::Text("r1")),
+          ("pub_col", @driver.SqlValue::Text("p1")),
+          ("priv_col", @driver.SqlValue::Text("sec_a")),
+          ("ungranted_col", @driver.SqlValue::Text("hit")),
+          ("owner_id", @driver.SqlValue::Text("alice")),
+          ("grp_col", @driver.SqlValue::Text("gA")),
+          ("join_id", @driver.SqlValue::Text("j1")),
+          ("ts_col", @driver.SqlValue::Int(1000L)),
+        ]),
+      ),
+      [],
+    )
+    // r2: join_id = NULL, ungranted_col = "miss", ts = 2000
+    ref_run_and_verify_step(
+      702,
+      3,
+      eng,
+      oracle,
+      "add_r",
+      @engine.DispatchInput::new(
+        params=Map([
+          ("id", @driver.SqlValue::Text("r2")),
+          ("pub_col", @driver.SqlValue::Text("p2")),
+          ("priv_col", @driver.SqlValue::Text("sec_b")),
+          ("ungranted_col", @driver.SqlValue::Text("miss")),
+          ("owner_id", @driver.SqlValue::Text("bob")),
+          ("grp_col", @driver.SqlValue::Text("gA")),
+          ("join_id", @driver.SqlValue::Null),
+          ("ts_col", @driver.SqlValue::Int(2000L)),
+        ]),
+      ),
+      [],
+    )
+    // r3: join_id = NULL, ungranted_col = NULL, ts = 5000
+    ref_run_and_verify_step(
+      702,
+      4,
+      eng,
+      oracle,
+      "add_r",
+      @engine.DispatchInput::new(
+        params=Map([
+          ("id", @driver.SqlValue::Text("r3")),
+          ("pub_col", @driver.SqlValue::Text("p3")),
+          ("priv_col", @driver.SqlValue::Text("sec_c")),
+          ("ungranted_col", @driver.SqlValue::Null),
+          ("owner_id", @driver.SqlValue::Text("alice")),
+          ("grp_col", @driver.SqlValue::Text("gB")),
+          ("join_id", @driver.SqlValue::Null),
+          ("ts_col", @driver.SqlValue::Int(5000L)),
+        ]),
+      ),
+      [],
+    )
+
+    let qi_common = @engine.QueryInput::new(
+      params=Map([
+        ("fb_p", @driver.SqlValue::Text("FB")),
+        ("dead_p", @driver.SqlValue::Text("DEAD")),
+        ("cond_p", @driver.SqlValue::Text("hit")),
+        ("dead_r", @driver.SqlValue::Text("DR")),
+        ("dead_t", @driver.SqlValue::Text("DT")),
+        ("dead_e", @driver.SqlValue::Text("DE")),
+        ("p1", @driver.SqlValue::Text("hit")),
+        ("p2", @driver.SqlValue::Text("jp_1")),
+        ("unused_cp", @driver.SqlValue::Text("UCP")),
+        ("unused_fb", @driver.SqlValue::Text("UFB")),
+        ("live_cp", @driver.SqlValue::Text("LIVE_X")),
+        ("shadowed_p1", @driver.SqlValue::Text("SH1")),
+        ("shadowed_p2", @driver.SqlValue::Text("SH2")),
+      ]),
+      array_params=Map([
+        (
+          "dead_in",
+          @engine.ArrayParam::TextArray(ReadOnlyArray::from_array(["p1"])),
+        ),
+        (
+          "dead_notin",
+          @engine.ArrayParam::TextArray(ReadOnlyArray::from_array(["hit"])),
+        ),
+        (
+          "live_in",
+          @engine.ArrayParam::TextArray(ReadOnlyArray::from_array(["p1", "p2"])),
+        ),
+        (
+          "live_notin",
+          @engine.ArrayParam::TextArray(ReadOnlyArray::from_array(["p2"])),
+        ),
+      ]),
+      caller_id=Some("alice"),
+      now_ms=3000L,
+    )
+
+    for
+      qname in [
+        "q_vo_inner_a1", "q_vo_inner_a2", "q_vo_inner_b1_nojoin", "q_vo_inner_b1_simple_join",
+        "q_vo_b1_branch_and", "q_vo_b1_branch_or", "q_vo_b1_branch_coalesce", "q_vo_b1_branch_ifelse",
+        "q_vo_b1_eq_witness", "q_vo_nowms_in_pruned", "q_vo_nowms_in_active", "q_group_with_computed",
+        "q_dup_out_alias",
+      ] {
+      sp_eng_assert_query_parity("f02b:\{qname}", eng, oracle, qname, qi_common)
+    }
+  })
+}

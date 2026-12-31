@@ -551,14 +551,15 @@ fn m02s3_generate_schema(seed : Int32, rng : M02S3Rng) -> M02S3Generated {
     },
   )
 
-  // 13. Polish VisibleOr sibling-Allow(AllowAll) entity (`F-02`): `r_pdoc`
-  let (auth_pdoc, _ent_pdoc, (pd_pub, pd_priv, pd_owner)) = @ontology.define_entity(
+  // 13. Polish VisibleOr sibling-Allow(AllowAll) + F-02b inner-expr slot entity: `r_pdoc`
+  let (auth_pdoc, _ent_pdoc, (pd_pub, pd_priv, pd_denied, pd_owner)) = @ontology.define_entity(
     M02S3PolishDoc::W,
     "r_pdoc",
     fn(m) {
       (
         m.registered_string("pub_col"),
         m.registered_string("priv_col"),
+        m.registered_string("denied_col"),
         m.fact_string("owner_id"),
       )
     },
@@ -1519,6 +1520,11 @@ fn m02s3_generate_schema(seed : Int32, rng : M02S3Rng) -> M02S3Generated {
       ),
       @ontology.birth_set(
         auth_pdoc,
+        pd_denied,
+        @ontology.Expr::LitString("denied_1"),
+      ),
+      @ontology.birth_set(
+        auth_pdoc,
         pd_owner,
         @ontology.Expr::LitString("u_alice"),
       ),
@@ -1532,6 +1538,11 @@ fn m02s3_generate_schema(seed : Int32, rng : M02S3Rng) -> M02S3Generated {
         auth_pdoc,
         pd_priv,
         @ontology.Expr::LitString("priv_2"),
+      ),
+      @ontology.birth_set(
+        auth_pdoc,
+        pd_denied,
+        @ontology.Expr::LitString("denied_2"),
       ),
       @ontology.birth_set(
         auth_pdoc,
@@ -1926,6 +1937,15 @@ fn m02s3_generate_schema(seed : Int32, rng : M02S3Rng) -> M02S3Generated {
         ),
       ),
     )
+    policies.push(
+      @ontology.PolicySpec::new(
+        name="pol_pdoc_denied",
+        entity="r_pdoc",
+        mode=@ontology.PolicyMode::Allow,
+        shows_cols=["denied_col"],
+        predicate=@ontology.PolicyExpr::DenyAll,
+      ),
+    )
     if seed % 4 == 0 {
       policies.push(
         @ontology.PolicySpec::new(
@@ -2132,10 +2152,30 @@ fn m02s3_generate_schema(seed : Int32, rng : M02S3Rng) -> M02S3Generated {
   )
   queries.push(q_item_sel)
 
-  // Q4: Item GROUP BY query covering all 6 QueryAggOp variants
+  // Q4: Item GROUP BY query covering all 6 QueryAggOp variants + F-02b unused computed_projections
+  let grp_f02b_params : Array[@ontology.ParamDecl] = if seed % 2 == 0 {
+    [m02s3_param("unused_grp_cp", @ontology.ColumnValueType::Text)]
+  } else {
+    []
+  }
+  let grp_f02b_computed : Array[(String, @ontology.Expr)] = if seed % 2 == 0 {
+    [
+      ("dead_grp_cp", @ontology.Expr::Param("unused_grp_cp")),
+      (
+        "dead_grp_vo",
+        @ontology.Expr::VisibleOr(
+          col_expr=@ontology.field_expr(i_cat),
+          fallback=@ontology.Expr::CallerId,
+        ),
+      ),
+    ]
+  } else {
+    []
+  }
   let q_item_grp = @ontology.QuerySpec::new(
     name="q_item_groupby",
     entity="r_item",
+    params=grp_f02b_params,
     group_by=["cat"],
     aggregates=[
       @ontology.QueryAggCol::new(
@@ -2172,6 +2212,7 @@ fn m02s3_generate_schema(seed : Int32, rng : M02S3Rng) -> M02S3Generated {
         ),
       ),
     ],
+    computed_projections=grp_f02b_computed,
   )
   queries.push(q_item_grp)
 
@@ -2210,40 +2251,86 @@ fn m02s3_generate_schema(seed : Int32, rng : M02S3Rng) -> M02S3Generated {
     )
     queries.push(q_note_policy)
 
-    // Q7 (`F-02`): VisibleOr over sibling Allow(shows_cols=["pub_col"], AllowAll) with unused Param("owner_f")
-    let pdoc_computed : Array[(String, @ontology.Expr)] = if seed / 2 % 2 == 0 {
-      [
-        (
-          "v_pub",
-          @ontology.Expr::VisibleOr(
-            col_expr=@ontology.field_expr(pd_pub),
-            fallback=@ontology.Expr::LitString("MASKED"),
+    // Q7 (`F-02` + `F-02b`): VisibleOr over sibling Allow(shows_cols=["pub_col"], AllowAll) with
+    // unused Param("owner_f") plus F-02b VO_INNER_A1 / VO_INNER_A2 / VO_INNER_B1 / duplicate out_alias
+    let pdoc_computed : Array[(String, @ontology.Expr)] = match seed % 3 {
+      0 =>
+        [
+          (
+            "v_pub",
+            @ontology.Expr::VisibleOr(
+              col_expr=@ontology.field_expr(pd_pub),
+              fallback=@ontology.Expr::Param("fb_p"),
+            ),
           ),
-        ),
-      ]
-    } else {
-      [
-        (
-          "v_pub",
-          @ontology.Expr::VisibleOr(
-            col_expr=@ontology.field_expr(pd_pub),
-            fallback=@ontology.Expr::LitString("MASKED"),
+          (
+            "v_pub_c",
+            @ontology.Expr::VisibleOr(
+              col_expr=@ontology.field_expr(pd_pub),
+              fallback=@ontology.Expr::CallerId,
+            ),
           ),
-        ),
-        (
-          "v_priv",
-          @ontology.Expr::VisibleOr(
-            col_expr=@ontology.field_expr(pd_priv),
-            fallback=@ontology.Expr::LitString("MASKED"),
+        ]
+      1 =>
+        [
+          (
+            "v_pub",
+            @ontology.Expr::VisibleOr(
+              col_expr=@ontology.field_expr(pd_pub),
+              fallback=@ontology.Expr::Param("fb_p"),
+            ),
           ),
-        ),
-      ]
+          (
+            "v_b1",
+            @ontology.Expr::VisibleOr(
+              col_expr=@ontology.Expr::Binary(
+                @ontology.BinaryOp::Add,
+                @ontology.field_expr(pd_denied),
+                @ontology.Expr::Param("dead_p"),
+              ),
+              fallback=@ontology.Expr::LitString("MASKED_B1"),
+            ),
+          ),
+        ]
+      _ =>
+        [
+          (
+            "v_pub",
+            @ontology.Expr::VisibleOr(
+              col_expr=@ontology.field_expr(pd_pub),
+              fallback=@ontology.Expr::Param("fb_p"),
+            ),
+          ),
+          ("v_pub", @ontology.Expr::Param("dead_p")),
+          (
+            "v_priv",
+            @ontology.Expr::VisibleOr(
+              col_expr=@ontology.field_expr(pd_priv),
+              fallback=@ontology.Expr::LitString("MASKED"),
+            ),
+          ),
+          (
+            "v_b1",
+            @ontology.Expr::VisibleOr(
+              col_expr=@ontology.Expr::Binary(
+                @ontology.BinaryOp::Add,
+                @ontology.field_expr(pd_denied),
+                @ontology.Expr::Param("dead_p"),
+              ),
+              fallback=@ontology.Expr::LitString("MASKED_B1"),
+            ),
+          ),
+        ]
     }
     queries.push(
       @ontology.QuerySpec::new(
         name="q_pdoc_vo_sibling",
         entity="r_pdoc",
-        params=[m02s3_param("owner_f", @ontology.ColumnValueType::Text)],
+        params=[
+          m02s3_param("owner_f", @ontology.ColumnValueType::Text),
+          m02s3_param("fb_p", @ontology.ColumnValueType::Text),
+          m02s3_param("dead_p", @ontology.ColumnValueType::Text),
+        ],
         projections=[],
         computed_projections=pdoc_computed,
       ),
@@ -3524,7 +3611,17 @@ fn m02s3_make_queries(
         caller_id=caller_opt,
       ),
     ),
-    ("q_item_groupby", @engine.QueryInput::new(caller_id=caller_opt)),
+    (
+      "q_item_groupby",
+      @engine.QueryInput::new(
+        params=if seed % 2 == 0 {
+          Map([("unused_grp_cp", @driver.SqlValue::Text("UNUSED"))])
+        } else {
+          Map([])
+        },
+        caller_id=caller_opt,
+      ),
+    ),
   ]
   if cfg.use_ext_dims {
     out.push(("q_note_policy", @engine.QueryInput::new(caller_id=caller_opt)))
@@ -3532,7 +3629,11 @@ fn m02s3_make_queries(
       (
         "q_pdoc_vo_sibling",
         @engine.QueryInput::new(
-          params=Map([("owner_f", @driver.SqlValue::Text(owner_f_val))]),
+          params=Map([
+            ("owner_f", @driver.SqlValue::Text(owner_f_val)),
+            ("fb_p", @driver.SqlValue::Text("FALLBACK_P")),
+            ("dead_p", @driver.SqlValue::Text("DEAD_P")),
+          ]),
           caller_id=caller_opt,
         ),
       ),
@@ -3604,6 +3705,7 @@ async test "m02_s3_01_random_full_syntax_differential_oracle_pg" {
     let mut multi_refuse_hits : Int32 = 0
     let mut tied_shared_cascade_hits : Int32 = 0
     let mut f02_vo_sibling_hits : Int32 = 0
+    let mut f02b_vo_inner_slot_hits : Int32 = 0
     let mut f03_f04_xtable_refuse_hits : Int32 = 0
     let mut f05_homog_dec_order_hits : Int32 = 0
     let mut f06_onlyby_alias_hits : Int32 = 0
@@ -3660,6 +3762,9 @@ async test "m02_s3_01_random_full_syntax_differential_oracle_pg" {
           f06_onlyby_alias_hits = f06_onlyby_alias_hits + 1
           if cfg.use_ext_dims {
             f02_vo_sibling_hits = f02_vo_sibling_hits + 1
+            f02b_vo_inner_slot_hits = f02b_vo_inner_slot_hits + 1
+          } else if seed % 2 == 0 {
+            f02b_vo_inner_slot_hits = f02b_vo_inner_slot_hits + 1
           }
           m02s3_make_queries(seed, step, cfg, rng)
         } else {
@@ -4397,7 +4502,7 @@ async test "m02_s3_01_random_full_syntax_differential_oracle_pg" {
       .unwrap_or(0)
 
     println(
-      "M02-S3 diff_oracle summary: seed_start=\{seed_start} seeds=\{total_seeds} steps=\{total_steps_executed} modeA=\{mode_a_cnt} modeB=\{mode_b_cnt} modeC_birth=\{mode_c_birth_cnt} modeC_upd=\{mode_c_upd_cnt} modeC_del=\{mode_c_del_cnt} modeD=\{mode_d_cnt} mixed_seg_both=\{mixed_seg_both_hits} read_sel=\{read_sel_cnt} read_grp=\{read_grp_cnt} kp_del_zero_tag=\{kp_del_zero_tag} kp_del_zero_hits=\{kp_delete_zero_hits} kp_revive_hits=\{kp_revive_hits} lookup_rev=\{lookup_rev_tag} extremum_ref=\{ext_ref_tag} multi_subj_seeds=\{multi_subject_seeds} multi_layer_seeds=\{multi_layer_cascade_seeds} count_only_seeds=\{count_only_seeds} not_islive_has=\{not_islive_has_hits} projected_xtable_pol=\{projected_xtable_policy_hits} multi_refuse=\{multi_refuse_hits} tied_shared_cascade=\{tied_shared_cascade_hits} f02_vo_sibling=\{f02_vo_sibling_hits} f03_f04_xtable_refuse=\{f03_f04_xtable_refuse_hits} f05_homog_dec_order=\{f05_homog_dec_order_hits} f06_onlyby_alias=\{f06_onlyby_alias_hits}",
+      "M02-S3 diff_oracle summary: seed_start=\{seed_start} seeds=\{total_seeds} steps=\{total_steps_executed} modeA=\{mode_a_cnt} modeB=\{mode_b_cnt} modeC_birth=\{mode_c_birth_cnt} modeC_upd=\{mode_c_upd_cnt} modeC_del=\{mode_c_del_cnt} modeD=\{mode_d_cnt} mixed_seg_both=\{mixed_seg_both_hits} read_sel=\{read_sel_cnt} read_grp=\{read_grp_cnt} kp_del_zero_tag=\{kp_del_zero_tag} kp_del_zero_hits=\{kp_delete_zero_hits} kp_revive_hits=\{kp_revive_hits} lookup_rev=\{lookup_rev_tag} extremum_ref=\{ext_ref_tag} multi_subj_seeds=\{multi_subject_seeds} multi_layer_seeds=\{multi_layer_cascade_seeds} count_only_seeds=\{count_only_seeds} not_islive_has=\{not_islive_has_hits} projected_xtable_pol=\{projected_xtable_policy_hits} multi_refuse=\{multi_refuse_hits} tied_shared_cascade=\{tied_shared_cascade_hits} f02_vo_sibling=\{f02_vo_sibling_hits} f02b_vo_inner_slot=\{f02b_vo_inner_slot_hits} f03_f04_xtable_refuse=\{f03_f04_xtable_refuse_hits} f05_homog_dec_order=\{f05_homog_dec_order_hits} f06_onlyby_alias=\{f06_onlyby_alias_hits}",
     )
 
     // Strict assertions: every active write & read execution path MUST have hit count > 0
@@ -4458,6 +4563,10 @@ async test "m02_s3_01_random_full_syntax_differential_oracle_pg" {
       msg="expected tied_shared_cascade_hits > 0",
     )
     assert_true(f02_vo_sibling_hits > 0, msg="expected f02_vo_sibling_hits > 0")
+    assert_true(
+      f02b_vo_inner_slot_hits > 0,
+      msg="expected f02b_vo_inner_slot_hits > 0",
+    )
     assert_true(
       f03_f04_xtable_refuse_hits > 0,
       msg="expected f03_f04_xtable_refuse_hits > 0",
