@@ -49,7 +49,7 @@ fix-commit: 6854a55f1d76b487bebef8bc48802f73bd6d7d81
   | `DerivedDef::GroupAggregate`（`:7085`） | `scope_anchor_pks_opt`（预锁 PK ∪ 静态 `MatchBorn`/`MatchKeyOrBorn` PK） | 生成 `fk_col = ANY($arr)` 索引加载（有 FK 返回 0 行零全表锁；无 FK 精确锁定并聚合匹配孤儿行） | covered（`m01_s2_engine_req06_fk` / `_nofk_and_mixed`） |
   | `DerivedDef::Extremum`（`:7106`） | `scope_anchor_pks_opt` | 生成 `fk_col = ANY($arr)` 索引加载，5,000 行 `EXPLAIN` 零 `Seq Scan` | covered（`m01_s2_engine_req06_fk` / `_nofk_and_mixed`） |
   | `DerivedDef::Lookup` 反向边（`:7137`） | `scope_anchor_pks_opt` | 生成 `fk_col = ANY($arr)` 索引加载，避免无物理 FK 根锚新生触发反向 `Lookup` 全表锁 | covered（`m01_s2_engine_wb_req06_n03`） |
-  | 不可静态求值 `MatchBorn` 实体（Fail-Closed） | 从 `merged` 中移除该实体键，不误用空集合漏载 | 保守回退原路径确保正确性不漏行 | covered（`m01_s2_scope_lookup_wbtest.mbt`） |
+  | 不可静态求值 `MatchBorn` 实体（`set_pushdown.mbt:6916` 防御性 Fail-Closed） | 从 `merged` 中移除该实体键，不误用空集合漏载 | 规划期 `src/plan/concurrency_plan.mbt:2432`（`expr_has_dynamic_row_dep`）已将含动态行依赖的根 `MatchBorn` 静态排除出 `ReadCommitted + Shared`；`set_pushdown.mbt:6916` 为防御性 Fail-Closed 兜底 | 防御性兜底（规划期 `concurrency_plan.mbt:2432` 静态不可达 `ReadCommitted + Shared`） |
 
 - red-first 证明（修复后；命令与结果）：
   - 修复前（`2c9aafda`）：
