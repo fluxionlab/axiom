@@ -1801,7 +1801,7 @@ fn RefEvalCtx::eval_expr(
           }
           @driver.SqlValue::Bool(false)
         }
-        None => @driver.SqlValue::Bool(false)
+        None => @driver.SqlValue::Null
       }
     }
     @ontology.Expr::NotInParam(expr=inner, param~) => {
@@ -2217,6 +2217,7 @@ priv struct RefRuleSpec {
   order : @ontology.OrderSpec?
   binding_ordinal : Int32
   decl_ordinal : Int32
+  decl_name : String
   on_zero_match_refuse : String?
   cause_ent : String?
   cause_row : RefRow?
@@ -2460,6 +2461,10 @@ fn ref_rule_app_sort_compare(
   if a.rule.decl_ordinal != b.rule.decl_ordinal {
     return if a.rule.decl_ordinal < b.rule.decl_ordinal { -1 } else { 1 }
   }
+  let dn = ref_utf8_c_compare(a.rule.decl_name, b.rule.decl_name)
+  if dn != 0 {
+    return dn
+  }
   if a.rule.payload_index != b.rule.payload_index {
     return if a.rule.payload_index < b.rule.payload_index { -1 } else { 1 }
   }
@@ -2489,8 +2494,17 @@ priv struct RefFoldRowState {
 }
 
 ///|
+priv struct RefRefusalKey {
+  decl_ordinal : Int32
+  decl_name : String
+  branch_ordinal : Int32
+  payload_index : Int32
+  code : String
+}
+
+///|
 priv struct RefEvalEffect {
-  mut refused : (Int32, Int32, Int32, String)? // (branch_ordinal, binding_ordinal, decl_ordinal, code)
+  mut refused : RefRefusalKey?
   mut deleted : Bool
   mut writes_state : Bool
   ops : Array[(String, Bool, @driver.SqlValue)] // (col, is_add_delta, val)
@@ -2513,9 +2527,13 @@ fn ref_eval_stmt_on_row(
     match s {
       @ontology.TransitionStmt::Skip => ()
       @ontology.TransitionStmt::Refuse(code~, branch_ordinal~) =>
-        eff.refused = Some(
-          (branch_ordinal, rule.binding_ordinal, rule.decl_ordinal, code),
-        )
+        eff.refused = Some({
+          decl_ordinal: rule.decl_ordinal,
+          decl_name: rule.decl_name,
+          branch_ordinal,
+          payload_index: rule.payload_index,
+          code,
+        })
       @ontology.TransitionStmt::Delete(_) => eff.deleted = true
       @ontology.TransitionStmt::Patch(patches) =>
         for p in patches {
@@ -2563,28 +2581,43 @@ fn ref_eval_stmt_on_row(
 
 ///|
 fn ref_better_refusal(
-  cur : (Int32, Int32, Int32, String)?,
-  cand : (Int32, Int32, Int32, String),
-) -> (Int32, Int32, Int32, String) {
+  cur : RefRefusalKey?,
+  cand : RefRefusalKey,
+) -> RefRefusalKey {
   match cur {
     None => cand
     Some(prev) =>
-      if cand.0 < prev.0 {
-        cand
-      } else if cand.0 > prev.0 {
-        prev
-      } else if cand.1 < prev.1 {
-        cand
-      } else if cand.1 > prev.1 {
-        prev
-      } else if cand.2 < prev.2 {
-        cand
-      } else if cand.2 > prev.2 {
-        prev
-      } else if ref_utf8_c_compare(cand.3, prev.3) < 0 {
-        cand
+      if cand.decl_ordinal != prev.decl_ordinal {
+        if cand.decl_ordinal < prev.decl_ordinal {
+          cand
+        } else {
+          prev
+        }
       } else {
-        prev
+        let cn = ref_utf8_c_compare(cand.decl_name, prev.decl_name)
+        if cn != 0 {
+          if cn < 0 {
+            cand
+          } else {
+            prev
+          }
+        } else if cand.branch_ordinal != prev.branch_ordinal {
+          if cand.branch_ordinal < prev.branch_ordinal {
+            cand
+          } else {
+            prev
+          }
+        } else if cand.payload_index != prev.payload_index {
+          if cand.payload_index < prev.payload_index {
+            cand
+          } else {
+            prev
+          }
+        } else if ref_utf8_c_compare(cand.code, prev.code) < 0 {
+          cand
+        } else {
+          prev
+        }
       }
   }
 }
@@ -2783,7 +2816,6 @@ fn RefOracleDb::recompute_all_derived(
               row.version = row.version + 1L
               already_bumped_this_layer[(ent, rid)] = true
             }
-            mark_ivm_touched(ent, rid)
           }
         }
       }
@@ -4105,6 +4137,7 @@ fn RefOracleDb::dispatch_in_tx(
           order: act.order(),
           binding_ordinal: act.binding_ordinal(),
           decl_ordinal: act.decl_ordinal(),
+          decl_name: act.name(),
           on_zero_match_refuse: act.on_zero_match_refuse(),
           cause_ent: None,
           cause_row: None,
@@ -4125,6 +4158,7 @@ fn RefOracleDb::dispatch_in_tx(
         order: act.order(),
         binding_ordinal: act.binding_ordinal(),
         decl_ordinal: act.decl_ordinal(),
+        decl_name: act.name(),
         on_zero_match_refuse: act.on_zero_match_refuse(),
         cause_ent: None,
         cause_row: None,
@@ -4144,7 +4178,7 @@ fn RefOracleDb::dispatch_in_tx(
 
     // Resolve matched target rows for each active rule against s0
     let apps_by_ent : Map[String, Array[RefRuleApp]] = Map([])
-    let mut layer_refusal : (Int32, Int32, Int32, String)? = None
+    let mut layer_refusal : RefRefusalKey? = None
 
     for rule in active_rules {
       let tent = rule.target_ent
@@ -4294,7 +4328,16 @@ fn RefOracleDb::dispatch_in_tx(
 
       if matched_targets.length() == 0 {
         match eval_rule.on_zero_match_refuse {
-          Some(code) => raise RefOracleError::Refused(code)
+          Some(code) =>
+            layer_refusal = Some(
+              ref_better_refusal(layer_refusal, {
+                decl_ordinal: eval_rule.decl_ordinal,
+                decl_name: eval_rule.decl_name,
+                branch_ordinal: 0,
+                payload_index: eval_rule.payload_index,
+                code,
+              }),
+            )
           None => ()
         }
       }
@@ -4771,9 +4814,9 @@ fn RefOracleDb::dispatch_in_tx(
       }
     }
 
-    // Check layer-level branch refusal (lowest branch_ordinal wins across all rows in layer)
+    // Check layer-level refusal (lowest RefRefusalKey wins across all declarations in layer)
     match layer_refusal {
-      Some(rf) => raise RefOracleError::Refused(rf.3)
+      Some(rf) => raise RefOracleError::Refused(rf.code)
       None => ()
     }
 
@@ -4899,6 +4942,7 @@ fn RefOracleDb::dispatch_in_tx(
                   order: cr.order(),
                   binding_ordinal: cr.binding_ordinal(),
                   decl_ordinal: cr.decl_ordinal(),
+                  decl_name: cr.name(),
                   on_zero_match_refuse: None,
                   cause_ent: Some(b.0),
                   cause_row: Some(crow.clone()),
@@ -4926,6 +4970,7 @@ fn RefOracleDb::dispatch_in_tx(
                   order: cr.order(),
                   binding_ordinal: cr.binding_ordinal(),
                   decl_ordinal: cr.decl_ordinal(),
+                  decl_name: cr.name(),
                   on_zero_match_refuse: None,
                   cause_ent: Some(es.0),
                   cause_row: Some(crow.clone()),
@@ -5237,11 +5282,22 @@ fn RefOracleDb::query(
     onlyby_map[pname] = pname
   }
 
-  let is_count_query = q.aggregates.length() > 0 &&
+  let mut all_count_all = q.aggregates.length() > 0
+  for agg in q.aggregates {
+    match agg.op {
+      @ontology.QueryAggOp::CountAll => ()
+      _ => {
+        all_count_all = false
+        break
+      }
+    }
+  }
+  let is_count_query = all_count_all &&
     q.projections.length() == 0 &&
     q.join_projections.length() == 0 &&
     q.computed_projections.length() == 0 &&
-    q.group_by.length() == 0
+    q.group_by.length() == 0 &&
+    q.nearest is None
 
   let root_ent = q.entity
   let root_tbl = self.tables[root_ent]
@@ -6180,10 +6236,11 @@ fn ref_compare_four_way(
       if is_ivm_ref {
         match expected_dispatch.prev_versions.get(key) {
           None => {
-            let upper = 1L + ivm_ops + anchor_hits
-            if ar.version < 1L || ar.version > upper {
+            let min_born = if dir_layers > 1L { dir_layers } else { 1L }
+            let upper = min_born + ivm_ops + anchor_hits
+            if ar.version < min_born || ar.version > upper {
               return Err(
-                "\{prefix} [TABLE_ROWS_AND_VERSION] \{ent}(\{pk})._version born IVM row out of bounds [1, \{upper}], actual=\{ar.version}",
+                "\{prefix} [TABLE_ROWS_AND_VERSION] \{ent}(\{pk})._version born IVM row out of bounds [\{min_born}, \{upper}], actual=\{ar.version}",
               )
             }
           }
@@ -6193,9 +6250,11 @@ fn ref_compare_four_way(
               dir_layers > 0L ||
               is_ext_ref
             if must_strictly_increase {
-              if ar.version <= pv || ar.version > upper {
+              let min_inc = if dir_layers > 1L { dir_layers } else { 1L }
+              let lower = pv + min_inc
+              if ar.version < lower || ar.version > upper {
                 return Err(
-                  "\{prefix} [TABLE_ROWS_AND_VERSION] \{ent}(\{pk})._version out of bounds (\{pv}, \{upper}] on IVM/direct mutation: actual=\{ar.version}",
+                  "\{prefix} [TABLE_ROWS_AND_VERSION] \{ent}(\{pk})._version out of bounds [\{lower}, \{upper}] on IVM/direct mutation (dir_layers=\{dir_layers}): actual=\{ar.version}",
                 )
               }
             } else if ar.version < pv || ar.version > upper {

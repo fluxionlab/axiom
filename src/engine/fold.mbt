@@ -278,7 +278,7 @@ priv struct Invocation {
   cause_pk : String
   target_pk : String
   payload_index : Int32
-  priority : Int64?
+  priority : @driver.SqlValue?
   arg_fields : Map[String, @driver.SqlValue]
 }
 
@@ -300,7 +300,7 @@ priv struct EmittedTrigger {
 }
 
 ///|
-#derive(Eq, Compare)
+#derive(Eq)
 priv struct RefusalKey {
   decl_ordinal : Int32
   decl_name : String
@@ -310,51 +310,162 @@ priv struct RefusalKey {
 }
 
 ///|
-#derive(Eq, Compare)
-priv struct FoldSortKey {
-  has_prio : Int32
-  prio : Int64
-  binding_ordinal : Int32
-  payload_index : Int32
-  cause_pk : String
-  target_pk : String
-  decl_ordinal : Int32
-  decl_name : String
+impl Compare for RefusalKey with fn compare(self, other) {
+  let c0 = self.decl_ordinal.compare(other.decl_ordinal)
+  if c0 != 0 {
+    return c0
+  }
+  let c1 = self.decl_name.lexical_compare(other.decl_name)
+  if c1 != 0 {
+    return c1
+  }
+  let c2 = self.branch_ordinal.compare(other.branch_ordinal)
+  if c2 != 0 {
+    return c2
+  }
+  let c3 = self.payload_index.compare(other.payload_index)
+  if c3 != 0 {
+    return c3
+  }
+  self.code.lexical_compare(other.code)
 }
 
 ///|
-#derive(Eq, Compare)
-priv struct NormOrderKey {
-  prio : Int64
+priv struct FoldPriority {
+  val : @driver.SqlValue?
+}
+
+///|
+fn fold_priority_compare(a : @driver.SqlValue?, b : @driver.SqlValue?) -> Int32 {
+  match (a, b) {
+    (Some(va), Some(vb)) =>
+      if va.is_null() && !vb.is_null() {
+        1
+      } else if !va.is_null() && vb.is_null() {
+        -1
+      } else if va.is_null() && vb.is_null() {
+        0
+      } else {
+        sql_value_compare_semantic(va, vb)
+      }
+    (Some(_), None) => -1
+    (None, Some(_)) => 1
+    (None, None) => 0
+  }
+}
+
+///|
+impl Eq for FoldPriority with fn equal(self, other) {
+  fold_priority_compare(self.val, other.val) == 0
+}
+
+///|
+impl Compare for FoldPriority with fn compare(self, other) {
+  fold_priority_compare(self.val, other.val)
+}
+
+///|
+#derive(Eq)
+priv struct FoldSortKey {
+  priority : FoldPriority
   binding_ordinal : Int32
+  decl_ordinal : Int32
+  decl_name : String
   payload_index : Int32
   cause_pk : String
   target_pk : String
+}
+
+///|
+impl Compare for FoldSortKey with fn compare(self, other) {
+  let c0 = Compare::compare(self.priority, other.priority)
+  if c0 != 0 {
+    return c0
+  }
+  let c1 = self.binding_ordinal.compare(other.binding_ordinal)
+  if c1 != 0 {
+    return c1
+  }
+  let c2 = self.decl_ordinal.compare(other.decl_ordinal)
+  if c2 != 0 {
+    return c2
+  }
+  let c3 = self.decl_name.lexical_compare(other.decl_name)
+  if c3 != 0 {
+    return c3
+  }
+  let c4 = self.payload_index.compare(other.payload_index)
+  if c4 != 0 {
+    return c4
+  }
+  let c5 = self.cause_pk.lexical_compare(other.cause_pk)
+  if c5 != 0 {
+    return c5
+  }
+  self.target_pk.lexical_compare(other.target_pk)
+}
+
+///|
+#derive(Eq)
+priv struct NormOrderKey {
+  priority : FoldPriority
+  binding_ordinal : Int32
+  decl_ordinal : Int32
+  decl_name : String
+  payload_index : Int32
+  cause_pk : String
+  target_pk : String
+}
+
+///|
+impl Compare for NormOrderKey with fn compare(self, other) {
+  let c0 = Compare::compare(self.priority, other.priority)
+  if c0 != 0 {
+    return c0
+  }
+  let c1 = self.binding_ordinal.compare(other.binding_ordinal)
+  if c1 != 0 {
+    return c1
+  }
+  let c2 = self.decl_ordinal.compare(other.decl_ordinal)
+  if c2 != 0 {
+    return c2
+  }
+  let c3 = self.decl_name.lexical_compare(other.decl_name)
+  if c3 != 0 {
+    return c3
+  }
+  let c4 = self.payload_index.compare(other.payload_index)
+  if c4 != 0 {
+    return c4
+  }
+  let c5 = self.cause_pk.lexical_compare(other.cause_pk)
+  if c5 != 0 {
+    return c5
+  }
+  self.target_pk.lexical_compare(other.target_pk)
 }
 
 ///|
 fn fold_sort_key(inv : Invocation) -> FoldSortKey {
-  let (has_prio, prio) = match inv.priority {
-    Some(p) => (1, p)
-    None => (0, 0L)
-  }
   {
-    has_prio,
-    prio,
+    priority: { val: inv.priority, },
     binding_ordinal: inv.decl.binding_ordinal,
+    decl_ordinal: inv.decl.decl_ordinal,
+    decl_name: inv.decl.name,
     payload_index: inv.payload_index,
     cause_pk: inv.cause_pk,
     target_pk: inv.target_pk,
-    decl_ordinal: inv.decl.decl_ordinal,
-    decl_name: inv.decl.name,
   }
 }
 
 ///|
 fn norm_order_key(inv : Invocation) -> NormOrderKey {
   {
-    prio: inv.priority.unwrap_or(0L),
+    priority: { val: inv.priority, },
     binding_ordinal: inv.decl.binding_ordinal,
+    decl_ordinal: inv.decl.decl_ordinal,
+    decl_name: inv.decl.name,
     payload_index: inv.payload_index,
     cause_pk: inv.cause_pk,
     target_pk: inv.target_pk,
@@ -615,21 +726,16 @@ fn instantiate_decl_against_s0(
 
   let out : Array[Invocation] = []
   for tpk in targets {
-    let prio : Int64? = match decl.order {
+    let prio : @driver.SqlValue? = match decl.order {
       None => None
-      Some(@ontology.OrderSpec::ConstOrder(p)) => Some(p)
-      Some(@ontology.OrderSpec::TargetColOrder(col~)) => {
-        let ov = eval_cell_on_state(engine, s0, decl.target_ent, tpk, col)
-        Some(sql_value_as_int64(ov).unwrap_or(0L))
-      }
-      Some(@ontology.OrderSpec::CauseColOrder(col~)) => {
-        let ov = eval_cell_on_state(engine, s0, cause_ent, cause_pk, col)
-        Some(sql_value_as_int64(ov).unwrap_or(0L))
-      }
+      Some(@ontology.OrderSpec::ConstOrder(p)) => Some(@driver.SqlValue::Int(p))
+      Some(@ontology.OrderSpec::TargetColOrder(col~)) =>
+        Some(eval_cell_on_state(engine, s0, decl.target_ent, tpk, col))
+      Some(@ontology.OrderSpec::CauseColOrder(col~)) =>
+        Some(eval_cell_on_state(engine, s0, cause_ent, cause_pk, col))
       Some(@ontology.OrderSpec::ArgOrder(expr~)) => {
         let arg_ctx : EvalCtx = { ..eval_ctx_base, own_pk: tpk, }
-        let ov = eval_expr_checked(s0_view, expr, arg_ctx)
-        Some(sql_value_as_int64(ov).unwrap_or(0L))
+        Some(eval_expr_checked(s0_view, expr, arg_ctx))
       }
     }
     out.push({

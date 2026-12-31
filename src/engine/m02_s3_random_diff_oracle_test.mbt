@@ -77,6 +77,26 @@ priv enum M02S3Doc {
 }
 
 ///|
+priv enum M02S3Ban {
+  W
+}
+
+///|
+priv enum M02S3Note {
+  W
+}
+
+///|
+priv enum M02S3TieSrc {
+  W
+}
+
+///|
+priv enum M02S3TieTgt {
+  W
+}
+
+///|
 priv struct M02S3Rng {
   mut state : UInt32
 }
@@ -130,6 +150,30 @@ fn m02s3_parse_seed_count() -> Int32 raise {
 }
 
 ///|
+fn m02s3_parse_seed_start() -> Int32 raise {
+  match @driver.get_env("AXIOM_DIFF_SEED_START") {
+    None => 1
+    Some(raw) => {
+      let chars = raw.to_array()
+      if chars.length() == 0 {
+        return 1
+      }
+      let mut acc : Int32 = 0
+      for ch in chars {
+        if ch < '0' || ch > '9' {
+          fail("invalid AXIOM_DIFF_SEED_START value: \{raw}")
+        }
+        acc = acc * 10 + (ch.to_int() - '0'.to_int())
+      }
+      if acc <= 0 {
+        fail("AXIOM_DIFF_SEED_START must be positive, got: \{raw}")
+      }
+      acc
+    }
+  }
+}
+
+///|
 fn m02s3_param(
   name : String,
   value_type : @ontology.ColumnValueType,
@@ -164,6 +208,7 @@ priv struct M02S3SeedConfig {
   mode_a_variant : Int32 // 0..3
   use_count_only_policy : Bool
   use_3layer_cascade : Bool
+  use_ext_dims : Bool
 }
 
 ///|
@@ -210,11 +255,13 @@ fn m02s3_generate_schema(seed : Int32, rng : M02S3Rng) -> M02S3Generated {
   }
   let sel_sort_dir = m02s3_rand_sort_dir(rng)
 
+  let use_ext_dims = seed % 2 == 0
   let cfg : M02S3SeedConfig = {
     multi_subject,
     mode_a_variant,
     use_count_only_policy,
     use_3layer_cascade,
+    use_ext_dims,
   }
 
   // 1. Subject entities: `r_user` (always) and optional `r_org_subj` (multi-subject seeds)
@@ -454,6 +501,48 @@ fn m02s3_generate_schema(seed : Int32, rng : M02S3Rng) -> M02S3Generated {
     let sec = m.registered_secret_string("internal_secret", nullable=true)
     (author, reviewer, tok, title, pid, sec)
   })
+
+  // 11. Plan 2A / Cross-table Projected Policy entities: `r_ban` (with NULL dirty row) & `r_note` (nullable FK)
+  let (auth_ban, _ent_ban, (ban_uid, ban_reason)) = @ontology.define_entity(
+    M02S3Ban::W,
+    "r_ban",
+    fn(m) {
+      (m.fact_string("user_id", nullable=true), m.registered_string("reason"))
+    },
+  )
+  let (auth_note, _ent_note, (note_reviewer, note_tag)) = @ontology.define_entity(
+    M02S3Note::W,
+    "r_note",
+    fn(m) {
+      let rev = m.registered_ref(ent_u, "reviewer_id", nullable=true)
+      let tag = m.registered_string("tag")
+      (rev, tag)
+    },
+  )
+
+  // 12. Tied SharedTransition cascade convergence pair: `r_tie_src` & `r_tie_tgt`
+  let (auth_tie_src, ent_tie_src, (ts_st, ts_tid)) = @ontology.define_entity(
+    M02S3TieSrc::W,
+    "r_tie_src",
+    fn(m) {
+      let st = m.state_col("state", states=["idle", "fire_a", "fire_b"], initial_states=[
+        "idle",
+      ])
+      let tid = m.fact_string("target_id")
+      (st, tid)
+    },
+  )
+  let (auth_tie_tgt, _ent_tie_tgt, (tt_st, tt_hits)) = @ontology.define_entity(
+    M02S3TieTgt::W,
+    "r_tie_tgt",
+    fn(m) {
+      let st = m.state_col("state", states=["open", "done"], initial_states=[
+        "open",
+      ])
+      let hits = m.registered_int("hits")
+      (st, hits)
+    },
+  )
 
   // --- Derived definitions ---
   let held_flt : @ontology.Expr? = Some(
@@ -1353,6 +1442,112 @@ fn m02s3_generate_schema(seed : Int32, rng : M02S3Rng) -> M02S3Generated {
     ]),
   )
 
+  // Ban & Note births + Tied SharedTransition & Multi-Refuse transitions
+  let b_ban_null = auth_ban.export_birth(
+    "b_r_ban_null",
+    body=@ontology.patch_stmt([
+      @ontology.birth_set(auth_ban, ban_uid, @ontology.Expr::LitNull),
+      @ontology.birth_set(
+        auth_ban,
+        ban_reason,
+        @ontology.Expr::LitString("dirty_null"),
+      ),
+    ]),
+  )
+  let b_ban_bob = auth_ban.export_birth(
+    "b_r_ban_bob",
+    body=@ontology.patch_stmt([
+      @ontology.birth_set(auth_ban, ban_uid, @ontology.Expr::LitString("u_bob")),
+      @ontology.birth_set(
+        auth_ban,
+        ban_reason,
+        @ontology.Expr::LitString("banned_bob"),
+      ),
+    ]),
+  )
+  let b_note = auth_note.export_birth(
+    "b_r_note",
+    body=@ontology.patch_stmt([
+      @ontology.birth_set(
+        auth_note,
+        note_reviewer,
+        @ontology.Expr::Param("reviewer_id"),
+      ),
+      @ontology.birth_set(auth_note, note_tag, @ontology.Expr::Param("tag")),
+    ]),
+  )
+  let b_tie_tgt = auth_tie_tgt.export_birth(
+    "b_r_tie_tgt",
+    body=@ontology.patch_stmt([
+      @ontology.birth_state(auth_tie_tgt, tt_st, "open"),
+      @ontology.birth_set(auth_tie_tgt, tt_hits, @ontology.Expr::LitInt(0L)),
+    ]),
+  )
+  let b_tie_src = auth_tie_src.export_birth(
+    "b_r_tie_src",
+    body=@ontology.patch_stmt([
+      @ontology.birth_state(auth_tie_src, ts_st, "idle"),
+      @ontology.birth_set(
+        auth_tie_src,
+        ts_tid,
+        @ontology.Expr::LitString("tt1"),
+      ),
+    ]),
+  )
+  let tr_ts_fire_a = auth_tie_src.export_transition(
+    "tr_r_ts_fire_a",
+    from_states=Some(["idle"]),
+    body=@ontology.patch_stmt([
+      @ontology.patch_state(auth_tie_src, ts_st, "fire_a"),
+    ]),
+  )
+  let tr_ts_fire_b = auth_tie_src.export_transition(
+    "tr_r_ts_fire_b",
+    from_states=Some(["idle"]),
+    body=@ontology.patch_stmt([
+      @ontology.patch_state(auth_tie_src, ts_st, "fire_b"),
+    ]),
+  )
+  let sh_tie_done = auth_tie_tgt.export_shared_transition(
+    "sh_r_tie_done",
+    from_states=Some(["open"]),
+    transition_tag=Some("tr_r_tie_done"),
+    reached_state=Some("done"),
+    body=@ontology.patch_stmt([
+      @ontology.patch_state(auth_tie_tgt, tt_st, "done"),
+      @ontology.patch_add(auth_tie_tgt, tt_hits, @ontology.Expr::LitInt(1L)),
+    ]),
+  )
+  let tr_mr_d1_b5 = auth_ban.export_transition(
+    "tr_r_mr_d1_b5",
+    body=@ontology.TransitionStmt::Refuse(code="ERR_MR_D1_B5", branch_ordinal=5),
+  )
+  let tr_mr_d2_b1 = auth_ban.export_transition(
+    "tr_r_mr_d2_b1",
+    body=@ontology.TransitionStmt::Refuse(code="ERR_MR_D2_B1", branch_ordinal=1),
+  )
+  let tr_mr_alpha = auth_ban.export_transition(
+    "tr_r_mr_alpha",
+    body=@ontology.TransitionStmt::Refuse(
+      code="ERR_MR_ALPHA_LONG",
+      branch_ordinal=4,
+    ),
+  )
+  let tr_mr_zeta = auth_ban.export_transition(
+    "tr_r_mr_zeta",
+    body=@ontology.TransitionStmt::Refuse(code="ERR_MR_ZETA", branch_ordinal=1),
+  )
+  let tr_mr_noop = auth_ban.export_transition(
+    "tr_r_mr_noop",
+    body=@ontology.patch_stmt([
+      @ontology.patch_set(
+        auth_ban,
+        ban_reason,
+        @ontology.Expr::LitString("noop"),
+      ),
+    ]),
+  )
+
   // --- Randomized Policies (Kleene 3VL, IsLive CallerId vs TargetCol, IsLiveEntity, Not(OnlyBy), OnlyToExclude, CountOnly) ---
   let doc_owner_live_pred : @ontology.PolicyExpr = if multi_subject {
     // Multi-subject seed: test TargetCol IsLive (resolved via fk_targets -> r_user) + IsLiveEntity!
@@ -1510,6 +1705,126 @@ fn m02s3_generate_schema(seed : Int32, rng : M02S3Rng) -> M02S3Generated {
       ),
     ),
   ]
+  if use_ext_dims {
+    // Plan 2A & Cross-table Projected policies on `r_ban`, `r_note`, `r_tie_src`, `r_tie_tgt`
+    policies.push(
+      @ontology.PolicySpec::new(
+        name="pol_ban_allow",
+        entity="r_ban",
+        mode=@ontology.PolicyMode::Allow,
+        predicate=@ontology.PolicyExpr::AllowAll,
+      ),
+    )
+    policies.push(
+      @ontology.PolicySpec::new(
+        name="pol_tie_src_allow",
+        entity="r_tie_src",
+        mode=@ontology.PolicyMode::Allow,
+        predicate=@ontology.PolicyExpr::AllowAll,
+      ),
+    )
+    policies.push(
+      @ontology.PolicySpec::new(
+        name="pol_tie_tgt_allow",
+        entity="r_tie_tgt",
+        mode=@ontology.PolicyMode::Allow,
+        predicate=@ontology.PolicyExpr::AllowAll,
+      ),
+    )
+    // Read-side nullable FK `Not(IsLive* / IsLiveEntity)` (NULL reviewer_id stays hidden!)
+    policies.push(
+      @ontology.PolicySpec::new(
+        name="pol_note_not_is_live_fk",
+        entity="r_note",
+        mode=@ontology.PolicyMode::Allow,
+        shows_cols=["id", "_version", "reviewer_id", "tag"],
+        predicate=if seed % 3 == 0 {
+          @ontology.PolicyExpr::Not(
+            @ontology.PolicyExpr::IsLive(
+              subject_expr=@ontology.field_expr(note_reviewer),
+              is_caller_param_derived=false,
+            ),
+          )
+        } else {
+          @ontology.PolicyExpr::Not(
+            @ontology.policy_is_live_entity(
+              subject_entity="r_user",
+              subject_expr=@ontology.field_expr(note_reviewer),
+              live_col=Some("state"),
+              live_states=["active"],
+            ),
+          )
+        },
+      ),
+    )
+    // Plan 2A `Not(Has)` anti-null-poisoning + anonymous fail-closed on `r_note`
+    policies.push(
+      @ontology.PolicySpec::new(
+        name="pol_note_not_has_ban",
+        entity="r_note",
+        mode=@ontology.PolicyMode::Allow,
+        shows_cols=["id", "_version", "reviewer_id", "tag"],
+        predicate=@ontology.PolicyExpr::And(
+          @ontology.PolicyExpr::Predicate(
+            @ontology.Expr::Binary(
+              @ontology.BinaryOp::Eq,
+              @ontology.field_expr(note_tag),
+              @ontology.Expr::LitString("open"),
+            ),
+          ),
+          @ontology.PolicyExpr::Not(
+            @ontology.policy_has(
+              "r_ban",
+              @ontology.PolicyExpr::Predicate(
+                @ontology.Expr::Binary(
+                  @ontology.BinaryOp::Eq,
+                  @ontology.field_expr(ban_uid),
+                  @ontology.Expr::CallerId,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    )
+    // Cross-table `Has` policy on `r_parent` evaluated by `OutcomeSpec::Projected(entity="r_note")`
+    policies.push(
+      @ontology.PolicySpec::new(
+        name="pol_note_parent_open",
+        entity="r_note",
+        mode=@ontology.PolicyMode::Allow,
+        shows_cols=["id", "_version", "reviewer_id", "tag"],
+        predicate=@ontology.PolicyExpr::And(
+          @ontology.PolicyExpr::Predicate(
+            @ontology.Expr::Binary(
+              @ontology.BinaryOp::Eq,
+              @ontology.field_expr(note_tag),
+              @ontology.Expr::LitString("team"),
+            ),
+          ),
+          @ontology.policy_has(
+            "r_parent",
+            @ontology.PolicyExpr::And(
+              @ontology.PolicyExpr::Predicate(
+                @ontology.Expr::Binary(
+                  @ontology.BinaryOp::Eq,
+                  @ontology.field_expr(p_owner),
+                  @ontology.Expr::CallerId,
+                ),
+              ),
+              @ontology.PolicyExpr::Predicate(
+                @ontology.Expr::Binary(
+                  @ontology.BinaryOp::Eq,
+                  @ontology.field_expr(p_st),
+                  @ontology.Expr::LitString("open"),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    )
+  }
   if multi_subject {
     policies.push(
       @ontology.PolicySpec::new(
@@ -1764,6 +2079,20 @@ fn m02s3_generate_schema(seed : Int32, rng : M02S3Rng) -> M02S3Generated {
     queries.push(q_doc_cnt)
   }
 
+  // Q6: Plan 2A read-side policy query on `r_note` (Not(IsLive* nullable FK) + Not(Has ban dirty NULL) + cross-table Has)
+  if use_ext_dims {
+    let q_note_policy = @ontology.QuerySpec::new(
+      name="q_note_policy",
+      entity="r_note",
+      projections=[
+        @ontology.project_field(note_reviewer),
+        @ontology.project_field(note_tag),
+      ],
+      order_by=[("tag", sel_sort_dir)],
+    )
+    queries.push(q_note_policy)
+  }
+
   // --- Cascade rules (2-layer and 3-layer + SharedTransition + MatchUpFk + MatchSelf + Rule 6) ---
   let cascades : Array[@ontology.CascadeRuleDecl] = []
 
@@ -1870,6 +2199,107 @@ fn m02s3_generate_schema(seed : Int32, rng : M02S3Rng) -> M02S3Generated {
     ),
   )
 
+  // Dimension 4: Tied SharedTransition cascade convergence (`r_tie_src` -> `r_tie_tgt`), 3 randomized tie variants
+  if use_ext_dims {
+    match seed % 3 {
+      0 => {
+        // Variant 0: decl_ordinal=1 (ts_z) vs decl_ordinal=2 (ts_a), order=None, binding_ordinal=1
+        cascades.push(
+          @ontology.bind_shared_transition_on_enter(
+            "c_tie_d1",
+            ent_tie_src,
+            cause_state="fire_a",
+            sh_tie_done,
+            match_spec=@ontology.MatchSpec::MatchUpFk(
+              fk_col="target_id",
+              parent_ref_col="id",
+            ),
+            binding_ordinal=1,
+            decl_ordinal=1,
+          ),
+        )
+        cascades.push(
+          @ontology.bind_shared_transition_on_enter(
+            "c_tie_d2",
+            ent_tie_src,
+            cause_state="fire_b",
+            sh_tie_done,
+            match_spec=@ontology.MatchSpec::MatchUpFk(
+              fk_col="target_id",
+              parent_ref_col="id",
+            ),
+            binding_ordinal=1,
+            decl_ordinal=2,
+          ),
+        )
+      }
+      1 => {
+        // Variant 1: equal decl_ordinal=1, lexicographical decl_name tie-break ("c_tie_alpha_long" < "c_tie_zeta")
+        cascades.push(
+          @ontology.bind_shared_transition_on_enter(
+            "c_tie_alpha_long",
+            ent_tie_src,
+            cause_state="fire_a",
+            sh_tie_done,
+            match_spec=@ontology.MatchSpec::MatchUpFk(
+              fk_col="target_id",
+              parent_ref_col="id",
+            ),
+            binding_ordinal=1,
+            decl_ordinal=1,
+          ),
+        )
+        cascades.push(
+          @ontology.bind_shared_transition_on_enter(
+            "c_tie_zeta",
+            ent_tie_src,
+            cause_state="fire_b",
+            sh_tie_done,
+            match_spec=@ontology.MatchSpec::MatchUpFk(
+              fk_col="target_id",
+              parent_ref_col="id",
+            ),
+            binding_ordinal=1,
+            decl_ordinal=1,
+          ),
+        )
+      }
+      _ => {
+        // Variant 2: Some(ConstOrder(10L)) (ts_z, decl_ordinal=2) MUST beat None (ts_a, decl_ordinal=1)
+        cascades.push(
+          @ontology.bind_shared_transition_on_enter(
+            "c_tie_some",
+            ent_tie_src,
+            cause_state="fire_a",
+            sh_tie_done,
+            match_spec=@ontology.MatchSpec::MatchUpFk(
+              fk_col="target_id",
+              parent_ref_col="id",
+            ),
+            order=Some(@ontology.OrderSpec::ConstOrder(10L)),
+            binding_ordinal=1,
+            decl_ordinal=2,
+          ),
+        )
+        cascades.push(
+          @ontology.bind_shared_transition_on_enter(
+            "c_tie_none",
+            ent_tie_src,
+            cause_state="fire_b",
+            sh_tie_done,
+            match_spec=@ontology.MatchSpec::MatchUpFk(
+              fk_col="target_id",
+              parent_ref_col="id",
+            ),
+            order=None,
+            binding_ordinal=1,
+            decl_ordinal=1,
+          ),
+        )
+      }
+    }
+  }
+
   // --- Randomized Mode A outcome & Mode B order ---
   let mode_a_outcome : @ontology.OutcomeSpec = match mode_a_variant {
     0 => @ontology.OutcomeSpec::UpdatedVersion(entity="r_wa")
@@ -1947,6 +2377,12 @@ fn m02s3_generate_schema(seed : Int32, rng : M02S3Rng) -> M02S3Generated {
     auth_kv.build_spec(record_changes=true),
     spec_doc,
   ]
+  if use_ext_dims {
+    entities.push(auth_ban.build_spec(record_changes=true))
+    entities.push(auth_note.build_spec(record_changes=true))
+    entities.push(auth_tie_src.build_spec(record_changes=true))
+    entities.push(auth_tie_tgt.build_spec(record_changes=true))
+  }
   if multi_subject {
     entities.push(auth_org.build_spec(record_changes=true))
   }
@@ -2485,6 +2921,225 @@ fn m02s3_generate_schema(seed : Int32, rng : M02S3Rng) -> M02S3Generated {
     ),
   ]
 
+  if use_ext_dims {
+    interactions.push(
+      @ontology.InteractionDecl::new(
+        "seed_ext_dims",
+        params=[],
+        actions=[
+          @ontology.bind_birth_action(
+            "a_b_ban_null",
+            b_ban_null,
+            id_expr=@ontology.Expr::LitString("b_null"),
+            order=Some(@ontology.OrderSpec::ConstOrder(1L)),
+            binding_ordinal=1,
+            decl_ordinal=1,
+          ),
+          @ontology.bind_birth_action(
+            "a_b_ban_bob",
+            b_ban_bob,
+            id_expr=@ontology.Expr::LitString("b_bob"),
+            order=Some(@ontology.OrderSpec::ConstOrder(2L)),
+            binding_ordinal=2,
+            decl_ordinal=2,
+          ),
+          @ontology.bind_birth_action(
+            "a_b_tie_tgt",
+            b_tie_tgt,
+            id_expr=@ontology.Expr::LitString("tt1"),
+            decl_ordinal=3,
+          ),
+          @ontology.bind_birth_action(
+            "a_b_tie_src_z",
+            b_tie_src,
+            id_expr=@ontology.Expr::LitString("ts_z"),
+            order=Some(@ontology.OrderSpec::ConstOrder(1L)),
+            binding_ordinal=1,
+            decl_ordinal=4,
+          ),
+          @ontology.bind_birth_action(
+            "a_b_tie_src_a",
+            b_tie_src,
+            id_expr=@ontology.Expr::LitString("ts_a"),
+            order=Some(@ontology.OrderSpec::ConstOrder(2L)),
+            binding_ordinal=2,
+            decl_ordinal=5,
+          ),
+        ],
+        outcome=@ontology.OutcomeSpec::CreatedIds(entity="r_tie_tgt"),
+      ),
+    )
+    // Dimension 1 & 2: `add_note` with Plan 2A `Not(Has)` / `Not(IsLiveEntity)` caller_policy AND
+    // `OutcomeSpec::Projected(entity="r_note")` exercising cross-table `PolicySpec` (`r_ban`, `r_user`, `r_parent`)
+    interactions.push(
+      @ontology.InteractionDecl::new(
+        "add_note",
+        params=[
+          m02s3_param("id", @ontology.ColumnValueType::Text),
+          m02s3_param(
+            "reviewer_id",
+            @ontology.ColumnValueType::Text,
+            required=false,
+          ),
+          m02s3_param("tag", @ontology.ColumnValueType::Text),
+        ],
+        caller_policy=Some(
+          if seed / 2 % 2 == 0 {
+            @ontology.PolicyExpr::And(
+              @ontology.PolicyExpr::Not(
+                @ontology.policy_has(
+                  "r_ban",
+                  @ontology.PolicyExpr::Predicate(
+                    @ontology.Expr::Binary(
+                      @ontology.BinaryOp::Eq,
+                      @ontology.field_expr(ban_uid),
+                      @ontology.Expr::CallerId,
+                    ),
+                  ),
+                ),
+              ),
+              @ontology.PolicyExpr::Not(
+                @ontology.policy_is_live_entity(
+                  subject_entity="r_user",
+                  subject_expr=@ontology.Expr::CallerId,
+                  live_col=Some("state"),
+                  live_states=["suspended"],
+                ),
+              ),
+            )
+          } else {
+            @ontology.PolicyExpr::Not(
+              @ontology.policy_has(
+                "r_ban",
+                @ontology.PolicyExpr::Predicate(
+                  @ontology.Expr::Binary(
+                    @ontology.BinaryOp::Eq,
+                    @ontology.field_expr(ban_uid),
+                    @ontology.Expr::CallerId,
+                  ),
+                ),
+              ),
+            )
+          },
+        ),
+        actions=[
+          @ontology.bind_birth_action(
+            "a_b_note",
+            b_note,
+            id_expr=@ontology.Expr::Param("id"),
+            decl_ordinal=1,
+          ),
+        ],
+        outcome=@ontology.OutcomeSpec::Projected(
+          entity="r_note",
+          cols=ReadOnlyArray::from_array([
+            @ontology.project_field(note_reviewer),
+            @ontology.project_field(note_tag),
+          ]),
+        ),
+      ),
+    )
+    // Dimension 3: Same-layer multi-declaration simultaneous Refuse (including on_zero_match_refuse)
+    interactions.push(
+      @ontology.InteractionDecl::new(
+        "run_multi_refuse_compete",
+        params=[],
+        actions=match seed % 3 {
+          0 =>
+            [
+              @ontology.bind_action(
+                "a_mr_d1_b5",
+                tr_mr_d1_b5,
+                match_spec=@ontology.MatchSpec::MatchConst(const_pk="b_bob"),
+                order=Some(@ontology.OrderSpec::ConstOrder(1L)),
+                binding_ordinal=1,
+                decl_ordinal=1,
+              ),
+              @ontology.bind_action(
+                "a_mr_late_zero",
+                tr_mr_noop,
+                match_spec=@ontology.MatchSpec::MatchConst(
+                  const_pk="missing_ban_row",
+                ),
+                on_zero_match_refuse=Some("ERR_MR_LATE_ZERO"),
+                order=Some(@ontology.OrderSpec::ConstOrder(2L)),
+                binding_ordinal=2,
+                decl_ordinal=2,
+              ),
+            ]
+          1 =>
+            [
+              @ontology.bind_action(
+                "a_mr_early_zero",
+                tr_mr_noop,
+                match_spec=@ontology.MatchSpec::MatchConst(
+                  const_pk="missing_ban_row",
+                ),
+                on_zero_match_refuse=Some("ERR_MR_EARLY_ZERO"),
+                order=Some(@ontology.OrderSpec::ConstOrder(1L)),
+                binding_ordinal=1,
+                decl_ordinal=1,
+              ),
+              @ontology.bind_action(
+                "a_mr_d2_b1",
+                tr_mr_d2_b1,
+                match_spec=@ontology.MatchSpec::MatchConst(const_pk="b_bob"),
+                order=Some(@ontology.OrderSpec::ConstOrder(2L)),
+                binding_ordinal=2,
+                decl_ordinal=2,
+              ),
+            ]
+          _ =>
+            [
+              @ontology.bind_action(
+                "a_mr_zeta",
+                tr_mr_zeta,
+                match_spec=@ontology.MatchSpec::MatchConst(const_pk="b_bob"),
+                order=Some(@ontology.OrderSpec::ConstOrder(1L)),
+                binding_ordinal=1,
+                decl_ordinal=1,
+              ),
+              @ontology.bind_action(
+                "a_mr_alpha_long",
+                tr_mr_alpha,
+                match_spec=@ontology.MatchSpec::MatchConst(const_pk="b_bob"),
+                order=Some(@ontology.OrderSpec::ConstOrder(2L)),
+                binding_ordinal=2,
+                decl_ordinal=1,
+              ),
+            ]
+        },
+        outcome=@ontology.OutcomeSpec::Unit,
+      ),
+    )
+    // Dimension 4: Tied SharedTransition cascade convergence trigger (ts_z -> fire_a, ts_a -> fire_b)
+    interactions.push(
+      @ontology.InteractionDecl::new(
+        "run_tied_shared_cascade",
+        params=[],
+        actions=[
+          @ontology.bind_action(
+            "a_ts_fire_a",
+            tr_ts_fire_a,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="ts_z"),
+            order=Some(@ontology.OrderSpec::ConstOrder(1L)),
+            binding_ordinal=1,
+            decl_ordinal=1,
+          ),
+          @ontology.bind_action(
+            "a_ts_fire_b",
+            tr_ts_fire_b,
+            match_spec=@ontology.MatchSpec::MatchConst(const_pk="ts_a"),
+            order=Some(@ontology.OrderSpec::ConstOrder(2L)),
+            binding_ordinal=2,
+            decl_ordinal=2,
+          ),
+        ],
+        outcome=@ontology.OutcomeSpec::UpdatedVersion(entity="r_tie_tgt"),
+      ),
+    )
+  }
+
   if multi_subject {
     interactions.push(
       @ontology.InteractionDecl::new(
@@ -2591,6 +3246,9 @@ fn m02s3_make_queries(
     ),
     ("q_item_groupby", @engine.QueryInput::new(caller_id=caller_opt)),
   ]
+  if cfg.use_ext_dims {
+    out.push(("q_note_policy", @engine.QueryInput::new(caller_id=caller_opt)))
+  }
   if cfg.use_count_only_policy {
     out.push(
       (
@@ -2640,6 +3298,7 @@ fn m02s3_kp_has_cat(oracle : RefOracleDb, cat : String) -> Bool {
 /// - Asserts 4-way equality after EVERY step and verifies every active write & read execution path
 ///   was genuinely hit via `Engine::executed_op_tag_counts()`.
 async test "m02_s3_01_random_full_syntax_differential_oracle_pg" {
+  let seed_start = m02s3_parse_seed_start()
   let total_seeds = m02s3_parse_seed_count()
   @driver.with_isolated_pg_db("m02_s3_diff", max_connections=4, async fn(
     driver,
@@ -2651,10 +3310,15 @@ async test "m02_s3_01_random_full_syntax_differential_oracle_pg" {
     let mut multi_subject_seeds : Int32 = 0
     let mut multi_layer_cascade_seeds : Int32 = 0
     let mut count_only_seeds : Int32 = 0
+    let mut not_islive_has_hits : Int32 = 0
+    let mut projected_xtable_policy_hits : Int32 = 0
+    let mut multi_refuse_hits : Int32 = 0
+    let mut tied_shared_cascade_hits : Int32 = 0
     let mut total_steps_executed : Int32 = 0
 
-    for seed = 1; seed <= total_seeds; seed = seed + 1 {
-      if seed > 1 {
+    for seed_idx = 0; seed_idx < total_seeds; seed_idx = seed_idx + 1 {
+      let seed = seed_start + seed_idx
+      if seed_idx > 0 {
         let _ = @driver.DatabaseDriver::execute(
           driver,
           "DROP SCHEMA public CASCADE",
@@ -2765,6 +3429,9 @@ async test "m02_s3_01_random_full_syntax_differential_oracle_pg" {
         )
       }
       run_step("seed_war_and_mix", @engine.DispatchInput::new(), false)
+      if cfg.use_ext_dims {
+        run_step("seed_ext_dims", @engine.DispatchInput::new(), false)
+      }
       run_step(
         "add_target",
         @engine.DispatchInput::new(
@@ -2892,6 +3559,96 @@ async test "m02_s3_01_random_full_syntax_differential_oracle_pg" {
         ),
         true,
       )
+
+      // --- Exercise 4 expanded dimensions (`M-02-S2` `REQ-08`) ---
+      if cfg.use_ext_dims {
+        // Dim 1: Plan 2A `Not(Has)` / `Not(IsLiveEntity)` anonymous & banned caller rejection
+        let denied_caller : String? = if seed / 2 % 2 == 0 {
+          None
+        } else {
+          Some("u_bob")
+        }
+        run_step(
+          "add_note",
+          @engine.DispatchInput::new(
+            params=Map([
+              ("id", @driver.SqlValue::Text("n_denied")),
+              ("reviewer_id", @driver.SqlValue::Null),
+              ("tag", @driver.SqlValue::Text("open")),
+            ]),
+            caller_id=denied_caller,
+          ),
+          false,
+        )
+        not_islive_has_hits = not_islive_has_hits + 1
+
+        // Dim 1 + 2: Authenticated non-banned caller `u_alice` succeeds despite `b_null` dirty NULL row,
+        // exercising nullable FK `Not(IsLive*)` + cross-table `PolicySpec` inside `OutcomeSpec::Projected(r_note)`!
+        let note_rev_val : @driver.SqlValue = match seed % 3 {
+          0 => @driver.SqlValue::Null
+          1 => @driver.SqlValue::Text("u_suspended")
+          _ => @driver.SqlValue::Text("u_alice")
+        }
+        let note_tag_val : String = match seed % 3 {
+          0 => "open"
+          1 => "team"
+          _ => "closed"
+        }
+        run_step(
+          "add_note",
+          @engine.DispatchInput::new(
+            params=Map([
+              ("id", @driver.SqlValue::Text("n1")),
+              ("reviewer_id", note_rev_val),
+              ("tag", @driver.SqlValue::Text(note_tag_val)),
+            ]),
+            caller_id=Some("u_alice"),
+          ),
+          false,
+        )
+        not_islive_has_hits = not_islive_has_hits + 1
+        projected_xtable_policy_hits = projected_xtable_policy_hits + 1
+
+        // Dim 3: Same-layer multi-declaration simultaneous Refuse (including on_zero_match_refuse)
+        run_step(
+          "run_multi_refuse_compete",
+          @engine.DispatchInput::new(),
+          false,
+        )
+        multi_refuse_hits = multi_refuse_hits + 1
+
+        // Dim 4: Tied SharedTransition cascade convergence + verify exact `_reached_cause` execution order
+        run_step("run_tied_shared_cascade", @engine.DispatchInput::new(), false)
+        let tie_rows = @driver.DatabaseDriver::query(
+          driver,
+          "SELECT \"cause_name\", \"cause_pk\" FROM \"_Change_\" WHERE \"entity\" = 'r_tie_tgt' AND \"col_name\" = '_reached_cause' ORDER BY \"seq\" ASC",
+          [],
+        )
+        let tie_n = tie_rows.length()
+        let tt_cnt = oracle.tables["r_tie_tgt"].length()
+        let ts_cnt = oracle.tables["r_tie_src"].length()
+        assert_eq(
+          tie_n,
+          2,
+          msg="[seed=\{seed}] expected 2 _reached_cause rows for tied SharedTransition, got=\{tie_n} r_tie_tgt=\{tt_cnt} r_tie_src=\{ts_cnt}",
+        )
+        let exp_first_cname = match seed % 3 {
+          0 => "c_tie_d1"
+          1 => "c_tie_alpha_long"
+          _ => "c_tie_some"
+        }
+        assert_eq(
+          tie_rows[0].get("cause_name"),
+          Some(@driver.SqlValue::Text(exp_first_cname)),
+          msg="[seed=\{seed}] tied SharedTransition causal winner mismatch",
+        )
+        assert_eq(
+          tie_rows[0].get("cause_pk"),
+          Some(@driver.SqlValue::Text("ts_z")),
+          msg="[seed=\{seed}] tied SharedTransition causal winner pk mismatch",
+        )
+        tied_shared_cascade_hits = tied_shared_cascade_hits + 1
+      }
 
       // --- Exercise Mode A (CrossTableWarSiblingCteTag) & Mode B (MixedFoldSetSinglePublishTag) ---
       let mode_a_delta : Int64 = if cfg.mode_a_variant == 1 && seed % 2 == 0 {
@@ -3320,7 +4077,7 @@ async test "m02_s3_01_random_full_syntax_differential_oracle_pg" {
       .unwrap_or(0)
 
     println(
-      "M02-S3 diff_oracle summary: seeds=\{total_seeds} steps=\{total_steps_executed} modeA=\{mode_a_cnt} modeB=\{mode_b_cnt} modeC_birth=\{mode_c_birth_cnt} modeC_upd=\{mode_c_upd_cnt} modeC_del=\{mode_c_del_cnt} modeD=\{mode_d_cnt} mixed_seg_both=\{mixed_seg_both_hits} read_sel=\{read_sel_cnt} read_grp=\{read_grp_cnt} kp_del_zero_tag=\{kp_del_zero_tag} kp_del_zero_hits=\{kp_delete_zero_hits} kp_revive_hits=\{kp_revive_hits} lookup_rev=\{lookup_rev_tag} extremum_ref=\{ext_ref_tag} multi_subj_seeds=\{multi_subject_seeds} multi_layer_seeds=\{multi_layer_cascade_seeds} count_only_seeds=\{count_only_seeds}",
+      "M02-S3 diff_oracle summary: seed_start=\{seed_start} seeds=\{total_seeds} steps=\{total_steps_executed} modeA=\{mode_a_cnt} modeB=\{mode_b_cnt} modeC_birth=\{mode_c_birth_cnt} modeC_upd=\{mode_c_upd_cnt} modeC_del=\{mode_c_del_cnt} modeD=\{mode_d_cnt} mixed_seg_both=\{mixed_seg_both_hits} read_sel=\{read_sel_cnt} read_grp=\{read_grp_cnt} kp_del_zero_tag=\{kp_del_zero_tag} kp_del_zero_hits=\{kp_delete_zero_hits} kp_revive_hits=\{kp_revive_hits} lookup_rev=\{lookup_rev_tag} extremum_ref=\{ext_ref_tag} multi_subj_seeds=\{multi_subject_seeds} multi_layer_seeds=\{multi_layer_cascade_seeds} count_only_seeds=\{count_only_seeds} not_islive_has=\{not_islive_has_hits} projected_xtable_pol=\{projected_xtable_policy_hits} multi_refuse=\{multi_refuse_hits} tied_shared_cascade=\{tied_shared_cascade_hits}",
     )
 
     // Strict assertions: every active write & read execution path MUST have hit count > 0
@@ -3370,6 +4127,16 @@ async test "m02_s3_01_random_full_syntax_differential_oracle_pg" {
       msg="expected multi_layer_cascade_seeds > 0",
     )
     assert_true(count_only_seeds > 0, msg="expected count_only_seeds > 0")
+    assert_true(not_islive_has_hits > 0, msg="expected not_islive_has_hits > 0")
+    assert_true(
+      projected_xtable_policy_hits > 0,
+      msg="expected projected_xtable_policy_hits > 0",
+    )
+    assert_true(multi_refuse_hits > 0, msg="expected multi_refuse_hits > 0")
+    assert_true(
+      tied_shared_cascade_hits > 0,
+      msg="expected tied_shared_cascade_hits > 0",
+    )
   })
 }
 

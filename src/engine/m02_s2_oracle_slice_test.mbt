@@ -1796,6 +1796,44 @@ test "m02_s2_01_referee_fault_injection_qualification: all 4 equality checks rej
     "TABLE_ROWS_AND_VERSION",
   )
 
+  // Fault 3b-multi (`D-10` tightened lower bound): when `dir_layers = 2` on an IVM-refreshed
+  // existing row (`pv = 1`), skipping one direct-write layer's `_version` bump (`actual = 2 < pv + max(2, 1) = 3`)
+  // MUST be rejected with `TABLE_ROWS_AND_VERSION`, whereas `actual = 3` passes!
+  let multi_dir_res : RefDispatchResult = {
+    ..d_res,
+    prev_versions: Map([(("cal_parent", "p1"), 1L)]),
+    direct_write_layers: Map([(("cal_parent", "p1"), 2L)]),
+    host_ivm_refresh_ops: Map([(("cal_parent", "p1"), 1L)]),
+    ivm_mutated: Map([(("cal_parent", "p1"), true)]),
+    ivm_refreshed: Map([(("cal_parent", "p1"), true)]),
+  }
+  let bad_tbl_multi_dir = ref_clone_tables(oracle.tables)
+  bad_tbl_multi_dir["cal_parent"]["p1"].version = 2L
+  let f3b_multi_dir : ObservedStepSnapshot = {
+    ..clean_snapshot,
+    tables: bad_tbl_multi_dir,
+  }
+  m02s2_assert_rejected_with_seed_step(
+    ref_compare_four_way(
+      seed, step, oracle, multi_dir_res, exp_queries, f3b_multi_dir,
+    ),
+    seed,
+    step,
+    "TABLE_ROWS_AND_VERSION",
+  )
+  let ok_tbl_multi_dir = ref_clone_tables(oracle.tables)
+  ok_tbl_multi_dir["cal_parent"]["p1"].version = 3L
+  let ok_multi_dir : ObservedStepSnapshot = {
+    ..clean_snapshot,
+    tables: ok_tbl_multi_dir,
+  }
+  assert_eq(
+    ref_compare_four_way(
+      seed, step, oracle, multi_dir_res, exp_queries, ok_multi_dir,
+    ),
+    Ok(()),
+  )
+
   // --- Fault 3c: CHANGE_AUDIT (mutated / dropped `_Change_` entry) ---
   assert_true(d_res.changes.length() > 0)
   let bad_changes = d_res.changes.copy()
