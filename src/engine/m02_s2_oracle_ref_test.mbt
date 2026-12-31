@@ -1834,7 +1834,101 @@ fn RefEvalCtx::eval_expr(
 }
 
 ///|
-/// Kleene 3VL policy expression evaluation (handles all 11 PolicyExpr variants).
+fn ref_expr_references_caller(expr : @ontology.Expr) -> Bool {
+  match expr {
+    @ontology.Expr::CallerId => true
+    @ontology.Expr::LitInt(_)
+    | @ontology.Expr::LitDecimal(..)
+    | @ontology.Expr::LitString(_)
+    | @ontology.Expr::LitBool(_)
+    | @ontology.Expr::LitNull
+    | @ontology.Expr::TargetCol(..)
+    | @ontology.Expr::CauseCol(..)
+    | @ontology.Expr::JoinCol(..)
+    | @ontology.Expr::Param(_)
+    | @ontology.Expr::ArgField(_)
+    | @ontology.Expr::TargetPk
+    | @ontology.Expr::TargetVersion
+    | @ontology.Expr::CausePk
+    | @ontology.Expr::NowMs => false
+    @ontology.Expr::EntityCol(row_id_expr~, ..) =>
+      ref_expr_references_caller(row_id_expr)
+    @ontology.Expr::Unary(_, inner) => ref_expr_references_caller(inner)
+    @ontology.Expr::Binary(_, lhs, rhs) =>
+      ref_expr_references_caller(lhs) || ref_expr_references_caller(rhs)
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) =>
+      ref_expr_references_caller(cond) ||
+      ref_expr_references_caller(then_expr) ||
+      ref_expr_references_caller(else_expr)
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) =>
+      ref_expr_references_caller(col_expr) ||
+      ref_expr_references_caller(fallback)
+    @ontology.Expr::RoundDiv(lhs~, rhs~, ..) =>
+      ref_expr_references_caller(lhs) || ref_expr_references_caller(rhs)
+    @ontology.Expr::JsonObject(fields~) => {
+      for kv in fields {
+        if ref_expr_references_caller(kv.1) {
+          return true
+        }
+      }
+      false
+    }
+    @ontology.Expr::InParam(expr~, ..)
+    | @ontology.Expr::NotInParam(expr~, ..) => ref_expr_references_caller(expr)
+    @ontology.Expr::StartsWith(expr~, prefix~) =>
+      ref_expr_references_caller(expr) || ref_expr_references_caller(prefix)
+  }
+}
+
+///|
+fn ref_policy_expr_references_caller(
+  pol : @ontology.PolicyExpr,
+  onlyby_param_map~ : Map[String, String] = Map([]),
+  strict_onlyby_map~ : Bool = false,
+) -> Bool {
+  match pol {
+    @ontology.PolicyExpr::AllowAll
+    | @ontology.PolicyExpr::DenyAll
+    | @ontology.PolicyExpr::OnlyToExclude => false
+    @ontology.PolicyExpr::Predicate(e) => ref_expr_references_caller(e)
+    @ontology.PolicyExpr::IsLive(subject_expr~, ..)
+    | @ontology.PolicyExpr::IsLiveEntity(subject_expr~, ..) =>
+      ref_expr_references_caller(subject_expr)
+    @ontology.PolicyExpr::OnlyBy(col~) => {
+      let resolved_param : String? = match onlyby_param_map.get(col) {
+        Some(p) => Some(p)
+        None => if strict_onlyby_map { None } else { Some(col) }
+      }
+      resolved_param == Some("__caller_id")
+    }
+    @ontology.PolicyExpr::Has(predicate~, ..) =>
+      ref_policy_expr_references_caller(
+        predicate,
+        onlyby_param_map~,
+        strict_onlyby_map~,
+      )
+    @ontology.PolicyExpr::And(a, b) | @ontology.PolicyExpr::Or(a, b) =>
+      ref_policy_expr_references_caller(
+        a,
+        onlyby_param_map~,
+        strict_onlyby_map~,
+      ) ||
+      ref_policy_expr_references_caller(
+        b,
+        onlyby_param_map~,
+        strict_onlyby_map~,
+      )
+    @ontology.PolicyExpr::Not(inner) =>
+      ref_policy_expr_references_caller(
+        inner,
+        onlyby_param_map~,
+        strict_onlyby_map~,
+      )
+  }
+}
+
+///|
+/// Kleene 3VL policy expression evaluation (handles all 11 PolicyExpr variants, Plan 2A).
 fn RefEvalCtx::eval_policy_expr(
   self : RefEvalCtx,
   pol : @ontology.PolicyExpr,
@@ -1856,7 +1950,16 @@ fn RefEvalCtx::eval_policy_expr(
               return TriTrue
             }
           }
-          TriFalse
+          if self.caller_id is None &&
+            ref_policy_expr_references_caller(
+              predicate,
+              onlyby_param_map=self.onlyby_param_map,
+              strict_onlyby_map=self.strict_onlyby_map,
+            ) {
+            TriUnknown
+          } else {
+            TriFalse
+          }
         }
         None =>
           raise RefOracleError::EvalFailure("Has unknown entity \{entity}")
@@ -1864,6 +1967,7 @@ fn RefEvalCtx::eval_policy_expr(
     @ontology.PolicyExpr::IsLive(subject_expr~, ..) => {
       let sv = self.eval_expr(subject_expr)
       match sv {
+        @driver.SqlValue::Null => TriUnknown
         @driver.SqlValue::Text(sid) =>
           match subject_expr {
             @ontology.Expr::TargetCol(entity~, col~) =>
@@ -1878,7 +1982,7 @@ fn RefEvalCtx::eval_policy_expr(
                       }
                     None => TriFalse
                   }
-                None => TriFalse
+                None => TriUnknown
               }
             @ontology.Expr::CallerId =>
               // Fail-closed: only valid when exactly one Personal subject entity is declared
@@ -1894,11 +1998,11 @@ fn RefEvalCtx::eval_policy_expr(
                   None => TriFalse
                 }
               } else {
-                TriFalse
+                TriUnknown
               }
-            _ => TriFalse
+            _ => TriUnknown
           }
-        _ => TriFalse
+        _ => TriUnknown
       }
     }
     @ontology.PolicyExpr::IsLiveEntity(
@@ -1909,6 +2013,7 @@ fn RefEvalCtx::eval_policy_expr(
     ) => {
       let sv = self.eval_expr(subject_expr)
       match sv {
+        @driver.SqlValue::Null => TriUnknown
         @driver.SqlValue::Text(sid) =>
           match self.s0.get(subject_entity) {
             Some(tbl) =>
@@ -1936,7 +2041,7 @@ fn RefEvalCtx::eval_policy_expr(
                 "IsLiveEntity unknown entity \{subject_entity}",
               )
           }
-        _ => TriFalse
+        _ => TriUnknown
       }
     }
     @ontology.PolicyExpr::OnlyBy(col~) => {
@@ -1967,7 +2072,7 @@ fn RefEvalCtx::eval_policy_expr(
           }
       }
     }
-    @ontology.PolicyExpr::OnlyToExclude => TriFalse
+    @ontology.PolicyExpr::OnlyToExclude => TriUnknown
     @ontology.PolicyExpr::And(a, b) =>
       ref_tri_and(self.eval_policy_expr(a), self.eval_policy_expr(b))
     @ontology.PolicyExpr::Or(a, b) =>

@@ -338,9 +338,12 @@ fn alloc_policy_slots(
     @ontology.PolicyExpr::Predicate(expr) => alloc_expr_slots(alloc, expr)
     @ontology.PolicyExpr::OnlyBy(col~) =>
       match onlyby_param_map.get(col) {
-        Some(pname) => {
-          let _ = alloc.alloc_user_param(pname)
-        }
+        Some(pname) =>
+          if pname == "__caller_id" {
+            let _ = alloc.alloc_caller_id()
+          } else {
+            let _ = alloc.alloc_user_param(pname)
+          }
         None => if !strict_onlyby_map { let _ = alloc.alloc_user_param(col) }
       }
     @ontology.PolicyExpr::Has(predicate~, ..) =>
@@ -1954,6 +1957,91 @@ pub fn build_fk_target_map(
 }
 
 ///|
+fn expr_references_caller(expr : @ontology.Expr) -> Bool {
+  match expr {
+    @ontology.Expr::CallerId => true
+    @ontology.Expr::LitInt(_)
+    | @ontology.Expr::LitDecimal(..)
+    | @ontology.Expr::LitString(_)
+    | @ontology.Expr::LitBool(_)
+    | @ontology.Expr::LitNull
+    | @ontology.Expr::TargetCol(..)
+    | @ontology.Expr::CauseCol(..)
+    | @ontology.Expr::JoinCol(..)
+    | @ontology.Expr::Param(_)
+    | @ontology.Expr::ArgField(_)
+    | @ontology.Expr::TargetPk
+    | @ontology.Expr::TargetVersion
+    | @ontology.Expr::CausePk
+    | @ontology.Expr::NowMs => false
+    @ontology.Expr::EntityCol(row_id_expr~, ..) =>
+      expr_references_caller(row_id_expr)
+    @ontology.Expr::Unary(_, inner) => expr_references_caller(inner)
+    @ontology.Expr::Binary(_, lhs, rhs) =>
+      expr_references_caller(lhs) || expr_references_caller(rhs)
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) =>
+      expr_references_caller(cond) ||
+      expr_references_caller(then_expr) ||
+      expr_references_caller(else_expr)
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) =>
+      expr_references_caller(col_expr) || expr_references_caller(fallback)
+    @ontology.Expr::RoundDiv(lhs~, rhs~, ..) =>
+      expr_references_caller(lhs) || expr_references_caller(rhs)
+    @ontology.Expr::JsonObject(fields~) => {
+      for kv in fields {
+        if expr_references_caller(kv.1) {
+          return true
+        }
+      }
+      false
+    }
+    @ontology.Expr::InParam(expr~, ..)
+    | @ontology.Expr::NotInParam(expr~, ..) => expr_references_caller(expr)
+    @ontology.Expr::StartsWith(expr~, prefix~) =>
+      expr_references_caller(expr) || expr_references_caller(prefix)
+  }
+}
+
+///|
+fn policy_expr_references_caller(
+  pol : @ontology.PolicyExpr,
+  onlyby_param_map~ : Map[String, String] = Map([]),
+  strict_onlyby_map~ : Bool = false,
+) -> Bool {
+  match pol {
+    @ontology.PolicyExpr::AllowAll
+    | @ontology.PolicyExpr::DenyAll
+    | @ontology.PolicyExpr::OnlyToExclude => false
+    @ontology.PolicyExpr::Predicate(expr) => expr_references_caller(expr)
+    @ontology.PolicyExpr::IsLive(subject_expr~, ..)
+    | @ontology.PolicyExpr::IsLiveEntity(subject_expr~, ..) =>
+      expr_references_caller(subject_expr)
+    @ontology.PolicyExpr::OnlyBy(col~) => {
+      let resolved_param : String? = match onlyby_param_map.get(col) {
+        Some(p) => Some(p)
+        None => if strict_onlyby_map { None } else { Some(col) }
+      }
+      resolved_param == Some("__caller_id")
+    }
+    @ontology.PolicyExpr::Has(predicate~, ..) =>
+      policy_expr_references_caller(
+        predicate,
+        onlyby_param_map~,
+        strict_onlyby_map~,
+      )
+    @ontology.PolicyExpr::And(a, b) | @ontology.PolicyExpr::Or(a, b) =>
+      policy_expr_references_caller(a, onlyby_param_map~, strict_onlyby_map~) ||
+      policy_expr_references_caller(b, onlyby_param_map~, strict_onlyby_map~)
+    @ontology.PolicyExpr::Not(inner) =>
+      policy_expr_references_caller(
+        inner,
+        onlyby_param_map~,
+        strict_onlyby_map~,
+      )
+  }
+}
+
+///|
 fn compile_is_live_exists_sql(
   target_entity : String,
   subject_id_sql : String,
@@ -1963,7 +2051,7 @@ fn compile_is_live_exists_sql(
   let tbl = quote_pg_ident(target_entity)
   let buf = StringBuilder()
   buf.write_string(
-    "EXISTS (SELECT 1 FROM \{tbl} AS _lv WHERE _lv.\"id\" = (\{subject_id_sql}) AND _lv.\"_erased\" = FALSE",
+    "(CASE WHEN (\{subject_id_sql}) IS NULL THEN NULL::boolean ELSE EXISTS (SELECT 1 FROM \{tbl} AS _lv WHERE _lv.\"id\" = (\{subject_id_sql}) AND _lv.\"_erased\" = FALSE",
   )
   match live_col {
     Some(lc) =>
@@ -1979,7 +2067,7 @@ fn compile_is_live_exists_sql(
       }
     None => ()
   }
-  buf.write_string(")")
+  buf.write_string(") END)")
   buf.to_string()
 }
 
@@ -2027,7 +2115,7 @@ pub fn compile_policy_expr_sql(
         None => "NULL::boolean"
       }
     }
-    @ontology.PolicyExpr::OnlyToExclude => "FALSE"
+    @ontology.PolicyExpr::OnlyToExclude => "NULL::boolean"
     @ontology.PolicyExpr::And(a, b) => {
       let sa = compile_policy_expr_sql(
         a,
@@ -2109,7 +2197,20 @@ pub fn compile_policy_expr_sql(
         onlyby_param_map~,
         strict_onlyby_map~,
       )
-      "EXISTS (SELECT 1 FROM \{tbl} AS _hp WHERE (\{inner}) IS TRUE)"
+      let exists_sql = "EXISTS (SELECT 1 FROM \{tbl} AS _hp WHERE (\{inner}) IS TRUE)"
+      if policy_expr_references_caller(
+          predicate,
+          onlyby_param_map~,
+          strict_onlyby_map~,
+        ) {
+        match param_slots.get("__caller_id") {
+          Some(caller_slot) =>
+            "(CASE WHEN \{exists_sql} THEN TRUE WHEN (\{caller_slot}) IS NULL THEN NULL::boolean ELSE FALSE END)"
+          None => "(CASE WHEN \{exists_sql} THEN TRUE ELSE NULL::boolean END)"
+        }
+      } else {
+        exists_sql
+      }
     }
     @ontology.PolicyExpr::IsLive(subject_expr~, ..) => {
       let s = compile_expr_sql(
@@ -2128,10 +2229,10 @@ pub fn compile_policy_expr_sql(
                 None,
                 ReadOnlyArray::from_array([]),
               )
-            None => "FALSE"
+            None => "NULL::boolean"
           }
         @ontology.Expr::CallerId =>
-          // `DEF-C40-04`: Fail-Closed (never silently degrade to `IS NOT NULL`!)
+          // `DEF-C40-04` + Plan 2A: Fail-Closed (`NULL::boolean` so `NOT(IsLive)` stays UNKNOWN)
           if subject_entities.length() == 1 {
             compile_is_live_exists_sql(
               subject_entities[0],
@@ -2140,9 +2241,9 @@ pub fn compile_policy_expr_sql(
               ReadOnlyArray::from_array([]),
             )
           } else {
-            "FALSE"
+            "NULL::boolean"
           }
-        _ => "FALSE"
+        _ => "NULL::boolean"
       }
     }
     @ontology.PolicyExpr::IsLiveEntity(

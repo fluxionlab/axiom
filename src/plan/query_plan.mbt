@@ -1777,6 +1777,12 @@ fn validate_vector_indexes_policies_and_outcomes(
       }
       @ontology.PolicyMode::OnlyToExclude => {
         ent_has_only_to_exclude[pol.entity] = true
+        if policy_expr_contains_only_to_exclude(pol.predicate) {
+          raise PlanError::OnlyToExcludeCannotGrantAccess(
+            context="policy:\{pol.name}",
+            entity=pol.entity,
+          )
+        }
         // Q7: OnlyToExclude policies cannot accept caller parameter probes
         match find_first_param_in_policy_expr(pol.predicate) {
           Some(bad_param) =>
@@ -1825,6 +1831,12 @@ fn validate_vector_indexes_policies_and_outcomes(
     }
     match inter.caller_policy {
       Some(cp) => {
+        if policy_expr_contains_only_to_exclude(cp) {
+          raise PlanError::OnlyToExcludeCannotGrantAccess(
+            context="interaction_caller_policy:\{inter.name}",
+            entity=inter.name,
+          )
+        }
         validate_is_live_in_policy_expr(
           ctx,
           all_policies,
@@ -1852,6 +1864,12 @@ fn validate_vector_indexes_policies_and_outcomes(
         )
       }
       let gctx = "interaction_caller_guard:\{inter.name}:\{guard_code}"
+      if policy_expr_contains_only_to_exclude(guard_pe) {
+        raise PlanError::OnlyToExcludeCannotGrantAccess(
+          context=gctx,
+          entity=inter.name,
+        )
+      }
       validate_is_live_in_policy_expr(
         ctx,
         all_policies,

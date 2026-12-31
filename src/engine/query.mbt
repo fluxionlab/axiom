@@ -729,12 +729,9 @@ fn eval_pure_caller_expr(
               eval_pure_caller_expr(lhs, input),
               eval_pure_caller_expr(rhs, input),
             ) {
-            (Some(lv), Some(rv)) =>
-              if lv.is_null() || rv.is_null() {
-                Some(@driver.SqlValue::Null)
-              } else {
-                Some(@driver.SqlValue::Bool(lv == rv))
-              }
+            (Some(@driver.SqlValue::Null), _)
+            | (_, Some(@driver.SqlValue::Null)) => Some(@driver.SqlValue::Null)
+            (Some(lv), Some(rv)) => Some(@driver.SqlValue::Bool(lv == rv))
             _ => None
           }
         @ontology.BinaryOp::Neq =>
@@ -743,12 +740,9 @@ fn eval_pure_caller_expr(
               eval_pure_caller_expr(lhs, input),
               eval_pure_caller_expr(rhs, input),
             ) {
-            (Some(lv), Some(rv)) =>
-              if lv.is_null() || rv.is_null() {
-                Some(@driver.SqlValue::Null)
-              } else {
-                Some(@driver.SqlValue::Bool(lv != rv))
-              }
+            (Some(@driver.SqlValue::Null), _)
+            | (_, Some(@driver.SqlValue::Null)) => Some(@driver.SqlValue::Null)
+            (Some(lv), Some(rv)) => Some(@driver.SqlValue::Bool(lv != rv))
             _ => None
           }
         @ontology.BinaryOp::Lt
@@ -760,12 +754,8 @@ fn eval_pure_caller_expr(
               eval_pure_caller_expr(lhs, input),
               eval_pure_caller_expr(rhs, input),
             ) {
-            (Some(lv), Some(rv)) =>
-              if lv.is_null() || rv.is_null() {
-                Some(@driver.SqlValue::Null)
-              } else {
-                None
-              }
+            (Some(@driver.SqlValue::Null), _)
+            | (_, Some(@driver.SqlValue::Null)) => Some(@driver.SqlValue::Null)
             _ => None
           }
         @ontology.BinaryOp::Add
@@ -1184,35 +1174,157 @@ fn eval_predicate_expr_pre_sql(
 }
 
 ///|
+fn expr_references_caller_pre_sql(expr : @ontology.Expr) -> Bool {
+  match expr {
+    @ontology.Expr::CallerId => true
+    @ontology.Expr::LitInt(_)
+    | @ontology.Expr::LitDecimal(..)
+    | @ontology.Expr::LitString(_)
+    | @ontology.Expr::LitBool(_)
+    | @ontology.Expr::LitNull
+    | @ontology.Expr::TargetCol(..)
+    | @ontology.Expr::CauseCol(..)
+    | @ontology.Expr::JoinCol(..)
+    | @ontology.Expr::Param(_)
+    | @ontology.Expr::ArgField(_)
+    | @ontology.Expr::TargetPk
+    | @ontology.Expr::TargetVersion
+    | @ontology.Expr::CausePk
+    | @ontology.Expr::NowMs => false
+    @ontology.Expr::EntityCol(row_id_expr~, ..) =>
+      expr_references_caller_pre_sql(row_id_expr)
+    @ontology.Expr::Unary(_, inner) => expr_references_caller_pre_sql(inner)
+    @ontology.Expr::Binary(_, lhs, rhs) =>
+      expr_references_caller_pre_sql(lhs) || expr_references_caller_pre_sql(rhs)
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) =>
+      expr_references_caller_pre_sql(cond) ||
+      expr_references_caller_pre_sql(then_expr) ||
+      expr_references_caller_pre_sql(else_expr)
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) =>
+      expr_references_caller_pre_sql(col_expr) ||
+      expr_references_caller_pre_sql(fallback)
+    @ontology.Expr::RoundDiv(lhs~, rhs~, ..) =>
+      expr_references_caller_pre_sql(lhs) || expr_references_caller_pre_sql(rhs)
+    @ontology.Expr::JsonObject(fields~) => {
+      for kv in fields {
+        if expr_references_caller_pre_sql(kv.1) {
+          return true
+        }
+      }
+      false
+    }
+    @ontology.Expr::InParam(expr~, ..)
+    | @ontology.Expr::NotInParam(expr~, ..) =>
+      expr_references_caller_pre_sql(expr)
+    @ontology.Expr::StartsWith(expr~, prefix~) =>
+      expr_references_caller_pre_sql(expr) ||
+      expr_references_caller_pre_sql(prefix)
+  }
+}
+
+///|
+fn policy_expr_references_caller_pre_sql(
+  pe : @ontology.PolicyExpr,
+  onlyby_param_map~ : Map[String, String] = Map([]),
+  strict_onlyby_map~ : Bool = true,
+) -> Bool {
+  match pe {
+    @ontology.PolicyExpr::AllowAll
+    | @ontology.PolicyExpr::DenyAll
+    | @ontology.PolicyExpr::OnlyToExclude => false
+    @ontology.PolicyExpr::Predicate(expr) =>
+      expr_references_caller_pre_sql(expr)
+    @ontology.PolicyExpr::IsLive(subject_expr~, ..)
+    | @ontology.PolicyExpr::IsLiveEntity(subject_expr~, ..) =>
+      expr_references_caller_pre_sql(subject_expr)
+    @ontology.PolicyExpr::OnlyBy(col~) => {
+      let resolved_param : String? = match onlyby_param_map.get(col) {
+        Some(p) => Some(p)
+        None => if strict_onlyby_map { None } else { Some(col) }
+      }
+      resolved_param == Some("__caller_id")
+    }
+    @ontology.PolicyExpr::Has(predicate~, ..) =>
+      policy_expr_references_caller_pre_sql(
+        predicate,
+        onlyby_param_map~,
+        strict_onlyby_map~,
+      )
+    @ontology.PolicyExpr::And(a, b) | @ontology.PolicyExpr::Or(a, b) =>
+      policy_expr_references_caller_pre_sql(
+        a,
+        onlyby_param_map~,
+        strict_onlyby_map~,
+      ) ||
+      policy_expr_references_caller_pre_sql(
+        b,
+        onlyby_param_map~,
+        strict_onlyby_map~,
+      )
+    @ontology.PolicyExpr::Not(inner) =>
+      policy_expr_references_caller_pre_sql(
+        inner,
+        onlyby_param_map~,
+        strict_onlyby_map~,
+      )
+  }
+}
+
+///|
 /// Statically evaluates whether a `PolicyExpr` is definitely `False`, `Unknown` (`NULL`), or
 /// `NotTrue` (`{False, Unknown}`) for the current caller BEFORE touching any database row
-/// (`sql_count == 0`, `D-09.2` Q12, `R3-D-05`).
+/// (`sql_count == 0`, `D-09.2` Q12, `R3-D-05`, Plan 2A).
 fn eval_policy_branch_for_caller_pre_sql(
   pe : @ontology.PolicyExpr,
   input : QueryInput,
+  onlyby_param_map~ : Map[String, String] = Map([]),
 ) -> PreSqlTriBool {
   match pe {
     @ontology.PolicyExpr::AllowAll => TriTrue
-    @ontology.PolicyExpr::DenyAll | @ontology.PolicyExpr::OnlyToExclude =>
-      TriFalse
-    @ontology.PolicyExpr::OnlyBy(..)
-    | @ontology.PolicyExpr::Has(..)
-    | @ontology.PolicyExpr::IsLive(..)
-    | @ontology.PolicyExpr::IsLiveEntity(..) => TriIndeterminate
+    @ontology.PolicyExpr::DenyAll => TriFalse
+    @ontology.PolicyExpr::OnlyToExclude => TriUnknown
+    @ontology.PolicyExpr::OnlyBy(..) => TriIndeterminate
+    @ontology.PolicyExpr::Has(predicate~, ..) =>
+      if input.caller_id is None &&
+        policy_expr_references_caller_pre_sql(
+          predicate,
+          onlyby_param_map~,
+          strict_onlyby_map=true,
+        ) {
+        match
+          eval_policy_branch_for_caller_pre_sql(
+            predicate,
+            input,
+            onlyby_param_map~,
+          ) {
+          TriFalse | TriUnknown | TriNotTrue => TriUnknown
+          TriTrue | TriIndeterminate => TriIndeterminate
+        }
+      } else {
+        TriIndeterminate
+      }
+    @ontology.PolicyExpr::IsLive(subject_expr~, ..)
+    | @ontology.PolicyExpr::IsLiveEntity(subject_expr~, ..) =>
+      match eval_pure_caller_expr(subject_expr, input) {
+        Some(@driver.SqlValue::Null) => TriUnknown
+        _ => TriIndeterminate
+      }
     @ontology.PolicyExpr::Predicate(expr) =>
       eval_predicate_expr_pre_sql(expr, input)
     @ontology.PolicyExpr::And(a, b) =>
       eval_pre_sql_and(
-        eval_policy_branch_for_caller_pre_sql(a, input),
-        eval_policy_branch_for_caller_pre_sql(b, input),
+        eval_policy_branch_for_caller_pre_sql(a, input, onlyby_param_map~),
+        eval_policy_branch_for_caller_pre_sql(b, input, onlyby_param_map~),
       )
     @ontology.PolicyExpr::Or(a, b) =>
       eval_pre_sql_or(
-        eval_policy_branch_for_caller_pre_sql(a, input),
-        eval_policy_branch_for_caller_pre_sql(b, input),
+        eval_policy_branch_for_caller_pre_sql(a, input, onlyby_param_map~),
+        eval_policy_branch_for_caller_pre_sql(b, input, onlyby_param_map~),
       )
     @ontology.PolicyExpr::Not(inner) =>
-      eval_pre_sql_not(eval_policy_branch_for_caller_pre_sql(inner, input))
+      eval_pre_sql_not(
+        eval_policy_branch_for_caller_pre_sql(inner, input, onlyby_param_map~),
+      )
   }
 }
 
@@ -1263,13 +1375,22 @@ fn Engine::authorize_optional_query_col_pre_sql(
 
   // Evaluate caller-active policies with ZERO SQL (`sql_count == 0`):
   // Keep every Allow/OnlyBy policy whose predicate is NOT provably `false` for this caller.
+  let onlyby_param_map : Map[String, String] = Map([])
+  for pair in cqp.onlyby_param_bindings {
+    onlyby_param_map[pair.0] = pair.1
+  }
   let active_allow : Array[@ontology.PolicySpec] = []
   let mut has_any_allow_policy = false
   for pol in cqp.applicable_policies {
     match pol.mode {
       @ontology.PolicyMode::Allow | @ontology.PolicyMode::OnlyBy(..) => {
         has_any_allow_policy = true
-        match eval_policy_branch_for_caller_pre_sql(pol.predicate, input) {
+        match
+          eval_policy_branch_for_caller_pre_sql(
+            pol.predicate,
+            input,
+            onlyby_param_map~,
+          ) {
           TriFalse | TriUnknown | TriNotTrue => ()
           TriTrue | TriIndeterminate => active_allow.push(pol)
         }
