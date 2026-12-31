@@ -617,26 +617,43 @@ fn sql_value_as_decimal_pair(v : @driver.SqlValue) -> (@bigint.BigInt, Int32)? {
 }
 
 ///|
-/// Semantic ordering comparison for two non-null `SqlValue`s matching PG 18 `COLLATE "C"` / numeric order.
+fn sql_value_type_rank(v : @driver.SqlValue) -> Int32 {
+  match v {
+    @driver.SqlValue::Int(_) | @driver.SqlValue::Decimal(_) => 0
+    @driver.SqlValue::Float(_) => 1
+    @driver.SqlValue::Text(_) => 2
+    @driver.SqlValue::Bool(_) => 3
+    @driver.SqlValue::Bytes(_) => 4
+    @driver.SqlValue::Null => 5
+  }
+}
+
+///|
+/// Semantic ordering comparison for two `SqlValue`s matching PG 18 `COLLATE "C"` / numeric order,
+/// with fixed cross-type `type_rank` (`Int|Decimal < Float < Text < Bool < Bytes < Null`) so the
+/// relation is always a strict total order (anti-symmetric and transitive with zero 3-cycles).
 fn sql_value_compare_semantic(
   a : @driver.SqlValue,
   b : @driver.SqlValue,
 ) -> Int32 {
+  let ra = sql_value_type_rank(a)
+  let rb = sql_value_type_rank(b)
+  if ra != rb {
+    return if ra < rb { -1 } else { 1 }
+  }
   match (a, b) {
     (@driver.SqlValue::Int(x), @driver.SqlValue::Int(y)) => x.compare(y)
+    (@driver.SqlValue::Float(x), @driver.SqlValue::Float(y)) => x.compare(y)
     (@driver.SqlValue::Text(x), @driver.SqlValue::Text(y)) =>
       x.lexical_compare(y)
     (@driver.SqlValue::Bool(x), @driver.SqlValue::Bool(y)) => x.compare(y)
-    (@driver.SqlValue::Float(x), @driver.SqlValue::Float(y)) => x.compare(y)
     (@driver.SqlValue::Bytes(x), @driver.SqlValue::Bytes(y)) =>
       compare_bytes_lex(x, y)
+    (@driver.SqlValue::Null, @driver.SqlValue::Null) => 0
     _ =>
       match (sql_value_as_decimal_pair(a), sql_value_as_decimal_pair(b)) {
         (Some((ua, sa)), Some((ub, sb))) => decimal_compare(ua, sa, ub, sb)
-        _ =>
-          sql_value_as_string(a)
-          .unwrap_or("")
-          .lexical_compare(sql_value_as_string(b).unwrap_or(""))
+        _ => 0
       }
   }
 }

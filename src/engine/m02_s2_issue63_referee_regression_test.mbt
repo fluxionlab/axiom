@@ -23,6 +23,11 @@ priv enum I63Tgt {
 }
 
 ///|
+priv enum I63TgtTxt {
+  W
+}
+
+///|
 priv enum I63Kv {
   W
 }
@@ -103,6 +108,15 @@ async test "m02_s2_issue63_01_fold_sort_key_tied_shared_transition_and_order_spe
         (st, winner, hits)
       },
     )
+    let (auth_t_txt, _ent_t_txt, (tt_winner, tt_hits)) = @ontology.define_entity(
+      I63TgtTxt::W,
+      "i63_tgt_txt",
+      fn(m) {
+        let winner = m.registered_string("winner", nullable=true)
+        let hits = m.registered_int("hits")
+        (winner, hits)
+      },
+    )
 
     let b_s = auth_s.export_birth(
       "b_i63_src",
@@ -118,6 +132,13 @@ async test "m02_s2_issue63_01_fold_sort_key_tied_shared_transition_and_order_spe
         @ontology.birth_state(auth_t, t_st, "open"),
         @ontology.birth_set(auth_t, t_winner, @ontology.Expr::LitNull),
         @ontology.birth_set(auth_t, t_hits, @ontology.Expr::LitInt(0L)),
+      ]),
+    )
+    let b_t_txt = auth_t_txt.export_birth(
+      "b_i63_tgt_txt",
+      body=@ontology.patch_stmt([
+        @ontology.birth_set(auth_t_txt, tt_winner, @ontology.Expr::LitNull),
+        @ontology.birth_set(auth_t_txt, tt_hits, @ontology.Expr::LitInt(0L)),
       ]),
     )
 
@@ -181,16 +202,25 @@ async test "m02_s2_issue63_01_fold_sort_key_tied_shared_transition_and_order_spe
     )
 
     // Non-shared cascade using Text CauseColOrder(col="tag"): last writer sets `winner = CauseCol(tag)`
-    let tr_t_set_winner = auth_t.export_transition(
+    // Targets dedicated `i63_tgt_txt` entity so Numeric (`i63_tgt`) and Text (`i63_tgt_txt`) OrderSpec families stay homogeneous (`F-05`).
+    let tr_t_set_winner = auth_t_txt.export_transition(
       "tr_i63_t_set_winner",
       body=@ontology.patch_stmt([
-        @ontology.patch_set(auth_t, t_winner, @ontology.cause_field_expr(s_tag)),
+        @ontology.patch_set(
+          auth_t_txt,
+          tt_winner,
+          @ontology.cause_field_expr(s_tag),
+        ),
       ]),
     )
 
     let mod = @ontology.SchemaModule::new(
       "m02_s2_i63_sort_mod",
-      entities=[auth_s.build_spec(), auth_t.build_spec()],
+      entities=[
+        auth_s.build_spec(),
+        auth_t.build_spec(),
+        auth_t_txt.build_spec(),
+      ],
       interactions=[
         @ontology.InteractionDecl::new(
           "seed_tgt",
@@ -204,6 +234,19 @@ async test "m02_s2_issue63_01_fold_sort_key_tied_shared_transition_and_order_spe
             ),
           ],
           outcome=@ontology.OutcomeSpec::CreatedIds(entity="i63_tgt"),
+        ),
+        @ontology.InteractionDecl::new(
+          "seed_tgt_txt",
+          params=[i63_param("id", @ontology.ColumnValueType::Text)],
+          actions=[
+            @ontology.bind_birth_action(
+              "a_b_t_txt",
+              b_t_txt,
+              id_expr=@ontology.Expr::Param("id"),
+              decl_ordinal=1,
+            ),
+          ],
+          outcome=@ontology.OutcomeSpec::CreatedIds(entity="i63_tgt_txt"),
         ),
         @ontology.InteractionDecl::new(
           "seed_src",
@@ -360,7 +403,7 @@ async test "m02_s2_issue63_01_fold_sort_key_tied_shared_transition_and_order_spe
               decl_ordinal=2,
             ),
           ],
-          outcome=@ontology.OutcomeSpec::UpdatedVersion(entity="i63_tgt"),
+          outcome=@ontology.OutcomeSpec::UpdatedVersion(entity="i63_tgt_txt"),
         ),
       ],
       cascade_rules=[
@@ -466,6 +509,12 @@ async test "m02_s2_issue63_01_fold_sort_key_tied_shared_transition_and_order_spe
         @ontology.PolicySpec::new(
           name="pol_t",
           entity="i63_tgt",
+          mode=@ontology.PolicyMode::Allow,
+          predicate=@ontology.PolicyExpr::AllowAll,
+        ),
+        @ontology.PolicySpec::new(
+          name="pol_t_txt",
+          entity="i63_tgt_txt",
           mode=@ontology.PolicyMode::Allow,
           predicate=@ontology.PolicyExpr::AllowAll,
         ),
@@ -674,7 +723,7 @@ async test "m02_s2_issue63_01_fold_sort_key_tied_shared_transition_and_order_spe
       10,
       eng,
       oracle,
-      "seed_tgt",
+      "seed_tgt_txt",
       @engine.DispatchInput::new(
         params=Map([("id", @driver.SqlValue::Text("t_d"))]),
       ),
@@ -725,7 +774,7 @@ async test "m02_s2_issue63_01_fold_sort_key_tied_shared_transition_and_order_spe
       [],
     )
     assert_eq(
-      oracle.tables["i63_tgt"]["t_d"].cols["winner"],
+      oracle.tables["i63_tgt_txt"]["t_d"].cols["winner"],
       @driver.SqlValue::Text("z_late"),
     )
   })

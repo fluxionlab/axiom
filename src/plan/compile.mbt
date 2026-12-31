@@ -186,6 +186,342 @@ fn infer_static_expr_type_in_plan(
 }
 
 ///|
+#derive(Eq)
+priv enum OrderTypeFamily {
+  Numeric
+  Text
+  Bool
+}
+
+///|
+fn order_family_name(fam : OrderTypeFamily) -> String {
+  match fam {
+    OrderTypeFamily::Numeric => "Numeric"
+    OrderTypeFamily::Text => "Text"
+    OrderTypeFamily::Bool => "Bool"
+  }
+}
+
+///|
+fn column_value_type_to_order_family(
+  ty : @ontology.ColumnValueType,
+) -> OrderTypeFamily? {
+  match ty {
+    @ontology.ColumnValueType::Int64
+    | @ontology.ColumnValueType::TimestampMs
+    | @ontology.ColumnValueType::Decimal(..) => Some(OrderTypeFamily::Numeric)
+    @ontology.ColumnValueType::Text => Some(OrderTypeFamily::Text)
+    @ontology.ColumnValueType::Bool => Some(OrderTypeFamily::Bool)
+    @ontology.ColumnValueType::Bytes
+    | @ontology.ColumnValueType::Json
+    | @ontology.ColumnValueType::Vector(..)
+    | @ontology.ColumnValueType::TextArray
+    | @ontology.ColumnValueType::IntArray => None
+  }
+}
+
+///|
+fn check_order_branch_family_match(
+  decl_name : String,
+  op_label : String,
+  a : OrderTypeFamily?,
+  b : OrderTypeFamily?,
+) -> OrderTypeFamily? raise PlanError {
+  match (a, b) {
+    (Some(fa), Some(fb)) =>
+      if fa == fb {
+        Some(fa)
+      } else {
+        raise PlanError::CompileNeedsOrder(
+          decls=ReadOnlyArray::from_array([decl_name]),
+          reason="unsortable_or_heterogeneous_order_spec: \{op_label} mixes \{order_family_name(fa)} and \{order_family_name(fb)}",
+        )
+      }
+    (Some(fa), None) => Some(fa)
+    (None, Some(fb)) => Some(fb)
+    (None, None) => None
+  }
+}
+
+///|
+/// Infers the strict `OrderTypeFamily` of an `OrderSpec::ArgOrder` expression, rejecting
+/// unsortable types (`Bytes`, `Json`, `Vector`, `TextArray`, `IntArray`, `JsonObject`) and
+/// heterogeneous branch families across `IfElse`, `Coalesce`, `Min`, `Max`, and `VisibleOr`.
+fn infer_strict_order_expr_family(
+  ctx : CompileCtx,
+  expr : @ontology.Expr,
+  param_types : Map[String, @ontology.ColumnValueType],
+  decl_name : String,
+) -> OrderTypeFamily? raise PlanError {
+  match expr {
+    @ontology.Expr::LitInt(_)
+    | @ontology.Expr::NowMs
+    | @ontology.Expr::TargetVersion
+    | @ontology.Expr::LitDecimal(..)
+    | @ontology.Expr::RoundDiv(..) => Some(OrderTypeFamily::Numeric)
+    @ontology.Expr::LitString(_)
+    | @ontology.Expr::TargetPk
+    | @ontology.Expr::CausePk
+    | @ontology.Expr::CallerId => Some(OrderTypeFamily::Text)
+    @ontology.Expr::LitBool(_)
+    | @ontology.Expr::InParam(..)
+    | @ontology.Expr::NotInParam(..)
+    | @ontology.Expr::StartsWith(..) => Some(OrderTypeFamily::Bool)
+    @ontology.Expr::LitNull | @ontology.Expr::ArgField(_) => None
+    @ontology.Expr::Param(name) =>
+      match param_types.get(name) {
+        Some(ty) =>
+          match column_value_type_to_order_family(ty) {
+            Some(fam) => Some(fam)
+            None =>
+              raise PlanError::CompileNeedsOrder(
+                decls=ReadOnlyArray::from_array([decl_name]),
+                reason="unsortable_or_heterogeneous_order_spec: parameter '\{name}' has unsortable type",
+              )
+          }
+        None => None
+      }
+    @ontology.Expr::TargetCol(entity~, col~)
+    | @ontology.Expr::CauseCol(entity~, col~)
+    | @ontology.Expr::EntityCol(entity~, col~, ..) =>
+      if col == "id" {
+        Some(OrderTypeFamily::Text)
+      } else if col == "_version" {
+        Some(OrderTypeFamily::Numeric)
+      } else {
+        match ctx.columns.get(@ontology.ColRef::new(entity, col)) {
+          Some(c) =>
+            match column_value_type_to_order_family(c.value_type) {
+              Some(fam) => Some(fam)
+              None =>
+                raise PlanError::CompileNeedsOrder(
+                  decls=ReadOnlyArray::from_array([decl_name]),
+                  reason="unsortable_or_heterogeneous_order_spec: column '\{entity}.\{col}' has unsortable type",
+                )
+            }
+          None => None
+        }
+      }
+    @ontology.Expr::JoinCol(..) => None
+    @ontology.Expr::JsonObject(..) =>
+      raise PlanError::CompileNeedsOrder(
+        decls=ReadOnlyArray::from_array([decl_name]),
+        reason="unsortable_or_heterogeneous_order_spec: Expr::JsonObject is not sortable",
+      )
+    @ontology.Expr::Unary(op, inner) =>
+      match op {
+        @ontology.UnaryOp::Not
+        | @ontology.UnaryOp::IsNull
+        | @ontology.UnaryOp::IsNotNull => Some(OrderTypeFamily::Bool)
+        @ontology.UnaryOp::Substring(..) => Some(OrderTypeFamily::Text)
+        @ontology.UnaryOp::Neg | @ontology.UnaryOp::Abs => {
+          let inner_fam = infer_strict_order_expr_family(
+            ctx, inner, param_types, decl_name,
+          )
+          match inner_fam {
+            None | Some(OrderTypeFamily::Numeric) =>
+              Some(OrderTypeFamily::Numeric)
+            Some(other) =>
+              raise PlanError::CompileNeedsOrder(
+                decls=ReadOnlyArray::from_array([decl_name]),
+                reason="unsortable_or_heterogeneous_order_spec: numeric unary op on \{order_family_name(other)}",
+              )
+          }
+        }
+      }
+    @ontology.Expr::Binary(op, l, r) =>
+      match op {
+        @ontology.BinaryOp::Eq
+        | @ontology.BinaryOp::Neq
+        | @ontology.BinaryOp::Lt
+        | @ontology.BinaryOp::Lte
+        | @ontology.BinaryOp::Gt
+        | @ontology.BinaryOp::Gte
+        | @ontology.BinaryOp::And
+        | @ontology.BinaryOp::Or => Some(OrderTypeFamily::Bool)
+        @ontology.BinaryOp::Sub
+        | @ontology.BinaryOp::Mul
+        | @ontology.BinaryOp::Div
+        | @ontology.BinaryOp::Mod => {
+          let lf = infer_strict_order_expr_family(
+            ctx, l, param_types, decl_name,
+          )
+          let rf = infer_strict_order_expr_family(
+            ctx, r, param_types, decl_name,
+          )
+          match (lf, rf) {
+            (Some(OrderTypeFamily::Text), _)
+            | (_, Some(OrderTypeFamily::Text))
+            | (Some(OrderTypeFamily::Bool), _)
+            | (_, Some(OrderTypeFamily::Bool)) =>
+              raise PlanError::CompileNeedsOrder(
+                decls=ReadOnlyArray::from_array([decl_name]),
+                reason="unsortable_or_heterogeneous_order_spec: non-numeric operand in arithmetic op",
+              )
+            _ => Some(OrderTypeFamily::Numeric)
+          }
+        }
+        @ontology.BinaryOp::Add => {
+          let lf = infer_strict_order_expr_family(
+            ctx, l, param_types, decl_name,
+          )
+          let rf = infer_strict_order_expr_family(
+            ctx, r, param_types, decl_name,
+          )
+          match (lf, rf) {
+            (Some(OrderTypeFamily::Bool), _)
+            | (_, Some(OrderTypeFamily::Bool)) =>
+              raise PlanError::CompileNeedsOrder(
+                decls=ReadOnlyArray::from_array([decl_name]),
+                reason="unsortable_or_heterogeneous_order_spec: Bool operand in BinaryOp::Add",
+              )
+            (Some(OrderTypeFamily::Text), _)
+            | (_, Some(OrderTypeFamily::Text)) => Some(OrderTypeFamily::Text)
+            (Some(OrderTypeFamily::Numeric), _)
+            | (_, Some(OrderTypeFamily::Numeric)) =>
+              Some(OrderTypeFamily::Numeric)
+            (None, None) => None
+          }
+        }
+        @ontology.BinaryOp::Min => {
+          let lf = infer_strict_order_expr_family(
+            ctx, l, param_types, decl_name,
+          )
+          let rf = infer_strict_order_expr_family(
+            ctx, r, param_types, decl_name,
+          )
+          check_order_branch_family_match(decl_name, "BinaryOp::Min", lf, rf)
+        }
+        @ontology.BinaryOp::Max => {
+          let lf = infer_strict_order_expr_family(
+            ctx, l, param_types, decl_name,
+          )
+          let rf = infer_strict_order_expr_family(
+            ctx, r, param_types, decl_name,
+          )
+          check_order_branch_family_match(decl_name, "BinaryOp::Max", lf, rf)
+        }
+        @ontology.BinaryOp::Coalesce => {
+          let lf = infer_strict_order_expr_family(
+            ctx, l, param_types, decl_name,
+          )
+          let rf = infer_strict_order_expr_family(
+            ctx, r, param_types, decl_name,
+          )
+          check_order_branch_family_match(
+            decl_name, "BinaryOp::Coalesce", lf, rf,
+          )
+        }
+      }
+    @ontology.Expr::IfElse(then_expr~, else_expr~, ..) => {
+      let tf = infer_strict_order_expr_family(
+        ctx, then_expr, param_types, decl_name,
+      )
+      let ef = infer_strict_order_expr_family(
+        ctx, else_expr, param_types, decl_name,
+      )
+      check_order_branch_family_match(decl_name, "Expr::IfElse", tf, ef)
+    }
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
+      let cf = infer_strict_order_expr_family(
+        ctx, col_expr, param_types, decl_name,
+      )
+      let ff = infer_strict_order_expr_family(
+        ctx, fallback, param_types, decl_name,
+      )
+      check_order_branch_family_match(decl_name, "Expr::VisibleOr", cf, ff)
+    }
+  }
+}
+
+///|
+fn infer_order_spec_family(
+  ctx : CompileCtx,
+  order : @ontology.OrderSpec,
+  target_ent : String,
+  cause_ent : String,
+  decl_name : String,
+  param_types : Map[String, @ontology.ColumnValueType],
+) -> OrderTypeFamily? raise PlanError {
+  match order {
+    @ontology.OrderSpec::ConstOrder(_) => Some(OrderTypeFamily::Numeric)
+    @ontology.OrderSpec::TargetColOrder(col~) =>
+      if col == "id" {
+        Some(OrderTypeFamily::Text)
+      } else if col == "_version" {
+        Some(OrderTypeFamily::Numeric)
+      } else {
+        match ctx.columns.get(@ontology.ColRef::new(target_ent, col)) {
+          Some(c) =>
+            match column_value_type_to_order_family(c.value_type) {
+              Some(fam) => Some(fam)
+              None =>
+                raise PlanError::CompileNeedsOrder(
+                  decls=ReadOnlyArray::from_array([decl_name]),
+                  reason="unsortable_or_heterogeneous_order_spec: TargetColOrder '\{target_ent}.\{col}' has unsortable type",
+                )
+            }
+          None => None
+        }
+      }
+    @ontology.OrderSpec::CauseColOrder(col~) =>
+      if col == "id" {
+        Some(OrderTypeFamily::Text)
+      } else if col == "_version" {
+        Some(OrderTypeFamily::Numeric)
+      } else {
+        match ctx.columns.get(@ontology.ColRef::new(cause_ent, col)) {
+          Some(c) =>
+            match column_value_type_to_order_family(c.value_type) {
+              Some(fam) => Some(fam)
+              None =>
+                raise PlanError::CompileNeedsOrder(
+                  decls=ReadOnlyArray::from_array([decl_name]),
+                  reason="unsortable_or_heterogeneous_order_spec: CauseColOrder '\{cause_ent}.\{col}' has unsortable type",
+                )
+            }
+          None => None
+        }
+      }
+    @ontology.OrderSpec::ArgOrder(expr~) =>
+      infer_strict_order_expr_family(ctx, expr, param_types, decl_name)
+  }
+}
+
+///|
+fn check_and_record_entity_order_family(
+  ctx : CompileCtx,
+  entity_order_family : Map[String, (OrderTypeFamily, String)],
+  target_ent : String,
+  cause_ent : String,
+  decl_name : String,
+  order : @ontology.OrderSpec?,
+  param_types : Map[String, @ontology.ColumnValueType],
+) -> Unit raise PlanError {
+  match order {
+    Some(ospec) =>
+      match
+        infer_order_spec_family(
+          ctx, ospec, target_ent, cause_ent, decl_name, param_types,
+        ) {
+        Some(fam) =>
+          match entity_order_family.get(target_ent) {
+            Some((first_fam, first_decl)) =>
+              if first_fam != fam {
+                raise PlanError::CompileNeedsOrder(
+                  decls=ReadOnlyArray::from_array([first_decl, decl_name]),
+                  reason="heterogeneous_order_spec_family_on_entity: entity '\{target_ent}' mixes \{order_family_name(first_fam)} ('\{first_decl}') and \{order_family_name(fam)} ('\{decl_name}')",
+                )
+              }
+            None => entity_order_family[target_ent] = (fam, decl_name)
+          }
+        None => ()
+      }
+    None => ()
+  }
+}
+
+///|
 fn check_in_param_types(
   ctx : CompileCtx,
   op_name : String,
@@ -2713,6 +3049,7 @@ pub fn compile_modules(
   let norm_rules : Array[NormDecl] = []
   let rule_by_uid : Map[String, @ontology.CascadeRuleDecl] = Map([])
   let all_norm_decls : Array[NormDecl] = []
+  let entity_order_family : Map[String, (OrderTypeFamily, String)] = Map([])
 
   for r_idx = 0; r_idx < ctx.all_rules.length(); r_idx = r_idx + 1 {
     let r = ctx.all_rules[r_idx]
@@ -2742,6 +3079,15 @@ pub fn compile_modules(
       r.param_expr(),
       r.from_birth_handle(),
       shared_tag_registry,
+    )
+    check_and_record_entity_order_family(
+      ctx,
+      entity_order_family,
+      r.target_ent(),
+      r.cause_ent(),
+      r.name(),
+      r.order(),
+      Map([]),
     )
     if !nr.pure_born() {
       for wc in nr.w_cols {
@@ -2812,6 +3158,15 @@ pub fn compile_modules(
         on_zero_match_refuse=a.on_zero_match_refuse(),
         param_types=inter_param_types,
       )
+      check_and_record_entity_order_family(
+        ctx,
+        entity_order_family,
+        a.target_ent(),
+        "",
+        a.name(),
+        a.order(),
+        inter_param_types,
+      )
       if !na.pure_born() {
         for wc in na.w_cols {
           ctx.mutable_cols[wc] = true
@@ -2847,6 +3202,15 @@ pub fn compile_modules(
   for tt in timer_targets {
     match tt.synthetic {
       Some((_, norm_act)) => {
+        check_and_record_entity_order_family(
+          ctx,
+          entity_order_family,
+          norm_act.target_ent,
+          "",
+          norm_act.name,
+          norm_act.order,
+          Map([]),
+        )
         if !norm_act.pure_born() {
           for wc in norm_act.w_cols {
             ctx.mutable_cols[wc] = true
@@ -2966,13 +3330,23 @@ pub fn compile_modules(
     }
     for rr in reach_rules {
       match rule_by_uid.get(rr.uid) {
-        Some(rule) =>
+        Some(rule) => {
           validate_cascade_rule_params(
             ctx,
             rule,
             "\{ctx.all_interactions[i_idx].name}:\{rr.name}",
             inter_pt,
           )
+          check_and_record_entity_order_family(
+            ctx,
+            entity_order_family,
+            rule.target_ent(),
+            rule.cause_ent(),
+            rule.name(),
+            rule.order(),
+            inter_pt,
+          )
+        }
         None => ()
       }
     }

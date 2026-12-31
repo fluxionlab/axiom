@@ -3646,6 +3646,12 @@ fn validate_is_live_in_policy_expr(
       }
       match live_col {
         Some(lc) => {
+          if live_states.length() == 0 {
+            raise PlanError::CallerNamedSubjectLivenessForbidden(
+              context~,
+              reason="is_live_entity('\{subject_entity}') with live_col '\{lc}' must declare at least one live_state (Q5)",
+            )
+          }
           match ctx.columns.get(@ontology.ColRef::new(subject_entity, lc)) {
             None =>
               raise PlanError::UnknownColumn(
@@ -3673,9 +3679,14 @@ fn validate_is_live_in_policy_expr(
               }
             None => ()
           }
-          let _ = live_states
         }
-        None =>
+        None => {
+          if live_states.length() > 0 {
+            raise PlanError::CallerNamedSubjectLivenessForbidden(
+              context~,
+              reason="is_live_entity('\{subject_entity}') with live_col=None must not declare non-empty live_states (Q5)",
+            )
+          }
           for sc in ctx.entity_state_cols.get(subject_entity).unwrap_or([]) {
             match ctx.columns.get(@ontology.ColRef::new(subject_entity, sc)) {
               Some(cdecl) =>
@@ -3700,6 +3711,7 @@ fn validate_is_live_in_policy_expr(
               None => ()
             }
           }
+        }
       }
     }
   }

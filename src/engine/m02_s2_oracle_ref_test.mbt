@@ -556,6 +556,70 @@ fn ref_values_compare(
 }
 
 ///|
+fn ref_priority_type_rank(v : @driver.SqlValue) -> Int32 {
+  match v {
+    @driver.SqlValue::Int(_) | @driver.SqlValue::Decimal(_) => 0
+    @driver.SqlValue::Float(_) => 1
+    @driver.SqlValue::Text(_) => 2
+    @driver.SqlValue::Bool(_) => 3
+    @driver.SqlValue::Bytes(_) => 4
+    @driver.SqlValue::Null => 5
+  }
+}
+
+///|
+fn ref_compare_bytes_lex(a : Bytes, b : Bytes) -> Int32 {
+  let la = a.length()
+  let lb = b.length()
+  let min_len = if la < lb { la } else { lb }
+  for i = 0; i < min_len; i = i + 1 {
+    let ba = a[i].to_int()
+    let bb = b[i].to_int()
+    if ba < bb {
+      return -1
+    } else if ba > bb {
+      return 1
+    }
+  }
+  if la < lb {
+    -1
+  } else if la > lb {
+    1
+  } else {
+    0
+  }
+}
+
+///|
+/// Total-order priority comparator isomorphic to `sql_value_compare_semantic` (`F-05`):
+/// compares fixed `type_rank` first (`Int|Decimal < Float < Text < Bool < Bytes < Null`),
+/// preserving strict `ref_values_compare` checks for regular query/filter expressions.
+fn ref_priority_values_compare(
+  a : @driver.SqlValue,
+  b : @driver.SqlValue,
+) -> Int32 raise RefOracleError {
+  let ra = ref_priority_type_rank(a)
+  let rb = ref_priority_type_rank(b)
+  if ra != rb {
+    return if ra < rb { -1 } else { 1 }
+  }
+  match (a, b) {
+    (@driver.SqlValue::Float(x), @driver.SqlValue::Float(y)) =>
+      if x < y {
+        -1
+      } else if x > y {
+        1
+      } else {
+        0
+      }
+    (@driver.SqlValue::Bytes(x), @driver.SqlValue::Bytes(y)) =>
+      ref_compare_bytes_lex(x, y)
+    (@driver.SqlValue::Null, @driver.SqlValue::Null) => 0
+    _ => ref_values_compare(a, b)
+  }
+}
+
+///|
 fn ref_as_numeric_decimal(
   v : @driver.SqlValue,
 ) -> (@bigint.BigInt, Int32) raise RefOracleError {
@@ -2446,7 +2510,7 @@ fn ref_rule_app_sort_compare(
       } else if va != @driver.SqlValue::Null && vb == @driver.SqlValue::Null {
         return -1
       } else if va != @driver.SqlValue::Null && vb != @driver.SqlValue::Null {
-        let c = ref_values_compare(va, vb)
+        let c = ref_priority_values_compare(va, vb)
         if c != 0 {
           return c
         }

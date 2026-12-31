@@ -2064,6 +2064,8 @@ fn compile_is_live_exists_sql(
           buf.write_string(quote_pg_literal(live_states[i]))
         }
         buf.write_string(")")
+      } else {
+        buf.write_string(" AND FALSE")
       }
     None => ()
   }
@@ -2286,34 +2288,410 @@ fn query_is_scalar_count_all(q : @ontology.QuerySpec) -> Bool {
 }
 
 ///|
-fn expr_contains_visible_or(expr : @ontology.Expr) -> Bool {
-  match expr {
-    @ontology.Expr::VisibleOr(..) => true
-    @ontology.Expr::EntityCol(row_id_expr~, ..) =>
-      expr_contains_visible_or(row_id_expr)
-    @ontology.Expr::Unary(_, inner) => expr_contains_visible_or(inner)
-    @ontology.Expr::Binary(_, l, r) =>
-      expr_contains_visible_or(l) || expr_contains_visible_or(r)
-    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) =>
-      expr_contains_visible_or(cond) ||
-      expr_contains_visible_or(then_expr) ||
-      expr_contains_visible_or(else_expr)
-    @ontology.Expr::RoundDiv(lhs~, rhs~, ..) =>
-      expr_contains_visible_or(lhs) || expr_contains_visible_or(rhs)
-    @ontology.Expr::JsonObject(fields~) => {
-      for pair in fields {
-        if expr_contains_visible_or(pair.1) {
-          return true
+priv enum VisibleOrColStatus {
+  AlwaysFalse
+  AlwaysTrue
+  ExclOnly
+  PositivePolicies(Array[@ontology.PolicySpec])
+}
+
+///|
+/// Mirrors `build_visible_or_conds` 1-to-1 to classify each non-secret column of `entity`
+/// into whether its `VisibleOr` guard emits `"FALSE"`, `"TRUE"`, `OnlyToExclude`-only, or a
+/// concrete subset of `Allow`/`OnlyBy` policies (eliminating PG `08P01` over-allocation and
+/// `42P02` under-allocation across all query shapes).
+fn classify_entity_visible_or_cols(
+  policies : ReadOnlyArray[@ontology.PolicySpec],
+  entity_spec : @ontology.EntitySpec?,
+) -> Map[String, VisibleOrColStatus] {
+  let out : Map[String, VisibleOrColStatus] = Map([])
+  let mut any_shows_restriction = false
+  let mut has_excl = false
+  for pol in policies {
+    match pol.mode {
+      @ontology.PolicyMode::Allow | @ontology.PolicyMode::OnlyBy(..) =>
+        if pol.shows_cols.length() > 0 {
+          any_shows_restriction = true
+        }
+      @ontology.PolicyMode::CountOnly => any_shows_restriction = true
+      @ontology.PolicyMode::OnlyToExclude => has_excl = true
+    }
+  }
+  let secret_cols : Map[String, Bool] = Map([])
+  let cols_to_check : Array[String] = ["id", "_version"]
+  match entity_spec {
+    Some(spec) =>
+      for c in spec.columns() {
+        cols_to_check.push(c.name)
+        match c.sensitivity {
+          @ontology.FieldSensitivity::Secret
+          | @ontology.FieldSensitivity::SecretPersonal(..) =>
+            secret_cols[c.name] = true
+          @ontology.FieldSensitivity::Public
+          | @ontology.FieldSensitivity::Personal(..) => ()
         }
       }
-      false
+    None => ()
+  }
+  if !any_shows_restriction {
+    let base_st = if has_excl {
+      VisibleOrColStatus::ExclOnly
+    } else {
+      VisibleOrColStatus::AlwaysTrue
     }
+    for col_name in cols_to_check {
+      out[col_name] = if secret_cols.contains(col_name) {
+        VisibleOrColStatus::AlwaysFalse
+      } else {
+        base_st
+      }
+    }
+    return out
+  }
+  for col_name in cols_to_check {
+    if secret_cols.contains(col_name) {
+      out[col_name] = VisibleOrColStatus::AlwaysFalse
+      continue
+    }
+    let granting : Array[@ontology.PolicySpec] = []
+    let mut unconditional = false
+    for pol in policies {
+      let grants_col = match pol.mode {
+        @ontology.PolicyMode::Allow | @ontology.PolicyMode::OnlyBy(..) =>
+          if col_name == "id" || pol.shows_cols.length() == 0 {
+            true
+          } else {
+            let mut found = false
+            for sc in pol.shows_cols {
+              if sc == col_name {
+                found = true
+                break
+              }
+            }
+            found
+          }
+        @ontology.PolicyMode::CountOnly | @ontology.PolicyMode::OnlyToExclude =>
+          false
+      }
+      if !grants_col {
+        continue
+      }
+      match pol.mode {
+        @ontology.PolicyMode::Allow =>
+          if pol.predicate == @ontology.PolicyExpr::AllowAll {
+            unconditional = true
+          } else {
+            granting.push(pol)
+          }
+        @ontology.PolicyMode::OnlyBy(..) => granting.push(pol)
+        @ontology.PolicyMode::CountOnly | @ontology.PolicyMode::OnlyToExclude =>
+          ()
+      }
+    }
+    if !unconditional && granting.length() == 0 {
+      out[col_name] = VisibleOrColStatus::AlwaysFalse
+    } else if unconditional {
+      out[col_name] = if has_excl {
+        VisibleOrColStatus::ExclOnly
+      } else {
+        VisibleOrColStatus::AlwaysTrue
+      }
+    } else if !has_excl &&
+      granting.length() == 1 &&
+      granting[0].mode == @ontology.PolicyMode::Allow &&
+      granting[0].predicate == @ontology.PolicyExpr::DenyAll {
+      // `build_visible_or_conds` emits literally `"FALSE"` when the sole granting policy
+      // is `Allow(DenyAll)` and no `OnlyToExclude` conjunct is appended, triggering
+      // `forced_false` short-circuit in `compile_query_expr_3vl_sql`.
+      out[col_name] = VisibleOrColStatus::AlwaysFalse
+    } else {
+      out[col_name] = VisibleOrColStatus::PositivePolicies(granting)
+    }
+  }
+  out
+}
+
+///|
+fn expr_has_join_col(expr : @ontology.Expr) -> Bool {
+  let seen : Map[String, Bool] = Map([])
+  let out : Array[String] = []
+  collect_join_aliases_in_expr(expr, seen, out)
+  out.length() > 0
+}
+
+///|
+/// Mirrors `compile_query_expr_3vl_sql`'s `VisibleOr` evaluation (including single-node
+/// `forced_false` and `conds.length() == 0` short-circuits) to collect ONLY the `(entity, col)`
+/// and `(join_alias, col)` entries whose `visible_or_conds` / `join_visible_or_conds` SQL
+/// expressions will actually be emitted into the final query SQL.
+fn collect_active_visible_or_cols(
+  expr : @ontology.Expr,
+  root_entity : String,
+  root_status : Map[String, VisibleOrColStatus],
+  join_statuses : Map[String, Map[String, VisibleOrColStatus]],
+  is_filter_context : Bool,
+  out_root_cols : Map[String, Bool],
+  out_join_cols : Map[(String, String), Bool],
+) -> Unit {
+  match expr {
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
+      let ref_cols : Array[@ontology.ColRef] = []
+      let ref_joins : Array[(String, String)] = []
+      collect_visible_or_refs(col_expr, ref_cols, ref_joins)
+      if ref_cols.length() == 0 && ref_joins.length() == 0 {
+        collect_active_visible_or_cols(
+          col_expr, root_entity, root_status, join_statuses, is_filter_context, out_root_cols,
+          out_join_cols,
+        )
+      } else {
+        let mut forced_false = false
+        let mut has_conds = false
+        for cr in ref_cols {
+          let st_opt = if cr.entity == root_entity {
+            root_status.get(cr.col)
+          } else {
+            None
+          }
+          match st_opt {
+            Some(VisibleOrColStatus::AlwaysTrue) => ()
+            Some(VisibleOrColStatus::AlwaysFalse) | None => forced_false = true
+            Some(VisibleOrColStatus::ExclOnly)
+            | Some(VisibleOrColStatus::PositivePolicies(_)) => has_conds = true
+          }
+        }
+        for jr in ref_joins {
+          // `compile_query_expr_3vl_sql` always pushes `("j"."id" IS NOT NULL)` into `conds`.
+          has_conds = true
+          let st_opt = match join_statuses.get(jr.0) {
+            Some(jm) => jm.get(jr.1)
+            None => None
+          }
+          match st_opt {
+            Some(VisibleOrColStatus::AlwaysTrue) => ()
+            Some(VisibleOrColStatus::AlwaysFalse) | None => forced_false = true
+            Some(VisibleOrColStatus::ExclOnly)
+            | Some(VisibleOrColStatus::PositivePolicies(_)) => has_conds = true
+          }
+        }
+        if forced_false {
+          collect_active_visible_or_cols(
+            fallback, root_entity, root_status, join_statuses, is_filter_context,
+            out_root_cols, out_join_cols,
+          )
+          if is_filter_context && expr_has_join_col(col_expr) {
+            collect_active_visible_or_in_witness(
+              col_expr, root_entity, root_status, join_statuses, out_root_cols, out_join_cols,
+            )
+          }
+        } else if !has_conds {
+          collect_active_visible_or_cols(
+            col_expr, root_entity, root_status, join_statuses, is_filter_context,
+            out_root_cols, out_join_cols,
+          )
+        } else {
+          for cr in ref_cols {
+            if cr.entity == root_entity {
+              out_root_cols[cr.col] = true
+            }
+          }
+          for jr in ref_joins {
+            out_join_cols[jr] = true
+          }
+          collect_active_visible_or_cols(
+            col_expr, root_entity, root_status, join_statuses, is_filter_context,
+            out_root_cols, out_join_cols,
+          )
+          collect_active_visible_or_cols(
+            fallback, root_entity, root_status, join_statuses, is_filter_context,
+            out_root_cols, out_join_cols,
+          )
+        }
+      }
+    }
+    @ontology.Expr::EntityCol(row_id_expr~, ..) =>
+      collect_active_visible_or_cols(
+        row_id_expr, root_entity, root_status, join_statuses, is_filter_context,
+        out_root_cols, out_join_cols,
+      )
+    @ontology.Expr::Unary(_, inner) =>
+      collect_active_visible_or_cols(
+        inner, root_entity, root_status, join_statuses, is_filter_context, out_root_cols,
+        out_join_cols,
+      )
+    @ontology.Expr::Binary(_, l, r) => {
+      collect_active_visible_or_cols(
+        l, root_entity, root_status, join_statuses, is_filter_context, out_root_cols,
+        out_join_cols,
+      )
+      collect_active_visible_or_cols(
+        r, root_entity, root_status, join_statuses, is_filter_context, out_root_cols,
+        out_join_cols,
+      )
+    }
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
+      collect_active_visible_or_cols(
+        cond, root_entity, root_status, join_statuses, is_filter_context, out_root_cols,
+        out_join_cols,
+      )
+      collect_active_visible_or_cols(
+        then_expr, root_entity, root_status, join_statuses, is_filter_context, out_root_cols,
+        out_join_cols,
+      )
+      collect_active_visible_or_cols(
+        else_expr, root_entity, root_status, join_statuses, is_filter_context, out_root_cols,
+        out_join_cols,
+      )
+    }
+    @ontology.Expr::RoundDiv(lhs~, rhs~, ..) => {
+      collect_active_visible_or_cols(
+        lhs, root_entity, root_status, join_statuses, is_filter_context, out_root_cols,
+        out_join_cols,
+      )
+      collect_active_visible_or_cols(
+        rhs, root_entity, root_status, join_statuses, is_filter_context, out_root_cols,
+        out_join_cols,
+      )
+    }
+    @ontology.Expr::JsonObject(fields~) =>
+      for pair in fields {
+        collect_active_visible_or_cols(
+          pair.1,
+          root_entity,
+          root_status,
+          join_statuses,
+          is_filter_context,
+          out_root_cols,
+          out_join_cols,
+        )
+      }
     @ontology.Expr::InParam(expr=inner, ..)
     | @ontology.Expr::NotInParam(expr=inner, ..) =>
-      expr_contains_visible_or(inner)
-    @ontology.Expr::StartsWith(expr=inner, prefix~) =>
-      expr_contains_visible_or(inner) || expr_contains_visible_or(prefix)
-    _ => false
+      collect_active_visible_or_cols(
+        inner, root_entity, root_status, join_statuses, is_filter_context, out_root_cols,
+        out_join_cols,
+      )
+    @ontology.Expr::StartsWith(expr=inner, prefix~) => {
+      collect_active_visible_or_cols(
+        inner, root_entity, root_status, join_statuses, is_filter_context, out_root_cols,
+        out_join_cols,
+      )
+      collect_active_visible_or_cols(
+        prefix, root_entity, root_status, join_statuses, is_filter_context, out_root_cols,
+        out_join_cols,
+      )
+    }
+    _ => ()
+  }
+}
+
+///|
+/// Mirrors `build_branch_aware_join_witness_sql` for the rare case where a `forced_false`
+/// `VisibleOr` in filter context wraps a join-referencing `And`/`Or`/`Coalesce`/`IfElse`
+/// that contains a nested `VisibleOr`.
+fn collect_active_visible_or_in_witness(
+  expr : @ontology.Expr,
+  root_entity : String,
+  root_status : Map[String, VisibleOrColStatus],
+  join_statuses : Map[String, Map[String, VisibleOrColStatus]],
+  out_root_cols : Map[String, Bool],
+  out_join_cols : Map[(String, String), Bool],
+) -> Unit {
+  match expr {
+    @ontology.Expr::Binary(@ontology.BinaryOp::And, l, r)
+    | @ontology.Expr::Binary(@ontology.BinaryOp::Or, l, r) => {
+      let hl = expr_has_join_col(l)
+      let hr = expr_has_join_col(r)
+      if hl {
+        collect_active_visible_or_in_witness(
+          l, root_entity, root_status, join_statuses, out_root_cols, out_join_cols,
+        )
+      }
+      if hr {
+        collect_active_visible_or_in_witness(
+          r, root_entity, root_status, join_statuses, out_root_cols, out_join_cols,
+        )
+      }
+      if !hl && hr {
+        collect_active_visible_or_cols(
+          l, root_entity, root_status, join_statuses, true, out_root_cols, out_join_cols,
+        )
+      } else if hl && !hr {
+        collect_active_visible_or_cols(
+          r, root_entity, root_status, join_statuses, true, out_root_cols, out_join_cols,
+        )
+      }
+    }
+    @ontology.Expr::Binary(@ontology.BinaryOp::Coalesce, l, r) => {
+      let hl = expr_has_join_col(l)
+      let hr = expr_has_join_col(r)
+      if hl {
+        collect_active_visible_or_in_witness(
+          l, root_entity, root_status, join_statuses, out_root_cols, out_join_cols,
+        )
+      }
+      if hr {
+        collect_active_visible_or_in_witness(
+          r, root_entity, root_status, join_statuses, out_root_cols, out_join_cols,
+        )
+        collect_active_visible_or_cols(
+          l, root_entity, root_status, join_statuses, true, out_root_cols, out_join_cols,
+        )
+      }
+    }
+    @ontology.Expr::IfElse(cond~, then_expr~, else_expr~) => {
+      if expr_has_join_col(cond) {
+        collect_active_visible_or_in_witness(
+          cond, root_entity, root_status, join_statuses, out_root_cols, out_join_cols,
+        )
+      }
+      if expr_has_join_col(then_expr) || expr_has_join_col(else_expr) {
+        collect_active_visible_or_cols(
+          cond, root_entity, root_status, join_statuses, true, out_root_cols, out_join_cols,
+        )
+        collect_active_visible_or_in_witness(
+          then_expr, root_entity, root_status, join_statuses, out_root_cols, out_join_cols,
+        )
+        collect_active_visible_or_in_witness(
+          else_expr, root_entity, root_status, join_statuses, out_root_cols, out_join_cols,
+        )
+      }
+    }
+    @ontology.Expr::Unary(_, inner)
+    | @ontology.Expr::InParam(expr=inner, ..)
+    | @ontology.Expr::NotInParam(expr=inner, ..) =>
+      collect_active_visible_or_in_witness(
+        inner, root_entity, root_status, join_statuses, out_root_cols, out_join_cols,
+      )
+    @ontology.Expr::Binary(_, l, r)
+    | @ontology.Expr::RoundDiv(lhs=l, rhs=r, ..)
+    | @ontology.Expr::StartsWith(expr=l, prefix=r) => {
+      collect_active_visible_or_in_witness(
+        l, root_entity, root_status, join_statuses, out_root_cols, out_join_cols,
+      )
+      collect_active_visible_or_in_witness(
+        r, root_entity, root_status, join_statuses, out_root_cols, out_join_cols,
+      )
+    }
+    @ontology.Expr::VisibleOr(col_expr~, fallback~) => {
+      collect_active_visible_or_in_witness(
+        col_expr, root_entity, root_status, join_statuses, out_root_cols, out_join_cols,
+      )
+      collect_active_visible_or_in_witness(
+        fallback, root_entity, root_status, join_statuses, out_root_cols, out_join_cols,
+      )
+    }
+    @ontology.Expr::JsonObject(fields~) =>
+      for pair in fields {
+        collect_active_visible_or_in_witness(
+          pair.1,
+          root_entity,
+          root_status,
+          join_statuses,
+          out_root_cols,
+          out_join_cols,
+        )
+      }
+    _ => ()
   }
 }
 
@@ -2362,13 +2740,14 @@ pub fn effective_where_policies(
 }
 
 ///|
-/// Returns the subset of `policies` that need parameter slots allocated for a query
-/// (union of `effective_where_policies` and, when `has_visible_or` is true, any `Allow`/`OnlyBy`
-/// policies that `build_visible_or_conds` may emit for column-level `VisibleOr` checks).
-fn effective_policies_for_query_slots(
+/// Returns the exact subset of `policies` whose predicates will be emitted into SQL
+/// (union of `effective_where_policies` and ONLY the `Allow`/`OnlyBy` policies actually
+/// emitted by `build_visible_or_conds` for columns in `active_visible_or_cols`).
+fn effective_policies_for_query_slots_by_cols(
   policies : ReadOnlyArray[@ontology.PolicySpec],
+  col_status : Map[String, VisibleOrColStatus],
+  active_visible_or_cols : Map[String, Bool],
   is_count_query~ : Bool = false,
-  has_visible_or~ : Bool = false,
 ) -> Array[@ontology.PolicySpec] {
   let eff_where = effective_where_policies(policies, is_count_query~)
   let out : Array[@ontology.PolicySpec] = []
@@ -2377,36 +2756,16 @@ fn effective_policies_for_query_slots(
     out.push(p)
     seen[p.name] = true
   }
-  if has_visible_or && !is_count_query {
-    let mut any_shows_restriction = false
-    let mut any_uncond_full_allow = false
-    for p in policies {
-      match p.mode {
-        @ontology.PolicyMode::Allow =>
-          if p.shows_cols.length() > 0 {
-            any_shows_restriction = true
-          } else if p.predicate == @ontology.PolicyExpr::AllowAll {
-            any_uncond_full_allow = true
+  for col_name, _ in active_visible_or_cols {
+    match col_status.get(col_name) {
+      Some(VisibleOrColStatus::PositivePolicies(pols)) =>
+        for p in pols {
+          if !seen.contains(p.name) {
+            out.push(p)
+            seen[p.name] = true
           }
-        @ontology.PolicyMode::OnlyBy(..) =>
-          if p.shows_cols.length() > 0 {
-            any_shows_restriction = true
-          }
-        @ontology.PolicyMode::CountOnly => any_shows_restriction = true
-        @ontology.PolicyMode::OnlyToExclude => ()
-      }
-    }
-    if any_shows_restriction && !any_uncond_full_allow {
-      for p in policies {
-        match p.mode {
-          @ontology.PolicyMode::Allow | @ontology.PolicyMode::OnlyBy(..) =>
-            if !seen.contains(p.name) {
-              out.push(p)
-              seen[p.name] = true
-            }
-          _ => ()
         }
-      }
+      _ => ()
     }
   }
   out
@@ -3110,16 +3469,74 @@ pub fn compile_read_query(
   }
 
   let is_count_query = query_is_scalar_count_all(q)
-  let mut query_has_visible_or = match q.filter {
-    Some(qf) => expr_contains_visible_or(qf.expr())
-    None => false
-  }
-  if !query_has_visible_or {
-    for cp in q.computed_projections {
-      if expr_contains_visible_or(cp.1) {
-        query_has_visible_or = true
-        break
+  let is_group_or_agg_query = q.group_by.length() > 0 ||
+    q.aggregates.length() > 0
+
+  // Pre-classify column visibility outcomes for root and every joined alias so parameter slot
+  // allocation mirrors `build_visible_or_conds` + `compile_query_expr_3vl_sql` 1-to-1.
+  let root_vo_status = classify_entity_visible_or_cols(
+    cqp.applicable_policies,
+    plan.entity(q.entity),
+  )
+  let hop_pols_by_alias : Map[String, ReadOnlyArray[@ontology.PolicySpec]] = Map([],
+  )
+  let join_vo_statuses : Map[String, Map[String, VisibleOrColStatus]] = Map([])
+  for hop in q.joins {
+    let hop_pols : Array[@ontology.PolicySpec] = []
+    for p in plan.policies() {
+      if p.entity == hop.target_entity {
+        hop_pols.push(p)
       }
+    }
+    let hop_pols_ro = ReadOnlyArray::from_array(hop_pols)
+    hop_pols_by_alias[hop.join_alias] = hop_pols_ro
+    join_vo_statuses[hop.join_alias] = classify_entity_visible_or_cols(
+      hop_pols_ro,
+      plan.entity(hop.target_entity),
+    )
+  }
+
+  let active_root_vo_cols : Map[String, Bool] = Map([])
+  let active_join_vo_cols : Map[(String, String), Bool] = Map([])
+  match q.filter {
+    Some(qf) =>
+      collect_active_visible_or_cols(
+        qf.expr(),
+        q.entity,
+        root_vo_status,
+        join_vo_statuses,
+        true,
+        active_root_vo_cols,
+        active_join_vo_cols,
+      )
+    None => ()
+  }
+  if !is_group_or_agg_query {
+    for cp in q.computed_projections {
+      collect_active_visible_or_cols(
+        cp.1,
+        q.entity,
+        root_vo_status,
+        join_vo_statuses,
+        false,
+        active_root_vo_cols,
+        active_join_vo_cols,
+      )
+    }
+  }
+  for rf in q.rel_filters {
+    match rf {
+      @ontology.QueryRelFilter::RelCountCmp(rhs~, ..) =>
+        collect_active_visible_or_cols(
+          rhs,
+          q.entity,
+          root_vo_status,
+          join_vo_statuses,
+          true,
+          active_root_vo_cols,
+          active_join_vo_cols,
+        )
+      @ontology.QueryRelFilter::RelExists(..) => ()
     }
   }
 
@@ -3127,10 +3544,11 @@ pub fn compile_read_query(
   // Pre-allocate policy, joined-entity policy, filter, rel_filter, computed_projection, & optional filter slots
   // ONLY for policies that will actually be emitted in SQL (prevents PG `08P01` unused parameter errors).
   for
-    pol in effective_policies_for_query_slots(
+    pol in effective_policies_for_query_slots_by_cols(
       cqp.applicable_policies,
+      root_vo_status,
+      active_root_vo_cols,
       is_count_query~,
-      has_visible_or=query_has_visible_or,
     ) {
     alloc_policy_slots(
       alloc,
@@ -3140,27 +3558,32 @@ pub fn compile_read_query(
     )
     match pol.mode {
       @ontology.PolicyMode::OnlyBy(col~) =>
-        match onlyby_param_map.get(col) {
-          Some(pname) => {
-            let _ = alloc.alloc_user_param(pname)
-          }
-          None => ()
-        }
+        alloc_policy_slots(
+          alloc,
+          @ontology.PolicyExpr::OnlyBy(col~),
+          onlyby_param_map~,
+          strict_onlyby_map=true,
+        )
       _ => ()
     }
   }
   for hop in q.joins {
-    let hop_pols : Array[@ontology.PolicySpec] = []
-    for p in plan.policies() {
-      if p.entity == hop.target_entity {
-        hop_pols.push(p)
+    let hop_pols_ro = hop_pols_by_alias
+      .get(hop.join_alias)
+      .unwrap_or(ReadOnlyArray::from_array([]))
+    let hop_vo_status = join_vo_statuses.get(hop.join_alias).unwrap_or(Map([]))
+    let active_hop_cols : Map[String, Bool] = Map([])
+    for jr, _ in active_join_vo_cols {
+      if jr.0 == hop.join_alias {
+        active_hop_cols[jr.1] = true
       }
     }
     for
-      p in effective_policies_for_query_slots(
-        ReadOnlyArray::from_array(hop_pols),
+      p in effective_policies_for_query_slots_by_cols(
+        hop_pols_ro,
+        hop_vo_status,
+        active_hop_cols,
         is_count_query=false,
-        has_visible_or=query_has_visible_or,
       ) {
       alloc_policy_slots(alloc, p.predicate, strict_onlyby_map=true)
     }
@@ -3180,21 +3603,38 @@ pub fn compile_read_query(
         ..
       ) => (target_entity, predicate, Some(rhs))
     }
-    let rel_has_vo = match pred_opt {
-      Some(pred) => expr_contains_visible_or(pred)
-      None => false
-    }
     let rel_pols_alloc : Array[@ontology.PolicySpec] = []
     for p in plan.policies() {
       if p.entity == t_ent {
         rel_pols_alloc.push(p)
       }
     }
+    let rel_pols_ro = ReadOnlyArray::from_array(rel_pols_alloc)
+    let rel_vo_status = classify_entity_visible_or_cols(
+      rel_pols_ro,
+      plan.entity(t_ent),
+    )
+    let active_rel_cols : Map[String, Bool] = Map([])
+    let empty_rel_join_cols : Map[(String, String), Bool] = Map([])
+    match pred_opt {
+      Some(pred) =>
+        collect_active_visible_or_cols(
+          pred,
+          t_ent,
+          rel_vo_status,
+          Map([]),
+          true,
+          active_rel_cols,
+          empty_rel_join_cols,
+        )
+      None => ()
+    }
     for
-      p in effective_policies_for_query_slots(
-        ReadOnlyArray::from_array(rel_pols_alloc),
+      p in effective_policies_for_query_slots_by_cols(
+        rel_pols_ro,
+        rel_vo_status,
+        active_rel_cols,
         is_count_query=false,
-        has_visible_or=rel_has_vo,
       ) {
       alloc_policy_slots(alloc, p.predicate, strict_onlyby_map=true)
     }
