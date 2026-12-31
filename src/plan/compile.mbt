@@ -3237,6 +3237,7 @@ pub fn compile_modules(
       Some(inter),
       interaction_norm_actions[i_idx],
       interaction_reachable_rules[i_idx],
+      all_policies,
       all_outboxes,
       all_timers,
       all_external_processes,
@@ -3287,6 +3288,7 @@ pub fn compile_modules(
           Some(syn_inter),
           [norm_act],
           timer_syn_reach.get(tt.timer_name).unwrap_or([]),
+          all_policies,
           all_outboxes,
           all_timers,
           all_external_processes,
@@ -3332,8 +3334,8 @@ pub fn compile_modules(
   let (conflict_groups, concurrency_outcomes, syn_timer_group_ids) = derive_concurrency_and_isolation_plan(
     ctx, subject_entities, erasure_plans, all_norm_decls, interaction_norm_actions,
     interaction_layer_plans, interaction_reachable_rules, rule_by_uid, closure_map,
-    table_write_graph, self_reverse_loop, timer_targets, timer_syn_reach, all_outboxes,
-    all_timers, all_external_processes, inter_req_erasure_gates, timer_syn_req_erasure_gates,
+    table_write_graph, self_reverse_loop, timer_targets, timer_syn_reach, all_policies,
+    all_outboxes, all_timers, all_external_processes, inter_req_erasure_gates, timer_syn_req_erasure_gates,
   )
 
   let compiled_interactions : Array[CompiledInteractionPlan] = []

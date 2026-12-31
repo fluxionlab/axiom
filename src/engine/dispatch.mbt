@@ -4696,9 +4696,12 @@ async fn Engine::execute_dispatch_attempt_in_tx(
     }
   }
 
+  // `D-05` (`REQ-06`): Under `ReadCommitted` without an `Exclusive` group gate, ALWAYS pass
+  // `Some(prelocked_pks_by_ent)` (even when empty, e.g. pure root-anchor `MatchBorn` with 0
+  // `unified_prelocks`) so `compute_fold_entity_scopes` merges statically evaluable `MatchBorn`/
+  // `MatchKeyOrBorn` PKs instead of falling back to unscoped child full-table locks.
   let active_prelocked_pks : Map[String, Array[String]]? = if is_rc_tx &&
-    !effective_exclusive_group_gate &&
-    prelocked_pks_by_ent.length() > 0 {
+    !effective_exclusive_group_gate {
     Some(prelocked_pks_by_ent)
   } else {
     None

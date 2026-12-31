@@ -2653,6 +2653,7 @@ pub async fn Engine::fire_due_timer(
         _ => ()
       }
       if attempt < self.max_retries {
+        self.sleep_retry_backoff(retry_rng, attempt)
         continue
       }
       raise EngineError::RetryExhausted(

@@ -152,7 +152,7 @@ fn populate_lookup_edge_activity(
 
   for col_ref, def in ctx.derived_defs {
     match def {
-      @ontology.DerivedDef::Lookup(pointer_fk~, target_entity~, target_col~) => {
+      @ontology.DerivedDef::Lookup(pointer_fk~, ..) => {
         let host_ent = col_ref.entity
         let ptr_cr = @ontology.ColRef::new(host_ent, pointer_fk.child_fk_col)
         let mut fwd = entity_is_kp_host(ctx, host_ent)
@@ -169,31 +169,142 @@ fn populate_lookup_edge_activity(
             }
           }
         }
-
-        let tgt_cr = @ontology.ColRef::new(target_entity, target_col)
-        let pref_cr = @ontology.ColRef::new(
-          target_entity,
-          pointer_fk.parent_ref_col,
-        )
-        let has_fk = entity_has_physical_fk(
-          ctx,
-          host_ent,
-          pointer_fk.child_fk_col,
-          target_entity,
-          pointer_fk.parent_ref_col,
-        )
-        let tgt_can_birth = entity_has_birth.contains(target_entity) ||
-          entity_is_kp_host(ctx, target_entity)
-        let rev = deletable.contains(target_entity) ||
-          post_birth_changed_cols.contains(tgt_cr) ||
-          post_birth_changed_cols.contains(pref_cr) ||
-          (tgt_can_birth && !has_fk)
-
         ctx.lookup_forward_active[col_ref] = fwd
-        ctx.lookup_reverse_active[col_ref] = rev
       }
       _ => ()
     }
+  }
+
+  // `D-06` (`REQ-07`): Fixed-point propagation of active reverse `Lookup` edges (including
+  // unguarded no-physical-FK target births) back into `post_birth_changed_cols` + `closure_map`
+  // so multi-hop chains `A <- B <- C` never drop downstream reverse Lookup activity.
+  let mut changed = true
+  while changed {
+    changed = false
+    for col_ref, def in ctx.derived_defs {
+      match def {
+        @ontology.DerivedDef::Lookup(pointer_fk~, target_entity~, target_col~) => {
+          let host_ent = col_ref.entity
+          let tgt_cr = @ontology.ColRef::new(target_entity, target_col)
+          let pref_cr = @ontology.ColRef::new(
+            target_entity,
+            pointer_fk.parent_ref_col,
+          )
+          let has_fk = entity_has_physical_fk(
+            ctx,
+            host_ent,
+            pointer_fk.child_fk_col,
+            target_entity,
+            pointer_fk.parent_ref_col,
+          )
+          let tgt_can_birth = entity_has_birth.contains(target_entity) ||
+            entity_is_kp_host(ctx, target_entity)
+          let rev = deletable.contains(target_entity) ||
+            post_birth_changed_cols.contains(tgt_cr) ||
+            post_birth_changed_cols.contains(pref_cr) ||
+            (tgt_can_birth && !has_fk)
+          let had_entry = ctx.lookup_reverse_active.contains(col_ref)
+          let prev_rev = ctx.lookup_reverse_active.get(col_ref).unwrap_or(false)
+          if !had_entry || rev != prev_rev {
+            ctx.lookup_reverse_active[col_ref] = rev
+            if rev {
+              changed = true
+            }
+          }
+          if rev {
+            if !post_birth_changed_cols.contains(col_ref) {
+              post_birth_changed_cols[col_ref] = true
+              changed = true
+            }
+            for pushed in closure_map.get(col_ref).unwrap_or([]) {
+              if !post_birth_changed_cols.contains(pushed) {
+                post_birth_changed_cols[pushed] = true
+                changed = true
+              }
+            }
+          }
+        }
+        _ => ()
+      }
+    }
+  }
+}
+
+///|
+/// Mirrors `@sql_compiler.effective_where_policies(..., is_count_query=false)` (`D-03`, `REQ-04`):
+/// returns the exact subset of `PolicySpec` on `entity` evaluated by `OutcomeSpec::Projected`
+/// at runtime (unconditional `Allow(AllowAll)` short-circuits `Allow`/`OnlyBy` while preserving
+/// all `OnlyToExclude`; `CountOnly` is always ignored on row-returning projections).
+fn effective_projected_policies(
+  all_policies : Array[@ontology.PolicySpec],
+  entity : String,
+) -> Array[@ontology.PolicySpec] {
+  let mut has_unconditional_allow = false
+  for pol in all_policies {
+    if pol.entity != entity {
+      continue
+    }
+    match pol.mode {
+      @ontology.PolicyMode::Allow =>
+        if pol.predicate == @ontology.PolicyExpr::AllowAll {
+          has_unconditional_allow = true
+          break
+        }
+      @ontology.PolicyMode::CountOnly
+      | @ontology.PolicyMode::OnlyBy(..)
+      | @ontology.PolicyMode::OnlyToExclude => ()
+    }
+  }
+  let out : Array[@ontology.PolicySpec] = []
+  for pol in all_policies {
+    if pol.entity != entity {
+      continue
+    }
+    match pol.mode {
+      @ontology.PolicyMode::OnlyToExclude => out.push(pol)
+      @ontology.PolicyMode::Allow | @ontology.PolicyMode::OnlyBy(..) =>
+        if !has_unconditional_allow {
+          out.push(pol)
+        }
+      @ontology.PolicyMode::CountOnly => ()
+    }
+  }
+  out
+}
+
+///|
+/// Returns `true` iff `inter.outcome` is `OutcomeSpec::Projected` and any effective row-level
+/// policy on its projected entity performs a cross-row or foreign-entity read relative to `own_ent`.
+fn projected_has_cross_row_policy(
+  ctx : CompileCtx,
+  subject_entities : Array[String],
+  all_policies : Array[@ontology.PolicySpec],
+  inter : @ontology.InteractionDecl,
+  own_ent : String,
+) -> Bool {
+  match inter.outcome {
+    @ontology.OutcomeSpec::Projected(entity~, ..) => {
+      for pol in effective_projected_policies(all_policies, entity) {
+        if policy_has_cross_row_or_entity_read(pol.predicate, own_ent) {
+          return true
+        }
+        let cp_reads : Map[@ontology.ColRef, Bool] = Map([])
+        collect_policy_reads_into(
+          ctx,
+          subject_entities,
+          pol.predicate,
+          Some(entity),
+          cp_reads,
+        )
+        for cr, _ in cp_reads {
+          if cr.entity != own_ent {
+            return true
+          }
+        }
+      }
+      false
+    }
+    _ => false
   }
 }
 
@@ -354,6 +465,7 @@ fn collect_full_rw_sets(
   inter_opt : @ontology.InteractionDecl?,
   root_decls : Array[NormDecl],
   reachable_rules : Array[NormDecl],
+  all_policies : Array[@ontology.PolicySpec],
   all_outboxes : Array[@ontology.OutboxDecl],
   all_timers : Array[@ontology.TimerDecl],
   all_external_processes : Array[@ontology.ExternalProcessDecl],
@@ -483,6 +595,22 @@ fn collect_full_rw_sets(
           reads[@ontology.ColRef::new(entity, "id")] = true
           for pcol in cols {
             reads[@ontology.ColRef::new(pcol.entity(), pcol.col())] = true
+          }
+          // `D-03` (`REQ-04`): include effective row-level `PolicySpec` reads evaluated by
+          // `OutcomeSpec::Projected` (closing conflict graph, `_Gate_Erasure_`, and Layer-2 SDG).
+          for pol in effective_projected_policies(all_policies, entity) {
+            collect_policy_reads_into(
+              ctx,
+              subject_entities,
+              pol.predicate,
+              Some(entity),
+              reads,
+            )
+            match pol.mode {
+              @ontology.PolicyMode::OnlyBy(col~) =>
+                reads[@ontology.ColRef::new(entity, col)] = true
+              _ => ()
+            }
           }
         }
       }
@@ -1171,6 +1299,7 @@ fn derive_concurrency_and_isolation_plan(
   self_reverse_loop : Map[String, Bool],
   timer_targets : Array[ValidatedTimerTarget],
   timer_syn_reach : Map[String, Array[NormDecl]],
+  all_policies : Array[@ontology.PolicySpec],
   all_outboxes : Array[@ontology.OutboxDecl],
   all_timers : Array[@ontology.TimerDecl],
   all_external_processes : Array[@ontology.ExternalProcessDecl],
@@ -1250,6 +1379,7 @@ fn derive_concurrency_and_isolation_plan(
       Some(inter),
       interaction_actions[i],
       interaction_reachable_rules[i],
+      all_policies,
       all_outboxes,
       all_timers,
       all_external_processes,
@@ -1300,6 +1430,7 @@ fn derive_concurrency_and_isolation_plan(
           Some(syn_inter),
           [norm_act],
           reach,
+          all_policies,
           all_outboxes,
           all_timers,
           all_external_processes,
@@ -1663,6 +1794,14 @@ fn derive_concurrency_and_isolation_plan(
                   target_entity,
                 )
               }
+            } else {
+              // `D-06` (`REQ-07`): non-`"id"` active reverse Lookup cannot be anchored by PK -> Fail-Closed!
+              let rev_act = ctx.lookup_reverse_active
+                .get(col_ref)
+                .unwrap_or(true)
+              if rev_act {
+                unanchorable_ents[host_ent] = true
+              }
             }
           }
         _ => ()
@@ -1736,9 +1875,16 @@ fn derive_concurrency_and_isolation_plan(
     for u in comp {
       if node_is_regular[u] {
         let i = node_regular_idx[u]
-        for
-          cp in collect_all_interaction_caller_policies(ctx.all_interactions[i]) {
+        let inter = ctx.all_interactions[i]
+        for cp in collect_all_interaction_caller_policies(inter) {
           scan_policy_has_anchors(cp)
+        }
+        match inter.outcome {
+          @ontology.OutcomeSpec::Projected(entity~, ..) =>
+            for pol in effective_projected_policies(all_policies, entity) {
+              scan_policy_has_anchors(pol.predicate)
+            }
+          _ => ()
         }
       }
     }
@@ -2670,6 +2816,32 @@ fn derive_concurrency_and_isolation_plan(
             }
           }
 
+          // `D-03` + `N-01`: Validate effective `OutcomeSpec::Projected` row-level policies
+          // STRICTLY BEFORE `for ec in ec_reads` so any `EntityCol` inside a Projected policy
+          // is checked for root-anchorability & prelocked (or rejected for non-anchor children).
+          if can_be_shared {
+            match inter.outcome {
+              @ontology.OutcomeSpec::Projected(entity~, ..) =>
+                for pol in effective_projected_policies(all_policies, entity) {
+                  if !check_policy_shared(pol.predicate) {
+                    can_be_shared = false
+                    break
+                  }
+                  match pol.mode {
+                    @ontology.PolicyMode::OnlyBy(col~) =>
+                      if !check_policy_shared(
+                          @ontology.PolicyExpr::OnlyBy(col~),
+                        ) {
+                        can_be_shared = false
+                        break
+                      }
+                    _ => ()
+                  }
+                }
+              _ => ()
+            }
+          }
+
           // Validate every collected `EntityCol(ent, row_id_expr, col)` (`D-08.5`, `N-04`)
           if can_be_shared {
             for ec in ec_reads {
@@ -3062,6 +3234,13 @@ fn derive_concurrency_and_isolation_plan(
               !acts[0].key_or_born() &&
               !inter.reverify_caller_in_tx &&
               collect_all_interaction_caller_policies(inter).length() == 0 &&
+              !projected_has_cross_row_policy(
+                ctx,
+                subject_entities,
+                all_policies,
+                inter,
+                acts[0].target_ent,
+              ) &&
               !used_child_rev_lookup &&
               !cross_table_ivm_entities.contains(acts[0].target_ent) &&
               !has_deletable_outgoing_fk.contains(acts[0].target_ent) &&
@@ -3192,7 +3371,14 @@ fn derive_concurrency_and_isolation_plan(
           collect_all_interaction_caller_policies(
             ctx.all_interactions[node_regular_idx[reg_nodes[0]]],
           ).length() ==
-          0
+          0 &&
+          !projected_has_cross_row_policy(
+            ctx,
+            subject_entities,
+            all_policies,
+            ctx.all_interactions[node_regular_idx[reg_nodes[0]]],
+            interaction_actions[node_regular_idx[reg_nodes[0]]][0].target_ent,
+          )
         // Plan 1A (`D-01`): any conflict group containing an interaction with
         // `allow_external_receipt == true` MUST allocate `"_Gate_Group_<gid>"` (never `NoGate`)
         // so `Engine::settle_external_receipt` can acquire `EXCLUSIVE` group gate BEFORE
@@ -3264,6 +3450,13 @@ fn derive_concurrency_and_isolation_plan(
             !acts[0].key_or_born() &&
             !inter.reverify_caller_in_tx &&
             collect_all_interaction_caller_policies(inter).length() == 0 &&
+            !projected_has_cross_row_policy(
+              ctx,
+              subject_entities,
+              all_policies,
+              inter,
+              acts[0].target_ent,
+            ) &&
             !cross_table_ivm_entities.contains(acts[0].target_ent) &&
             !has_deletable_outgoing_fk.contains(acts[0].target_ent) &&
             !stmt_has_cross_row_read(
@@ -3438,6 +3631,12 @@ fn derive_concurrency_and_isolation_plan(
                   break
                 }
               }
+            }
+            if !foreign &&
+              projected_has_cross_row_policy(
+                ctx, subject_entities, all_policies, inter, ent,
+              ) {
+              foreign = true
             }
             foreign
           }

@@ -6852,20 +6852,136 @@ fn compute_fold_entity_scopes(
     }
   }
 
-  // `D-08.3` / `D-08.6` / `DEF-M03-S2-01`: Under `ReadCommitted + Shared`, Mode D MUST NEVER
-  // full-table lock or lock unprelocked root anchor rows after `UnifiedPrelockPhase`.
-  // Track exact per-edge `(host_ent, source_or_target_ent)` scoping coverage separately from
-  // generic `pmap` membership so `max_pre_ent` never masks an uncovered reverse Lookup / Extremum.
+  // `D-08.3` / `D-08.6` / `DEF-M03-S2-01` / `D-05` (`REQ-06`) / `N-03`:
+  // Under `ReadCommitted + Shared`, Mode D MUST NEVER full-table lock or lock unprelocked root
+  // anchor rows after `UnifiedPrelockPhase`.
+  // Merge `prelocked_pks_by_ent` with statically evaluable `MatchBorn` / `MatchKeyOrBorn` PKs
+  // from `active_decls` BEFORE `try_scope_agg_or_ext_by_prelock` and `DerivedDef::Lookup`
+  // scoping, preserving empty `pmap` entries and Fail-Closed removing any entity with a non-static
+  // or unresolvable birth declaration.
+  let empty_state = MemState::new()
+  let empty_view : CheckedView = {
+    engine,
+    s0: empty_state,
+    base_cur: empty_state,
+    derived_cur: empty_state,
+    live_base_cells: Map([]),
+    live_derived_cells: Map([]),
+    allowed_reads: None,
+    obs_derived_reads: Map([]),
+    obs_base_reads: Map([]),
+  }
+
   let prelock_ext_scoped_ents : Map[(String, String), Bool] = Map([])
   let prelock_rev_lookup_scoped_ents : Map[(String, String), Bool] = Map([])
-  match prelocked_pks_by_ent {
-    Some(pmap) =>
+  let scope_anchor_pks_opt : Map[String, Array[String]]? = match
+    prelocked_pks_by_ent {
+    Some(pmap) => {
+      let merged : Map[String, Array[String]] = Map([])
+      let merged_seen : Map[(String, String), Bool] = Map([])
       for pent, pks in pmap {
+        let copy : Array[String] = []
         for pk in pks {
           add_pk(pent, pk)
+          if !merged_seen.contains((pent, pk)) {
+            merged_seen[(pent, pk)] = true
+            copy.push(pk)
+          }
+        }
+        merged[pent] = copy
+      }
+      let born_pks_by_ent : Map[String, Array[String]] = Map([])
+      let has_born_ent : Map[String, Bool] = Map([])
+      let unscoped_ents : Map[String, Bool] = Map([])
+      for ad in active_decls {
+        let d = ad.decl
+        let ent = d.target_ent
+        let items : Array[Map[String, @driver.SqlValue]] = if d.is_batch {
+          input.batch_items.get(d.name).unwrap_or([])
+        } else {
+          match input.batch_items.get(d.name) {
+            Some(arr) => if arr.length() > 0 { [arr[0]] } else { [Map([])] }
+            None => [Map([])]
+          }
+        }
+        let cause_list : Array[String] = if ad.cause_pks.length() > 0 {
+          ad.cause_pks
+        } else {
+          [""]
+        }
+        match d.match_spec {
+          @ontology.MatchSpec::MatchBorn(id_expr~)
+          | @ontology.MatchSpec::MatchKeyOrBorn(id_expr~) => {
+            has_born_ent[ent] = true
+            if expr_has_row_or_db_dep(id_expr) {
+              unscoped_ents[ent] = true
+            } else {
+              if !born_pks_by_ent.contains(ent) {
+                born_pks_by_ent[ent] = []
+              }
+              let bpks = born_pks_by_ent[ent]
+              for cpk in cause_list {
+                for item in items {
+                  let ectx : EvalCtx = {
+                    own_ent: ent,
+                    own_pk: "",
+                    cause_pk: cpk,
+                    params: input.params,
+                    array_params: input.array_params,
+                    param_types,
+                    arg_fields: item,
+                    caller_id: input.caller_id,
+                    now_ms: input.now_ms,
+                  }
+                  let v = eval_expr_checked(empty_view, id_expr, ectx)
+                  match sql_value_as_string(v) {
+                    Some(pk) => {
+                      add_pk(ent, pk)
+                      bpks.push(pk)
+                    }
+                    None => unscoped_ents[ent] = true
+                  }
+                }
+              }
+            }
+          }
+          @ontology.MatchSpec::MatchConst(..) => ()
+          @ontology.MatchSpec::MatchByColEq(target_col="id", ..) => ()
+          _ => if !pmap.contains(ent) { unscoped_ents[ent] = true }
         }
       }
-    None => ()
+      for bent, bpks in born_pks_by_ent {
+        if unscoped_ents.contains(bent) {
+          continue
+        }
+        match merged.get(bent) {
+          Some(arr) =>
+            for pk in bpks {
+              if !merged_seen.contains((bent, pk)) {
+                merged_seen[(bent, pk)] = true
+                arr.push(pk)
+              }
+            }
+          None => {
+            let arr : Array[String] = []
+            for pk in bpks {
+              if !merged_seen.contains((bent, pk)) {
+                merged_seen[(bent, pk)] = true
+                arr.push(pk)
+              }
+            }
+            merged[bent] = arr
+          }
+        }
+      }
+      for uent, _ in unscoped_ents {
+        if has_born_ent.contains(uent) {
+          merged.remove(uent)
+        }
+      }
+      Some(merged)
+    }
+    None => None
   }
 
   // Helper: scope a single-FK `GroupAggregate` / `Extremum` host & source under `prelocked_pks_by_ent`,
@@ -6966,7 +7082,7 @@ fn compute_fold_entity_scopes(
             filter,
           ) {
           let mut scoped_by_anchor = false
-          match prelocked_pks_by_ent {
+          match scope_anchor_pks_opt {
             Some(pmap) if group_by_fks.length() == 1 &&
               group_by_fks[0].parent_ref_col == "id" =>
               scoped_by_anchor = try_scope_agg_or_ext_by_prelock(
@@ -6987,7 +7103,7 @@ fn compute_fold_entity_scopes(
         }
       Some(@ontology.DerivedDef::Extremum(source_entity~, group_by_fks~, ..)) => {
         let mut scoped_by_anchor = false
-        match prelocked_pks_by_ent {
+        match scope_anchor_pks_opt {
           Some(pmap) if group_by_fks.length() == 1 &&
             group_by_fks[0].parent_ref_col == "id" =>
             if try_scope_agg_or_ext_by_prelock(
@@ -7018,7 +7134,7 @@ fn compute_fold_entity_scopes(
           )
         let mut tgt_scoped = false
         let mut host_scoped = !is_fwd
-        match prelocked_pks_by_ent {
+        match scope_anchor_pks_opt {
           Some(pmap) =>
             if !is_fwd {
               // Strictly read-only `Lookup` under `ReadCommitted + Shared`:
@@ -7098,19 +7214,6 @@ fn compute_fold_entity_scopes(
         }
       Some(@ontology.DerivedDef::SameRowScalar(..)) | None => ()
     }
-  }
-
-  let empty_state = MemState::new()
-  let empty_view : CheckedView = {
-    engine,
-    s0: empty_state,
-    base_cur: empty_state,
-    derived_cur: empty_state,
-    live_base_cells: Map([]),
-    live_derived_cells: Map([]),
-    allowed_reads: None,
-    obs_derived_reads: Map([]),
-    obs_base_reads: Map([]),
   }
 
   fn scan_expr_entity_cols(
