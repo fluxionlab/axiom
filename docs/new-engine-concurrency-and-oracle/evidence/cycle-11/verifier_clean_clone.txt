@@ -1,0 +1,51 @@
+=== Verifier Cycle 11 (M-03-S4 / Final Acceptance) Clean Clone Report ===
+Verified Commit: 340202c502bb422b1c0f258ef35857562d6877aa (11 commits ahead of baseline 8940475b)
+Clean Worktree: /tmp/axiom-verify-c11-340202c5 (removed after verification: CLEAN_WORKTREE_REMOVED=OK)
+
+[1] Design Diff Check (diff approved-d1)
+- No new design modifications since c=10; only previously verified D-10 / D-11 / D-12 and milestone/risk updates.
+- Zero violation of Frozen Constraint 6; zero skipped acceptance conditions or gates.
+- Code diff 1bf59ff1..340202c5 touches only 1 black-box test file: src/engine/m03_s3_concurrency_bench_test.mbt (6 counterbalanced interleaved paired rounds ABBAAB, same 480 ops/conc, same 5.0% Exclusive mix, same > 1.5x threshold via median_ratio, same error and DB invariant checks).
+
+[2] Standalone Non-Interleaved Verification (evidence/cycle-11/verifier_standalone.log)
+- AXIOM_DIFF_SEEDS=500 (native): EXIT=0 (88s, 2/2 passed)
+  seeds=500 steps=13328 modeA=389 modeB=500 modeC_birth=4852 modeC_upd=2766 modeC_del=1323 modeD=6000 mixed_seg_both=660 read_sel=11754 read_grp=4886 kp_del_zero_tag=812 kp_del_zero_hits=625 kp_revive_hits=375 lookup_rev=1221 extremum_ref=3428 multi_subj_seeds=100 multi_layer_seeds=363 count_only_seeds=125
+- AXIOM_DIFF_SEEDS=500 (js): EXIT=0 (79s, 2/2 passed; exact identical path & step counts as native)
+- m03_s3_concurrency_bench_test (native, --no-parallelize -v, 7s): EXIT=0 (2/2 passed)
+  * Hot 16x600: booking 0/600 (530.5 TPS), diamond 0/600 (539.1 TPS), escrow 0/600 (481.5 TPS), 0 deadlocks, 0 other
+  * Distinct 1->16 (6 rounds x 80 = 480 ops):
+    - booking-distinct: agg=2.93x median=2.90x rounds=[2.92x, 3.06x, 2.84x, 2.87x, 2.40x, 3.52x] errs=(0,0)
+    - diamond-pure: agg=2.98x median=3.07x rounds=[3.06x, 2.54x, 3.06x, 3.03x, 3.11x, 3.08x] errs=(0,0)
+    - diamond-mixed-5pct-excl: agg=2.52x median=2.51x rounds=[2.54x, 2.39x, 2.82x, 2.47x, 2.57x, 2.33x] errs=(0,0)
+    - escrow-distinct: agg=2.61x median=2.58x rounds=[3.23x, 2.60x, 2.60x, 2.56x, 2.29x, 2.41x] errs=(0,0)
+- m03_s3_concurrency_bench_test (js, --no-parallelize -v, 7s): EXIT=0 (2/2 passed)
+  * Hot 16x600: booking 0/600 (554.5 TPS), diamond 0/600 (533.3 TPS), escrow 0/600 (519.0 TPS), 0 deadlocks, 0 other
+  * Distinct 1->16:
+    - booking-distinct: agg=4.47x median=4.69x rounds=[3.71x, 4.14x, 5.07x, 5.27x, 4.61x, 4.76x] errs=(0,0)
+    - diamond-pure: agg=4.17x median=4.28x rounds=[3.95x, 3.95x, 5.00x, 2.95x, 5.18x, 4.60x] errs=(0,0)
+    - diamond-mixed-5pct-excl: agg=3.85x median=3.82x rounds=[3.84x, 4.12x, 3.71x, 3.75x, 3.85x, 3.79x] errs=(0,0)
+    - escrow-distinct: agg=4.25x median=4.24x rounds=[3.71x, 4.96x, 4.20x, 4.28x, 4.00x, 4.45x] errs=(0,0)
+- m01_s2_step0_concurrency_bleeding_test (native 3s, js 3s): EXIT=0 (3/3 passed each)
+  * book_one 16x600: 0/600; post_ledger_entry hot-account 16x600: 0/600 (hist=[600,0,0,0,0,0,0,0]); distinct-accounts 16x600: 0/600
+- R-06 & R-07 direct checks (m03_s1_vertical_slices_listing_test, phase3_r2_b03_b04_deadlock_test, m05_s51_sql_plan_op_o1_explain_test, booking_vertical_slice_test): EXIT=0 (14/14 passed)
+
+[3] Full Repository CI Gate on Clean Clone (evidence/cycle-11/verifier_ci_full.log)
+- bash scripts/ci.sh: EXIT=0 (1526s / 25m26s)
+  * [0/6] ensure-deps.sh: OK
+  * [1/6] moon fmt --check: OK
+  * [2/6] moon info & .mbti zero-drift + native/js parity: OK
+  * [3/6] moon check --deny-warn (native & js): OK
+  * [4/6] wasm-gc pure packages: 182+18+2+11+5+121+52 = 391/391 passed
+  * [4.5/6] must-not-compile.sh: 27/27 refused + 4 internal packages blocked
+  * [4.5/6] every-bound-is-needed.py: frozen_v2=21/21 zero-diff+zero-untracked, shared_infra=3/3 locked, driver_core_allowlist=OK, text_json_allowlist=OK, new_public_pkgs=4, bounds_verified=5, sql_plan_op_bijection=active(OK)
+  * [5/6] native: src 974/974, src/migration 373/373, other 1371/1371 -> total 2718/2718 passed, 0 failed
+    - m01_s2: 0/600 all; m02_s3 100-seed: modeA=80, 0 failed; m03_s3_01: 0/600 all 3; m03_s3_02: median 3.45x..5.60x errs=(0,0); m03_s3_03: 5/5 faults killed; m03_s3_04: 126 batches/628 calls, 0 violations, 0 deadlocks
+  * [6/6] js: src 975/975, src/migration 373/373, other 1335/1335 -> total 2683/2683 passed, 0 failed
+    - m01_s2: 0/600 all; m02_s3 100-seed: modeA=80, 0 failed; m03_s3_01: 0/600 all 3; m03_s3_02: median 3.25x..7.79x errs=(0,0); m03_s3_03: 5/5 faults killed; m03_s3_04: 126 batches/628 calls, 0 violations, 0 deadlocks
+
+[4] Main Worktree & Structural Invariants Audit
+- 8/8 retry loops in src/engine (24/24 conflict branches) verified wired to sleep_retry_backoff.
+- D-11 temp guard verified removed (0 hits in src/engine/dispatch.mbt).
+- SKIP_CNT=0, FORBIDDEN_JSON_CNT=0 in src/{ontology,plan,sql_compiler,engine}.
+- docs/architecture/new-engine-refactor-paradigm-audit.md preserved untouched and untracked (42248 bytes, git ls-files=0).
+- CLEAN_WORKTREE_REMOVED=OK.

@@ -1,0 +1,15 @@
+# Baseline & Contract Real-Slice Timing (origin/main 8940475b)
+Full bash scripts/ci.sh baseline: PASS (exit 0, duration 24m28s, native+js+wasm-gc+static-gates all green)
+
+## 1. New-kernel 4-package incremental gate timing (native & js)
+new_kernel_4pkgs[native]: exit=0 ms=71817 summary=[Total tests: 379, passed: 379, failed: 0.]
+new_kernel_4pkgs[js]: exit=0 ms=68237 summary=[Total tests: 379, passed: 379, failed: 0.]
+
+## 2. Individual real-slice unit-cost probes (native, 7 samples >= 5 for median)
+slice[src/engine/phase3_r2_b01_b02_deadlock_test.mbt]: exit=0 ms=753 Total tests: 4, passed: 4, failed: 0.
+slice[src/engine/phase3_r2_b03_b04_deadlock_test.mbt]: exit=0 ms=582 Total tests: 2, passed: 2, failed: 0.
+slice[src/engine/m02_s22_kp_lookup_r05_test.mbt]: exit=0 ms=34262 Total tests: 5, passed: 5, failed: 0.
+slice[src/engine/m05_s51_sql_plan_op_o1_explain_test.mbt]: exit=0 ms=3323 Total tests: 1, passed: 1, failed: 0.
+slice[src/engine/m02_s23_diff_150_seeds_test.mbt]: exit=0 ms=18432 Total tests: 1, passed: 1, failed: 0.
+slice[src/engine/booking_vertical_slice_test.mbt]: exit=0 ms=11930 Total tests: 10, passed: 10, failed: 0.
+slice[src/engine/payment_vertical_slice_test.mbt]: exit=0 ms=947 Total tests: 2, passed: 2, failed: 0.

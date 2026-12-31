@@ -12,11 +12,12 @@
 - **权威工程规则与架构设计文档位置**：
   - 仓库快速守则：`AGENTS.md`
   - 项目完整架构与工程约束：`docs/agent-project-profile.md`（本文）
-  - **Axiom v2 三大核心架构基准文档**：
+  - **Axiom v2 与新内核核心架构基准文档**：
     - 实践问题全量审计：`docs/architecture/interaqt-mesh-practice-review.md`
     - 四大核心架构拍板：`docs/architecture/axiom-v2-architectural-decisions.md`
     - 编译器黄金总纲：`docs/architecture/compiler-backward-inference-and-annotations.md`
-  - 统一门禁脚本：`scripts/ci.sh`（自动调用 `scripts/ensure-deps.sh` 与 `scripts/ensure-pg.sh`）
+    - 编程理念与先例审视：`docs/architecture/programming-philosophy-and-prior-art-review.md`（结合 GitHub Issue `#63` 与 `#78` 共识）
+  - 统一门禁脚本：`scripts/ci.sh`（自动调用 `scripts/ensure-deps.sh`、`scripts/ensure-pg.sh`、`scripts/must-not-compile.sh`、`scripts/every-bound-is-needed.py`）
   - 语义参考基线（严格只读）：`/Users/camus/Work/interqat/interaqt`
 
 ## 2. 功能目标
@@ -63,39 +64,46 @@
 
 - **多目标编译与行为一致性**：
   - 全量包（`src/**`）必须在 `--target native` 与 `--target js` 下零警告通过 `moon check --deny-warn` 与 `moon test`。
-  - 纯无 FFI 声明与编译器分析子包（`src/core`，含 `CompiledSchemaPlan` 全部静态推导 Pass）必须同时通过 `--target wasm-gc` 编译与测试。
-  - 同一业务模型在 SQLite 与真实 PostgreSQL 上、在 `native` 与 `js` 后端上必须产出一对一等价的查询结果、计算收敛值与错误分类（除方言通过 `DriverCapability` 显式声明的能力差异如 `GIN`/`HNSW` 专有索引方法或 `SERIALIZABLE` SQLSTATE 外）。
+  - 纯无 FFI 子包（包括旧 v2 的 `src/core`，共享内部包 `src/internal/{kernel,text,digest,calendar}`，以及新内核纯声明/规划/编译子包 `src/ontology`、`src/plan`、`src/sql_compiler`）必须同时通过 `--target wasm-gc` 编译与测试。
+  - 同一业务模型在支持的目标后端（`native` 与 `js`；v2 包同时覆盖 SQLite 与 PostgreSQL，新内核 `src/engine` 面向 PostgreSQL 18）上必须产出一对一等价的查询结果、计算收敛值与错误分类（除方言通过 `DriverCapability` 显式声明的能力差异外）。
 - **Perceus 原生引用计数零环约束**：
-  - MoonBit `--target native` 采用 Perceus 确定性引用计数且无循环垃圾回收器。任何长生命周期结构（`Schema`、`CompiledSchemaPlan`、`EntityToTableMap`、`ComputationSourceMap`）**严禁**构造跨 `struct` / `enum` / `Ref` / 闭包捕获的双向引用环；一律使用名称键或 Arena 数组下标（`NodeId(Int32)`）表达图边。
+  - MoonBit `--target native` 采用 Perceus 确定性引用计数且无循环垃圾回收器。任何长生命周期结构（`Schema`、`CompiledSchemaPlan`、`CompiledPlan`、`EntityToTableMap`、`ComputationSourceMap`）**严禁**构造跨 `struct` / `enum` / `Ref` / 闭包捕获的双向引用环；一律使用名称键或 Arena 数组下标（`NodeId(Int32)`）表达图边。
 - **事务原子性与并发安全**：
   - PostgreSQL 驱动支持多独立连接池并发事务与可选只读副本驱动分流，精确映射可重试冲突（`40001`、`40P01`、`55P03`）、唯一约束冲突（`23505`）与检查约束冲突（`23514` `check_violation`），且仅在 `Entity.identity` 路径生成精确限定目标唯一列集的 `ON CONFLICT (...) DO NOTHING`。
+  - 新内核遵循 GitHub Issue `#63` 定稿的「逐条分层折叠」形式语义（同层读层初值、碰撞组按声明全序逐条折叠、层末重算派生列与核对 `GateDecl`、已达成幂等去重与 `O(1)` SQL 纪律）以及 Issue `#78` 的并发安全要求：门锁获取、行预锁与 `ReadCommitted` / `Serializable` 隔离级切换采取 Fail-Closed 静态白名单证明，零死锁、零写偏序/幻读违例、零跨执行路径语义分叉。
 
 ## 4. 代码职责
 
-仓库源码位于 `src/`（模块名 `fluxionlab/axiom`），按**严格单向无环（DAG）分层**拆分为 8 个活跃子包与顶层统一 `@axiom` 门面根包（旧 `src/activity/` 已正式退役移除），确保核心层稳定且并行 `worktree` 任务拥有互不重叠的目录写边界：
+仓库源码位于 `src/`（模块名 `fluxionlab/axiom`），由 `scripts/every-bound-is-needed.py` 强制实施全仓封闭包分区与依赖白名单，分为**新内核四包 + 新内部包 + 对比测试叶包**、**共享基础设施三包**，以及**已冻结的 21 个 v2 对照基线包**：
+
+### 4.1 新内核活跃子包（目标拥有声明式本体与 PostgreSQL 18 引擎）
 
 | 子包路径 | MoonBit 包导入路径 | 核心职责 | 允许依赖的本仓库子包 |
 |---|---|---|---|
-| `src/core/` | `fluxionlab/axiom/core` | 纯声明式领域本体、Open Schema 模块与外部绑定（`SchemaModule`、`ComputationBinding`、`PolicyBinding`）、完整 v2 算子/约束/索引/`Decimal`/`ExternalProcess` 规格、四族正交语义标注，以及 `Schema::compile` 与 `CompiledSchemaPlan` 六大 `反向推导` 静态编译 Pass（零 FFI，`native` + `js` + `wasm-gc`） | 无 |
-| `src/driver/` | `fluxionlab/axiom/driver` | 统一异步数据库驱动与连接事务 Trait（`DatabaseDriver`、`TransactionConn`）、含精确 `Decimal` 的 `SqlValue` 与结果行类型、方言能力、PostgreSQL 会话级 Advisory Lock 辅助与 SQLSTATE（含 `23514` CheckViolation）错误分类，以及 SQLite 与 PostgreSQL 双后端驱动实现 | 无（或 `core`） |
-| `src/storage/` | `fluxionlab/axiom/storage` | `ERStorage` 关系映射与集合 SQL 编译器：可读物理表列名映射、显式与推导 `IndexSpec` / `CheckConstraint` / `Decimal` DDL、`oldRecord` 活跃度感知的集合 `UPDATE`、批量关联水合、`WITH RECURSIVE` 层级闭包查询与子树锁、SQL `EXISTS`/`COUNT(*) OVER()`/Keyset 分页、SQL 窗口函数 `Retention::Cap`、丰富查询（`count`/`aggregate`/`find_page`/距离排序）、定长哈希幂等表及 `@pii` 跨表主体级擦除执行器 | `core`, `driver` |
-| `src/manifest/` | `fluxionlab/axiom/manifest` | 清单的类型（`MigrationManifest` 与它的各部分），以及由声明算出清单与 `model_hash` 的 `build_migration_manifest`。运行时与迁移都用它；`@axiom` 与 `@migration` 转出类型。读写库里的清单在 `src/migration` | `core`、`storage` |
-| `src/runtime/` | `fluxionlab/axiom/runtime` | `Controller`、`CompiledSchemaPlan` 驱动的只读零写库分流/只读副本路由/`TelemetrySink`、静态事务隔离级派发、四维 $O(1)$ `ComputationSourceMap` 与拓扑 `Scheduler`、`ComputationHandle`（支持多列原子补丁与状态 CAS）、`@secret` 响应强制脱敏、`run_in_business_transaction`、`Clock` 及供 Outbox/定时器/外部过程/异步任务/迁移挂载的同事务与生命周期扩展 Trait | `core`, `driver`, `storage` |
-| `src/computations/` | `fluxionlab/axiom/computations` | 全部内置同步关系代数 IVM 与事件折叠句柄实现（无强制 `Relation` 的 `Keyed GroupBy` `Count`/`Summation`/`WeightedSummation`/`Average`/`Every`/`Any` + SQL 差值下推、半格极值 `Min`/`Max`/`LatestBy`、跨实体指针解引用 `Lookup`、自然键 `KeyedProjection`、多列原子 + 状态 CAS 的 `RecordStateMachine`、兼容单列 `StateMachine`、事件 `Transform`、`ScopedSequence`、`RealTime`、`RealDictionary`、`Custom`）及生成式差分模糊测试 | `core`, `driver`, `storage`, `runtime` |
-| `src/async_computations/` | `fluxionlab/axiom/async_computations` | 外部世界与时间托管端口引擎：**同事务持久化 `_Outbox_`**（含 `(record, old_record)` 快照、`FOR UPDATE SKIP LOCKED` 多副本租约认领、退避重试与死信）、**持久化定时触发队列 `_ScheduledTrigger_`**（带 `generation_fence` 的到期自动状态演进）、**声明式 `ExternalProcess` 运行时**（`attempt_fence` 僵尸写回防护与 `settle_external_process` 原子结算）以及跨事务 `AsyncComputationEngine` 与并发/生成式模糊测试 | `core`, `driver`, `storage`, `runtime` |
-| `src/migration/` | `fluxionlab/axiom/migration` | 云原生模块化在线 Schema 迁移引擎：覆盖全部 v2 原语与索引/约束的 `_MigrationManifest_`、剥离源码文本的语义 `version` + AST 结构签名、PostgreSQL 会话级 `pg_try_advisory_lock`、安全 `ALTER COLUMN` 类型升格与受审计 `Computation Takeover`、集合级 SQL 回填与 Keyset 分批游标重算、N-1 滚动升级兼容门禁、故障注入 kill-resume 及模糊测试 | `core`, `driver`, `storage`, `runtime`, `computations`, `async_computations` |
-| `src/internal/kernel/` | 模块之外不能导入 | 能力类型 `Cap`：参数里有它的公开函数只有本模块调用得到。`src/core` 之外的各子包与根包都导入它，本表的依赖一栏不另列 | 无 |
-| `src/internal/test_support/` | 模块之外不能导入 | 能力类型 `TestCap`：本仓库的测试用它取得 `Controller::test_writer`，直接写测试数据。`src/runtime` 为写出这个签名而导入它，其余子包只在测试的导入块里导入 | 无 |
-| `src/internal/kept_events/` | 模块之外不能导入 | 事务写了什么，由内核留着（`KeptEvents`）；应用的函数包在 `Receiver` 里，只能收到去掉机密列的副本，内核自己那份交不出去。由 `src/runtime` 与 `src/async_computations` 使用 | `core`、`storage` |
-| `src/internal/committed/` | 模块之外不能导入 | 已经提交的事务的结果 `Committed[T]`：只能经 `then` 交给一个 `noraise` 的步骤，提交之后的步骤因此抛不出错误。由 `src/runtime` 与 `src/async_computations` 使用 | 无 |
-| `src/internal/manifest_json/` | 模块之外不能导入 | 清单写成 JSON、规范化、签名与比较所用的函数。由 `src/manifest` 与 `src/migration` 使用 | `core`、`storage` |
-| `src/`（根包） | `fluxionlab/axiom` | 面向外部用户的统一 `@axiom` v2 门面重导出（完整覆盖全部 8 个活跃子包；旧 `src/activity/` 子包已正式退役移除）、v2 声明期禁忌防御矩阵、`Mesh` 6 模块全景参考原型四象限验收测试、Perceus 原生零环内存稳定性压测与 `README.mbt.md` 可执行文档 | 上述全部 8 个活跃子包 |
+| `src/ontology/` | `fluxionlab/axiom/ontology` | 目标拥有强类型声明式业务本体：不可变 `Entity` / `EntityAuthority` / `Field`（四角色 `Fact`/`ImmutableRef`/`Derived`/`Registered`/`State` 与四可见性 `Public`/`Personal`/`Secret`/`SecretPersonal`）、`Expr`、`TransitionStmt`、`DerivedDef`（`SameRowScalar`/`GroupAggregate`/`Extremum`/`Lookup`/`KeyedProjection`）、`ActionDecl`、`CascadeRuleDecl`、`GateDecl`、`PolicySpec`、`QuerySpec`、`OutboxDecl`/`TimerDecl`/`ExternalProcessDecl` 与 `SchemaModule`（零 FFI，`native` + `js` + `wasm-gc`） | `internal/{kernel,text,digest,calendar}` |
+| `src/plan/` | `fluxionlab/axiom/plan` | 闭合代数静态编译器与规划器（`compile_modules` -> `CompiledPlan`）：唯一拥有权与列角色校验、派生无环图 Graph 1 与传递闭包、级联图 Graph 2 有界层数与 SCC 证明、碰撞分组与排序检查（`collisions.mbt`）、表级写/锁前驱图 `G_tbl`、擦除信息流格与主体擦除计划（`privacy_flow.mbt`）、只读查询规划（`query_plan.mbt`）、异步钩子规划（`async_plan.mbt`）、索引合成、锁门与事务隔离级推导（`analysis.mbt`）（零 FFI，`native` + `js` + `wasm-gc`） | `ontology`, `internal/{kernel,text,digest,calendar}` |
+| `src/sql_compiler/` | `fluxionlab/axiom/sql_compiler` | PostgreSQL 18 纯参数化 SQL 编译器（`compile_plan` -> `CompiledSqlBundle`）：业务表/内部表/索引/约束 DDL（`ddl.mbt`）、表达式与 Decimal 精确算术 SQL（`expr_sql.mbt`）、Mode A/B/C/D DML 与门锁/行锁 SQL（`dml_sql.mbt`）、IVM 增量差值/极值/Lookup/KeyedProjection SQL（`ivm_sql.mbt`）、3VL 连接与策略感知只读查询 SQL（`query_sql.mbt`）、异步 Outbox/Timer/Receipt/ExternalProcess SQL（`async_sql.mbt`）、主体擦除 SQL（`erasure_sql.mbt`）及与 `PlanOpTag` 严格 1-to-1 双射的 `SqlPlanOp` ADT（`ops.mbt`）（零 FFI，`native` + `js` + `wasm-gc`） | `ontology`, `plan`, `internal/{kernel,text,digest,calendar}` |
+| `src/engine/` | `fluxionlab/axiom/engine` | PostgreSQL 18 执行引擎（`Engine::open`/`dispatch`/`query`/`erase_subject`/Outbox/Timer/Receipt/ExternalProcess）：事务管理与 `40001`/`40P01`/`55P03` 重试循环、门锁与行预锁、Mode A (`CrossTableWarSiblingCte`) / Mode B (`MixedFoldSetSinglePublish`) / Mode C (`set_pushdown.mbt`) / Mode D (`fold.mbt` + `eval.mbt`) 分层执行与 IVM 刷新、只读查询执行与预授权裁剪（`query.mbt`）、因果根仲裁/外部回执/定时器/外部过程（`outbox_timer.mbt`、`causal_external_process.mbt`）、主体擦除与金丝雀扫描（`erasure.mbt`）（`native` + `js`） | `driver`, `ontology`, `plan`, `sql_compiler`, `internal/{kernel,text,digest,calendar}` |
+| `src/internal/digest/` | 模块之外不能导入 | 新内核零 FFI 确定性哈希/摘要工具（`native` + `js` + `wasm-gc`） | 无 |
+| `src/internal/calendar/` | 模块之外不能导入 | 新内核零 FFI 日历与时区调度计算工具（`native` + `js` + `wasm-gc`） | `internal/text` |
+| `src/v2_comparison_test/` | 仅测试叶包（零非测试源码、零导出符号） | `v2` 旧内核与新内核在预约、付款、注销三条业务竖切上的行为与 SQL 条数对照测试（`native` + `js`） | 仅测试块导入 `@axiom`、`core`、`driver`、`engine`、`ontology`、`plan`、`runtime` |
+
+### 4.2 共享基础设施三包与已冻结的 21 个 v2 对照基线包
+
+| 子包路径 | MoonBit 包导入路径 | 核心职责 | 允许依赖的本仓库子包 |
+|---|---|---|---|
+| `src/driver/` | `fluxionlab/axiom/driver` | 共享异步数据库驱动与连接事务 Trait（`DatabaseDriver`、`TransactionConn`）、含精确 `Decimal` 的 `SqlValue` 与结果行类型、方言能力、PostgreSQL Advisory Lock 与 SQLSTATE 错误分类，以及 SQLite 与 PostgreSQL 双后端驱动实现（仅允许引用 `@core.DecimalValue`） | `core`（仅 `DecimalValue`）, `internal/kernel`, `internal/text` |
+| `src/internal/kernel/` | 模块之外不能导入 | 能力类型 `Cap`：参数里有它的公开函数只有本模块调用得到 | 无 |
+| `src/internal/text/` | 模块之外不能导入 | 严格 JSON 文本解析、规范化与半代理检测工具（新内核白名单导入） | 无 |
+| `src/core/`、`src/storage/`、`src/manifest/`、`src/runtime/`、`src/computations/`、`src/async_computations/`、`src/migration/`、`src/write_model_prototype/`、`src/`（根包）及 12 个旧 `src/internal/*` | `fluxionlab/axiom` 及旧 v2 子包 | **已冻结的 Axiom v2 对照基线**（21 个包）：由 `scripts/every-bound-is-needed.py` 强制校验相对于基准提交 `9cb5d759` 保持**零 tracked diff、零 untracked 文件**；在新内核演进期间不新增特性，仅保持既有全量测试持续全绿 | 按既有 v2 分层冻结不变 |
 
 **严禁违反的依赖与放置规则**：
-- 能写库、能取得 driver 或内核表映射、能装入未经声明的计算的公开函数，必须带 `@kernel.Cap` 参数；`Cap` 不得出现在公开的返回值、字段、回调参数或开放 trait 的签名里。
-- 严禁反向依赖（如 `core` 依赖 `storage`/`runtime`，或 `storage` 依赖 `runtime`/`computations`）。
-- 严禁把 C-FFI 或 JS `extern` 代码散落到 `src/driver/` 以外的子包。
-- 并行 `worktree` 任务执行期间，必须严格遵守各自队列项规定的**独占写目录边界**，不得顺手修改根包 `src/` 或相邻子包的 `.mbt` / `moon.pkg` / `pkg.generated.mbti` 文件，避免合入 `main` 时发生接口清单冲突。
+- **冻结 v2 零触碰**：严禁修改 `scripts/every-bound-is-needed.py` 列出的 21 个冻结 v2 包与 `README.mbt.md` 中的任何文件，也不得在其目录下产生未跟踪文件。
+- **能力与边界封口**：能写库、能取得 driver 或内核表映射、能装入未经声明的计算的公开函数，必须带 `@kernel.Cap` 参数；`Cap` 不得出现在公开的返回值、字段、回调参数、枚举变体、常量/类型别名或 `pub(open) trait` 的签名里。
+- **新内核纯净度与严格 JSON**：新内核包严禁引用 `@core.*`；严禁调用 `@json.parse`、`Json::stringify`、`.stringify(`；`@text.*` 仅允许 `every-bound-is-needed.py` 白名单符号；`src/ontology`、`src/plan`、`src/sql_compiler` 严禁引入 FFI（必须持续通过 `--target wasm-gc`）。
+- **`SqlPlanOp` 1-to-1 双射与泛型边界必要性**：每次增删 `SqlPlanOp` 构造子必须同步维护 `PlanOpTag`、`SqlPlanOp::op_tag`（禁止通配符 `_ =>` 分支，禁止 tag 折叠）与 `all_sql_plan_op_variants_sample()`；新内核公开包的每个泛型 trait bound 与密封 `pub trait` 均受 `scripts/must-not-compile/` 与 `scripts/every-bound-is-needed.py` 的翻转校验约束。
+- **严禁反向依赖或 FFI 泄漏**：严禁反向依赖（如 `ontology` -> `plan`，`plan` -> `sql_compiler`/`engine`，`core` -> `storage`/`runtime`）；严禁把 C-FFI 或 JS `extern` 代码散落到 `src/driver/` 以外的子包。
+- 并行 `worktree` 任务执行期间，必须严格遵守各自队列项规定的**独占写目录边界**，不得顺手修改相邻子包的 `.mbt` / `moon.pkg` / `pkg.generated.mbti` 文件。
 
 ## 5. 编码与修改原则
 
@@ -122,7 +130,9 @@
   - `docs/architecture/interaqt-mesh-practice-review.md`：大规模生产应用 `Mesh` 实践问题全量审计与归因基线。
   - `docs/architecture/axiom-v2-architectural-decisions.md`：Axiom v2 四大核心方向最优架构决策与理论依据。
   - `docs/architecture/compiler-backward-inference-and-annotations.md`：`反向推导 + 标注` 六大编译 Pass 与四族语义标注黄金总纲。
-  - `moon.mod`、`src/moon.pkg`、`scripts/ci.sh`、`scripts/ensure-deps.sh`、`scripts/ensure-pg.sh`：模块配置、多目标门禁与本地隔离 PostgreSQL 启动逻辑。
+  - `docs/architecture/programming-philosophy-and-prior-art-review.md`：新内核编程理念与先例审视（与 GitHub Issue `#63`、`#78` 共识对应）。
+  - 新内核核心源码入口：`src/ontology/{entity,expr,roles,schema,transition}.mbt`、`src/plan/{compile,graph1,graph2,collisions,analysis,privacy_flow,query_plan,async_plan,types}.mbt`、`src/sql_compiler/{ddl,expr_sql,dml_sql,ivm_sql,query_sql,async_sql,erasure_sql,ops}.mbt`、`src/engine/{dispatch,set_pushdown,fold,eval,query,erasure,outbox_timer,causal_external_process,types}.mbt`。
+  - `moon.mod`、`scripts/ci.sh`、`scripts/ensure-deps.sh`、`scripts/ensure-pg.sh`、`scripts/must-not-compile.sh`、`scripts/every-bound-is-needed.py`、`scripts/test-in-parts.sh`：模块配置、多目标与架构门禁及隔离 PostgreSQL 启动逻辑。
   - `src/*/pkg.generated.mbti`：各子包当前公共类型与扩展钩子契约。
 - **外部只读参考仓库（严禁修改）**：
   - `/Users/camus/Work/interqat/interaqt`：`interaqt` v4.13.0 TypeScript 语义基线。
@@ -139,9 +149,10 @@
   1. `moon fmt --check`（代码格式校验）；
   2. `moon info` + native/js `.mbti` 零漂移与零目标分叉校验；
   3. `moon check --deny-warn --target native` 与 `moon check --deny-warn --target js`（双目标零警告静态检查）；
-  4. 对纯无 FFI 子包（`src/core`、以及若存在的 `src/sql`）执行 `moon check --deny-warn --target wasm-gc` 与 `moon test --target wasm-gc`；
-  5. `moon test --target native`（原生 C-FFI SQLite + 真实 PostgreSQL 全量测试）；
-  6. `NODE_PATH="$PWD/node_modules" moon test --target js`（Node 26 `node:sqlite` + `pg` 真实 PostgreSQL 全量测试）。
+  4. 对纯无 FFI 子包（`src/core`、`src/internal/{kernel,text,digest,calendar}`、`src/ontology`、`src/plan`、`src/sql_compiler`）执行 `moon check --deny-warn --target wasm-gc` 与 `moon test --target wasm-gc`；
+  4.5. 静态架构门禁：`bash scripts/must-not-compile.sh` 与 `python3 scripts/every-bound-is-needed.py`（检查冻结 v2 零 diff、封闭包导入白名单、`@text`/JSON 规则、`SqlPlanOp` 1-to-1 双射与泛型边界翻转）；
+  5. `moon test --target native`（原生 C-FFI SQLite + 真实 PostgreSQL 18 全量测试）；
+  6. `NODE_PATH="$PWD/node_modules" moon test --target js`（Node 26 `node:sqlite` + `pg` 真实 PostgreSQL 18 全量测试）。
 
   第 5、6 步默认先后执行，并写明原因。本机防火墙的连接状态上限调高过（`sudo pfctl -s memory` 可见，重启后复原）、测试容器的 `max_connections` 也够时，用 `AXIOM_PF_STATES_MAX=100000 bash scripts/ci.sh` 让两个目标同时分份执行，最长的两个包按文件分给几个进程；`AXIOM_CI_IN_PARTS=0` 退回先后执行。两种走法都先拿 `moon test --outline` 与源码里的测试逐条对过，多一条、少一条或用了 `#skip` 都不通过，再核对每一份通过的条数；新加的测试文件自动归入某一份。根包里 README 的例子必须以 `readme: ` 开头命名，别的测试不能这样开头。
 - **测试分层与双数据库对账要求**：
@@ -152,3 +163,10 @@
   - `axiom` 唯一测试实例为 Docker 容器 `axiom-pg-test`（`127.0.0.1:55439`，`AXIOM_PG_URL=postgresql://axiom:axiom@127.0.0.1:55439/axiom_default`）。所有 PostgreSQL 测试必须使用 `@driver.with_isolated_pg_db` 创建带 `axiom_test_<wt_hash>_<seq>` 前缀的独立测试库并在结束后只销毁自己创建的同名库，确保最多 3 个并行 `worktree` 零交叉干扰。
 - **既有失败的处理方式**：
   - 每个任务在开始修改代码前必须先运行一次 `bash scripts/ci.sh` 记录干净基线；严禁通过删除断言、跳过测试或篡改门禁脚本掩盖失败。
+
+## 8. 缺陷复盘协议
+
+- 权威规范与分级流程：`.agents/skills/escaped-defect/SKILL.md`（区分 `full` / `lightweight` / `decision` 缺陷与 `capability` 能力增强）。
+- 台账位置与封闭词表（`tier`、`status`、`mechanism`、`module`、`lanes`）：`docs/escaped-defects/README.md`，条目文件为 `docs/escaped-defects/<yyyy-mm-dd>-<slug>.md`。
+- 逃逸证明与 red-first 证明命令：`bash scripts/escape-proof.sh <pkg> <pre-fix-ref> [test-filter]`（支持 `--target js` 或 `ESCAPE_PROOF_TARGET`）。
+- 范围外缺陷与复发机制治理：按上述台账记录条目（未修复项保持 `status: open`、关联跟踪 issue），同 `mechanism` 跨条目复发时建立或更新对应机制的治理 issue。

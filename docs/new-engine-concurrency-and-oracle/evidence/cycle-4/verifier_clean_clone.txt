@@ -1,0 +1,128 @@
+=== Clean Clone Commit ===
+f9ab6f9dd959e497c0e492839f299fb9ea408c2a
+f9ab6f9d test(engine): add isolated Issue #63 in-memory reference oracle, 4-way fault-injection qualification, and 10-seed PG 18 calibration slice (M-02-S2)
+ src/engine/m02_s2_oracle_ref_test.mbt   | 5936 +++++++++++++++++++++++++++++++
+ src/engine/m02_s2_oracle_slice_test.mbt | 2619 ++++++++++++++
+ 2 files changed, 8555 insertions(+)
+
+=== 1. moon fmt --check ===
+Finished. moon: ran 898 tasks, now up to date
+FMT_OK
+
+=== 2. moon info & mbti drift/parity ===
+Finished. moon: ran 62 tasks, now up to date
+MBTI_DRIFT=ZERO
+Finished. moon: no work to do
+Finished. moon: ran 60 tasks, now up to date
+Only in /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.oX8S6nK6XT: async_computations
+Only in /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.oX8S6nK6XT: computations
+Only in /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.oX8S6nK6XT: core
+Only in /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.oX8S6nK6XT: driver
+Only in /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.oX8S6nK6XT: engine
+Only in /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.oX8S6nK6XT: internal
+Only in /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.oX8S6nK6XT: manifest
+Only in /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.oX8S6nK6XT: migration
+Only in /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.oX8S6nK6XT: ontology
+Only in /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.oX8S6nK6XT: pkg.generated.mbti
+Only in /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.oX8S6nK6XT: plan
+Only in /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.oX8S6nK6XT: runtime
+Only in /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.oX8S6nK6XT: sql_compiler
+Only in /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.oX8S6nK6XT: storage
+Only in /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.oX8S6nK6XT: v2_comparison_test
+Only in /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.oX8S6nK6XT: write_model_prototype
+
+=== 3. moon check --deny-warn native & js ===
+Finished. moon: ran 73 tasks, now up to date
+CHECK_NATIVE=OK
+Finished. moon: ran 70 tasks, now up to date
+CHECK_JS=OK
+
+=== 4. wasm-gc check & test ===
+Finished. moon: ran 9 tasks, now up to date
+CHECK_WASM=OK
+Total tests: 165, passed: 165, failed: 0.
+
+=== 5. must-not-compile & every-bound-is-needed ===
+27 lines are refused as marked, and no other
+all 4 internal packages (kernel, text, digest, calendar) are blocked from external module import
+every-bound-is-needed OK: frozen_v2=21/21 zero-diff+zero-untracked, shared_infra=3/3 locked, driver_core_allowlist=OK, text_json_allowlist=OK, new_public_pkgs=4, bounds_verified=5, sql_plan_op_bijection=active(OK)
+
+=== 6. Static isolation & hygiene checks ===
+sql_compiler refs in ref_test (code only):
+CODE_SQL_COMPILER_REFS_REF=0
+CODE_SQL_COMPILER_REFS_SLICE=14 NON_TAG=0
+skip check:
+SKIP_COUNT=0
+
+=== 7. Targeted m02_s2_* native & js (verbose) ===
+Warning: no test entry found.
+Total tests: 0, passed: 0, failed: 0.
+Warning: no test entry found.
+Total tests: 0, passed: 0, failed: 0.
+
+=== 8. Full 4-package tests native ===
+M02-S2 10-seed op_tag_counts: modeA=40 modeB=10 modeC_birth=129 modeC_upd=61 modeC_del=12 modeD=56 mixed_seg_both=9 read_sel=600 read_grp=300
+[m01_s2_01] book_one 16x600: held=100 declined=500 retry_ex=0 deadlocks=0 other_err=0
+[m01_s2_02] post_ledger_entry hot-account 16x600: ok=597 failed=3 (retry_ex=3, deadlocks=0, other=0, dt=10740ms, hist=[573,3,5,3,0,5,4,4])
+[m01_s2_02] post_ledger_entry distinct-accounts 16x600: ok=600 failed=0 (retry_ex=0, deadlocks=0, other=0)
+Total tests: 390, passed: 390, failed: 0.
+
+=== 9. Full 4-package tests js ===
+M02-S2 10-seed op_tag_counts: modeA=40 modeB=10 modeC_birth=129 modeC_upd=61 modeC_del=12 modeD=56 mixed_seg_both=9 read_sel=600 read_grp=300
+[m01_s2_01] book_one 16x600: held=100 declined=500 retry_ex=0 deadlocks=0 other_err=0
+[m01_s2_02] post_ledger_entry hot-account 16x600: ok=597 failed=3 (retry_ex=3, deadlocks=0, other=0, dt=8112ms, hist=[567,7,5,3,4,3,6,2])
+[m01_s2_02] post_ledger_entry distinct-accounts 16x600: ok=600 failed=0 (retry_ex=0, deadlocks=0, other=0)
+Total tests: 390, passed: 390, failed: 0.
+
+=== ALL CLEAN CLONE CHECKS PASSED ===
+
+=== 10. Clean native vs js .mbti parity check ===
+Finished. moon: ran 31 tasks, now up to date
+Finished. moon: ran 30 tasks, now up to date
+MBTI_PARITY=OK (native=31, js=31)
+
+=== 11. Targeted m02_s2_oracle_slice_test.mbt native & js ===
+Warning: no test entry found.
+Total tests: 0, passed: 0, failed: 0.
+Warning: no test entry found.
+Total tests: 0, passed: 0, failed: 0.
+
+=== 12. Independent Adversarial Live-Engine Mutant Check (break OnlyBy 3VL in query_sql.mbt) ===
+MUTANT_INJECTED=OK
+Error: `--index` must be used with a single file selected by `--file` or `PATH`
+MUTANT_EXIT_CODE=255
+MUTANT_KILLED=OK
+Restored check:
+Error: `--index` must be used with a single file selected by `--file` or `PATH`
+
+=== 11b. Targeted m02_s2_oracle_slice_test.mbt native & js (by file path) ===
+./_build/native/debug/test/engine/engine.blackbox_test.exe 'm02_s2_oracle_slice_test.mbt:0-1,1-2'
+M02-S2 10-seed op_tag_counts: modeA=40 modeB=10 modeC_birth=129 modeC_upd=61 modeC_del=12 modeD=56 mixed_seg_both=9 read_sel=600 read_grp=300
+[fluxionlab/axiom] test engine/m02_s2_oracle_slice_test.mbt:1506 ("m02_s2_01_referee_fault_injection_qualification: all 4 equality checks reject targeted faults and pass when restored") ok
+[fluxionlab/axiom] test engine/m02_s2_oracle_slice_test.mbt:1872 ("m02_s2_02_10_seed_full_path_calibration_slice_pg: 10 seeds x full write/read paths 4-way equality & op tag coverage") ok
+Total tests: 2, passed: 2, failed: 0.
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/engine/engine.blackbox_test.js 'm02_s2_oracle_slice_test.mbt:0-1,1-2'
+M02-S2 10-seed op_tag_counts: modeA=40 modeB=10 modeC_birth=129 modeC_upd=61 modeC_del=12 modeD=56 mixed_seg_both=9 read_sel=600 read_grp=300
+[fluxionlab/axiom] test engine/m02_s2_oracle_slice_test.mbt:1506 ("m02_s2_01_referee_fault_injection_qualification: all 4 equality checks reject targeted faults and pass when restored") ok
+[fluxionlab/axiom] test engine/m02_s2_oracle_slice_test.mbt:1872 ("m02_s2_02_10_seed_full_path_calibration_slice_pg: 10 seeds x full write/read paths 4-way equality & op tag coverage") ok
+Total tests: 2, passed: 2, failed: 0.
+
+=== 12b. Independent Adversarial Live-Engine Mutant Check (re-inject OnlyBy 3VL fail-open bug in query_sql.mbt) ===
+MUTANT_INJECTED=OK
+./_build/native/debug/test/engine/engine.blackbox_test.exe m02_s2_oracle_slice_test.mbt:1-2
+[fluxionlab/axiom] test engine/m02_s2_oracle_slice_test.mbt:1872 ("m02_s2_02_10_seed_full_path_calibration_slice_pg: 10 seeds x full write/read paths 4-way equality & op tag coverage") failed: src/engine/m02_s2_oracle_ref_test.mbt:5934:17-5934:26@fluxionlab/axiom FAILED: [seed=1 step=19] [READ_QUERY] q_doc_join_3vl row count mismatch: expected=1 actual=2
+Total tests: 1, passed: 0, failed: 1.
+MUTANT_EXIT_CODE=2
+MUTANT_KILLED=OK
+Restored check:
+./_build/native/debug/test/engine/engine.blackbox_test.exe m02_s2_oracle_slice_test.mbt:1-2
+M02-S2 10-seed op_tag_counts: modeA=40 modeB=10 modeC_birth=129 modeC_upd=61 modeC_del=12 modeD=56 mixed_seg_both=9 read_sel=600 read_grp=300
+[fluxionlab/axiom] test engine/m02_s2_oracle_slice_test.mbt:1872 ("m02_s2_02_10_seed_full_path_calibration_slice_pg: 10 seeds x full write/read paths 4-way equality & op tag coverage") ok
+Total tests: 1, passed: 1, failed: 0.
+
+=== 13. Explicit #64-#74 regression tests check (native) ===
+Error: failed to run test for target Native
+
+Caused by:
+    0: Failed to canonicalize input filter directory `src/engine/issue_67_pg_test.mbt`
+    1: No such file or directory (os error 2)

@@ -1,0 +1,248 @@
+=== Verifier c=3 Independent Clean-Clone Audit ===
+Commit: 29d865a6547b48c7f17f2bbc2046aa3ecafc5f9d
+
+=== START 2026-12-30T10:40:21Z ===
+=== HEAD ===
+29d865a6547b48c7f17f2bbc2046aa3ecafc5f9d
+=== 1. moon fmt --check ===
+Finished. moon: ran 896 tasks, now up to date
+=== 2. moon info & mbti parity ===
+Finished. moon: ran 62 tasks, now up to date
+zsh:14: no matches found: /tmp/mbti-c3-native/*
+Finished. moon: no work to do
+Finished. moon: ran 60 tasks, now up to date
+MBTI_PARITY=OK
+=== 3. moon check --deny-warn native & js ===
+Finished. moon: ran 73 tasks, now up to date
+Finished. moon: ran 70 tasks, now up to date
+=== 4. wasm-gc check & test ===
+Finished. moon: ran 9 tasks, now up to date
+Total tests: 165, passed: 165, failed: 0.
+=== 5. must-not-compile & every-bound-is-needed ===
+27 lines are refused as marked, and no other
+all 4 internal packages (kernel, text, digest, calendar) are blocked from external module import
+every-bound-is-needed OK: frozen_v2=21/21 zero-diff+zero-untracked, shared_infra=3/3 locked, driver_core_allowlist=OK, text_json_allowlist=OK, new_public_pkgs=4, bounds_verified=5, sql_plan_op_bijection=active(OK)
+=== 6. native 4-pkg tests ===
+[m01_s2_01] book_one 16x600: held=100 declined=500 retry_ex=0 deadlocks=0 other_err=0
+[m01_s2_02] post_ledger_entry hot-account 16x600: ok=598 failed=2 (retry_ex=2, deadlocks=0, other=0, dt=22579ms, hist=[571,3,6,5,2,1,6,4])
+[m01_s2_02] post_ledger_entry distinct-accounts 16x600: ok=600 failed=0 (retry_ex=0, deadlocks=0, other=0)
+Total tests: 388, passed: 388, failed: 0.
+=== 7. js 4-pkg tests ===
+[m01_s2_01] book_one 16x600: held=100 declined=500 retry_ex=0 deadlocks=0 other_err=0
+[m01_s2_02] post_ledger_entry hot-account 16x600: ok=597 failed=3 (retry_ex=3, deadlocks=0, other=0, dt=9806ms, hist=[568,8,3,4,3,4,4,3])
+[m01_s2_02] post_ledger_entry distinct-accounts 16x600: ok=600 failed=0 (retry_ex=0, deadlocks=0, other=0)
+Total tests: 388, passed: 388, failed: 0.
+=== END 2026-12-30T10:43:10Z ===
+ALL_CLEAN_CLONE_GATES_PASSED
+
+=== 8. Explicit M-02-S1 & #64-#74 targeted tests in clean clone ===
+--- native M-02-S1 tests ---
+Total tests: 4, passed: 4, failed: 0.
+--- js M-02-S1 tests ---
+Total tests: 4, passed: 4, failed: 0.
+--- native #64-#74 regressions ---
+Total tests: 26, passed: 26, failed: 0.
+--- js #64-#74 regressions ---
+Total tests: 26, passed: 26, failed: 0.
+
+=== 9. Population & Hygiene Checks in clean clone ===
+ZERO_INLINE_COMPILE_POLICY_SQL=OK
+ZERO_SKIP=OK
+--- Verify e4e1d581 pre-fix fails m02_s1_policy_3vl_test.mbt (native) ---
+Preparing worktree (detached HEAD e4e1d581)
+HEAD is now at e4e1d581 test(engine): M-01-S2 Step-0 16x600 concurrency acceptance and R-04 backoff tuning
+[fluxionlab/axiom] test engine/m02_s1_policy_3vl_test.mbt:49 ("m02_s1_01_read_not_onlyby_3vl_fail_closed: PG 18 read query Not(OnlyBy) and OnlyBy with caller_id=None and missing/null params") failed: src/engine/m02_s1_policy_3vl_test.mbt:206:5-206:45@fluxionlab/axiom FAILED: `3 != 0`
+diff:
+-3 +0
+[fluxionlab/axiom] test engine/m02_s1_policy_3vl_test.mbt:402 ("m02_s1_02_write_caller_policy_and_projected_not_onlyby_3vl_fail_closed: PG 18 dispatch unified compile_policy_expr_sql") failed: src/engine/m02_s1_policy_3vl_test.mbt:766:9-766:36@fluxionlab/axiom FAILED: `1 != 0`
+diff:
+-1 +0
+Total tests: 2, passed: 0, failed: 2.
+PRE_FIX_RED_NATIVE_EXIT=2
+=== 10. Cleanup temporary clean clone ===
+/Users/camus/Work/fluxionlab/axiom                                                                                              29d865a6 [main]
+/Users/camus/Work/fluxionlab/axiom-v212-outbox-edge-and-guards                                                                  ffa4938d [axiom-v212-outbox-edge-and-guards]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/angry-taussig-5d1393                                                       cabb2c52 [claude/big-integers-in-ddl-and-conditions]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/angry-taussig-5d1393/_build/conditions                                     8efd0b7c [claude/new-engine-conditions]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/angry-taussig-5d1393/_build/work                                           5f975945 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/axiom-write-model-slices-6b585d                                            cb89698e [claude/new-engine-outside]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/axiom-write-model-slices-6b585d/_build/full                                90c53ba7 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/axiom-write-model-slices-6b585d/_build/take-away                           cb89698e (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/axiom-write-model-slices-6b585d/_build/take-away2                          90c53ba7 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/bold-cartwright-51913a                                                     b20d9316 [claude/write-model-declarations]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/bold-cartwright-51913a/prompt/output/wt/a                                  83afed08 [claude/write-model-check-a]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/bold-cartwright-51913a/prompt/output/wt/b                                  98b5d131 [claude/write-model-check-b]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/bold-cartwright-51913a/prompt/output/wt/c                                  b8c13336 [claude/write-model-check-c]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/bold-cartwright-51913a/prompt/output/wt/d                                  c99e276b [claude/write-model-check-d]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/bold-panini-de4f74                                                         e009be1f [claude/small-defects-group-four]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/bold-panini-de4f74/_build/oos148                                           dc223b4b [claude/old-kernel-removed]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/bold-panini-de4f74/_build/props                                            b48d90f0 [claude/new-engine-properties]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/bold-panini-de4f74/_build/props-checks                                     b0d0fc34 [claude/new-engine-properties-checks]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/bold-panini-de4f74/_build/props-held                                       b48d90f0 [claude/new-engine-properties-held]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/bold-panini-de4f74/_build/props-told                                       d87aa537 [claude/new-engine-properties-told]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/charming-noyce-71b73c                                                      a8cb4fc6 [claude/charming-noyce-71b73c]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/charming-noyce-71b73c/prompt/output/lanes/ci-parts                         9d763b01 [claude/ci-in-parts]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/charming-noyce-71b73c/prompt/output/lanes/gate                             c35df5ea (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/charming-noyce-71b73c/prompt/output/lanes/interfaces                       8db25d73 [claude/new-engine-interfaces]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/charming-noyce-71b73c/prompt/output/lanes/read                             feec3b1f [claude/new-engine-read]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/charming-noyce-71b73c/prompt/output/lanes/review-cond                      c84e84ae (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/charming-noyce-71b73c/prompt/output/lanes/review-mig2                      b4125a15 [claude/new-engine-calendar]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/charming-noyce-71b73c/prompt/output/lanes/review-model                     ea5c4b4d (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/charming-noyce-71b73c/prompt/output/lanes/review-pg                        86ac6057 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/charming-noyce-71b73c/prompt/output/lanes/triage                           0e28eaad (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/charming-noyce-71b73c/prompt/output/lanes/write-model                      589ec8af [claude/write-model-trial]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/compassionate-nobel-27afc1                                                 c3e3e64b [claude/compassionate-nobel-27afc1]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/compassionate-nobel-27afc1/_build/ablate1                                  b19f43dd (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/compassionate-nobel-27afc1/_build/ablate2                                  b19f43dd (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/compassionate-nobel-27afc1/_build/next                                     9f58b869 [claude/new-engine-land]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/epic-elgamal-e51fd6                                                        4f53344d [claude/payload-read-only]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/epic-elgamal-e51fd6/prompt/output/pr5                                      3d97da3a [claude/new-engine-groups]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/issue-13-escaped-defect-protocol-99b6af                                    2c1cf012 [claude/issue-13-escaped-defect-protocol-99b6af]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/issue-18-record-id-strategy-371a18                                         5d5ea87d [claude/issue-18-record-id-strategy-371a18]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/issue-19-handler-closure-61d3e2                                            bd622a56 [claude/issue-19-handler-closure-61d3e2]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/musing-tu-826bb5                                                           dc8b357d [claude/musing-tu-826bb5-batch-3]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/musing-tu-826bb5/_build/dispatch                                           e4ddbbd5 [claude/new-engine-dispatch]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9                                             cfe4de32 [claude/new-engine-entity-rules-3135b9]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/slice/track-check/dev         ed67e8c3 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/slice/track-check/eng         4d91098b (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/slice/track-check/eng-base    f117f2d6 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/slice/track-check/held        e786fc19 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/slice/track-check/move/loose  db6bb7b8 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/slice/track-check/move/new    79710aa0 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/slice/track-check/move/new2   7c259f52 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/slice/track-check/move/new3   7c259f52 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/slice/track-check/move/new4   2107141d (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/slice/track-check/move/new5   fb9aec25 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/slice/track-check/move/next   7a9619ce (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/slice/track-check/move/old    79710aa0 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/slice/track-check/move/old2   e2a6b23b (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/slice/track-check/move/old3   e2a6b23b (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/slice/track-check/move/old4   7819f902 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/slice/track-check/move/old5   df931405 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/slice/track-check/move/oldw   113cc96a (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/slice/track-check/move/one    b44f316a (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/slice/track-check/move/quick  60d25290 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/slice/track-check/old-check   e4cf45eb (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/slice/track-check/one         e786fc19 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/slice/track-check/proto       e4cf45eb (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/slice/track-check/walk        927dd6f7 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/all-pairs                  5a20c4f2 [claude/new-engine-by-all-pairs]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/all-pairs-keys             15d020f5 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/all-pairs-less             4d91098b (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/all-pairs-old              fe506eb8 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/all-pairs-seeds            db8ef2dd (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/anew                       1626d743 [claude/new-engine-asked-anew-1]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/arg-id                     b4bb2822 [claude/new-engine-by-id]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/asked-anew                 e0a0a8eb [claude/new-engine-asked-anew]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/asks                       1c224f56 [claude/new-engine-by-asks]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/base                       27171df0 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/before-said                6dae81ea (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/beside-after               f9614526 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/beside-before              a8e90a09 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/beside-me                  f9614526 [claude/new-engine-beside-me]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/by-columns                 d1ee9393 [claude/new-engine-by-columns]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/cand-base                  a8114fb1 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/candidates                 80faec46 [claude/new-engine-candidates]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/changes                    45ea3d2a [claude/new-engine-by-changes]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/check                      57b48e0c [claude/new-engine-by-check-first]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/columns-as-read            d1879c49 [claude/new-engine-foretell-end]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/copies-seven               e3d688fb (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/counted-opened             063824ba (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/cursors                    fd1ea2bc (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/cursors-tried              fd1ea2bc (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/cycle-15                   ec290368 [claude/new-engine-cycle-15]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/derived                    e9481c4c [claude/new-engine-by-derived]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/derived-kept               05cc9a5c [claude/new-engine-by-derived-kept]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/dims                       5a470210 [claude/new-engine-by-dimensions]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/dims-derived               884a318f [claude/new-engine-by-dimensions-derived]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/dims-pg                    a8e90a09 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/each-column                c440b1db [claude/new-engine-by-each-column-3]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/engine-said                0f688bda [claude/new-engine-one-check-engine]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/every-pair                 0f2c8052 [claude/new-engine-by-every-pair]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/every-pair-loops           15d020f5 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/given                      dbd53d4d [claude/new-engine-by-given-cells]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/given-mut                  61afd397 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/given-next                 83b235c7 [claude/new-engine-told-again-next]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/given-one                  981bf2d7 [claude/new-engine-one-read-at-random]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/given-told                 8921e39d [claude/new-engine-told-again]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/goes-off-once              b9561c38 [claude/new-engine-by-what-it-read-3]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/head-a93                   a9309db6 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/held-run                   27171df0 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/holds                      cde7f346 [claude/new-engine-by-holds]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/j16                        383df26e (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/j17                        413ee59e [claude/new-engine-cycle-17]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/j17-2                      cfe4de32 [claude/new-engine-cycle-17-2]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/joined                     fcafc32d [claude/new-engine-by-joined]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/keys                       4f0ae89a [claude/new-engine-by-keys]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/layers                     5b45db5f [claude/new-engine-by-layers]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/layers-look                2a15b99e (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/layers-run                 744d751a (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/layers-teeth               2472751c (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/layers-teeth-2             5b45db5f (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/layers-teeth-3             4d91098b (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/layers-teeth-4             5b45db5f (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/lines                      658a3ad8 [claude/new-engine-by-lines]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/looks                      5dfc41de (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/many-causes                c440b1db (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/many-causes-look           c440b1db (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/many-causes-walks          b2c15470 [claude/new-engine-by-every-way-2]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/many-causes-wrong          33234418 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/measure                    1a030187 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/measure-again              a43ebba9 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/measure-base               f8a9835f (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/measure-more               c6729ea3 [claude/new-engine-one-by-one]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/measure-sweep              413ee59e (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/measure-time               383df26e (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/measure-work               29327077 [claude/new-engine-by-measure]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/next                       81405c67 [claude/new-engine-next-pens]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/old-reads                  279a4ae8 [claude/new-engine-by-old-reads]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/old-reads-2                66a61f7e [claude/new-engine-by-old-reads-2]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/old-reads-3                22de1bcc [claude/new-engine-by-old-reads-3]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/one-check-1                e38ceab6 [claude/new-engine-one-check-1]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/one-check-dev              da5f9b5c [claude/new-engine-check-dev]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/one-check-j3               740e6e79 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/one-check-next             c4a77235 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/one-check-red              710dce7d (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/one-check-run              a8e90a09 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/one-clock                  6e18fba2 [claude/new-engine-one-clock]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/one-kernel                 e6b4465a [claude/new-engine-one-kernel]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/one-kernel-first           c172d573 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/one-kernel-joined          bdb23600 [claude/new-engine-one-kernel-joined]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/one-kernel-said            c172d573 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/one-place                  393f8762 [claude/new-engine-held-when-missing]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/orders                     33b4e8ef [claude/new-engine-orders]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/own-dev                    98a84966 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/own-row                    23bdfef4 [claude/new-engine-by-own-row]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/own-row-joined             5aa2b92b [claude/new-engine-by-own-row-joined]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/pens                       a8e90a09 [claude/new-engine-one-check-pens]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/pens-1                     fbe15ed4 [claude/new-engine-by-pens-1]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/pens-2                     fc99d2f4 [claude/new-engine-by-pens-2]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/pens-base                  d595f969 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/pens-del                   8c5fdc68 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/pens-run                   d595f969 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/plain-check                4b106e47 [claude/try-plain-check]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/put-back                   105dcd19 [claude/new-engine-by-put-back]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/race-d                     a8e90a09 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/race-head                  a8e90a09 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/read-cells                 a8114fb1 [claude/new-engine-read-cells]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/set-rows                   b989e36d [claude/new-engine-by-set-rows]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/shelf-seed                 26c50de4 [claude/one-check-shelves]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/slimmer                    bbeaa409 [claude/new-engine-slimmer]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/spans                      1426b19e [claude/new-engine-by-commits]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/start-up                   db6bb7b8 [claude/new-engine-by-start-up]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/tests                      419d1d91 [claude/new-engine-by-tests]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/tests-back                 3881af44 (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/tests-first                f7537ef9 [claude/new-engine-by-tests-first]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/tests-joined               4b9af9f4 [claude/new-engine-by-tests-joined]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/tests-last                 6dae81ea [claude/new-engine-answers-in-order]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/tests-listing              daea73dd [claude/new-engine-by-tests-listing]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/waits-0                    462e8e5e (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/waits-1                    462e8e5e (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/waits-2                    462e8e5e (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/what-it-read               93148218 [claude/new-engine-by-what-it-read]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/what-it-read-2             4882115f (detached HEAD)
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/within                     7ca53aae [claude/new-engine-within]
+/Users/camus/Work/fluxionlab/axiom/.claude/worktrees/new-engine-entity-rules-3135b9/prompt/output/wt/writers                    0385a274 [claude/new-engine-by-writers]
+/Users/camus/Work/fluxionlab/axiom/prompt/output/layered/axiom                                                                  e4ddbbd5 [claude/layered-rules-trial]
+/Users/camus/Work/fluxionlab/axiom/prompt/output/layered/base                                                                   e4ddbbd5 (detached HEAD)
+CLEANUP=OK

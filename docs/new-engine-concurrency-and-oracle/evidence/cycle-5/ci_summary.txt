@@ -1,0 +1,48 @@
+checkpoint_commit=3a6925ff
+==> [0/6] Ensuring Node pg modules & isolated PostgreSQL test instance (127.0.0.1:55439)...
+==> [1/6] Checking formatting (moon fmt --check)...
+==> [2/6] Updating & verifying package interfaces (.mbti)...
+==> [3/6] Typechecking across native & js targets (moon check --deny-warn)...
+==> [4/6] Checking & testing FFI-free pure packages on wasm-gc (when present)...
+Total tests: 182, passed: 182, failed: 0.
+Total tests: 18, passed: 18, failed: 0.
+Total tests: 2, passed: 2, failed: 0.
+Total tests: 11, passed: 11, failed: 0.
+Total tests: 5, passed: 5, failed: 0.
+Total tests: 110, passed: 110, failed: 0.
+Total tests: 51, passed: 51, failed: 0.
+==> [4.5/6] Running negative-compile, import-boundary, and static architecture gates...
+27 lines are refused as marked, and no other
+all 4 internal packages (kernel, text, digest, calendar) are blocked from external module import
+every-bound-is-needed OK: frozen_v2=21/21 zero-diff+zero-untracked, shared_infra=3/3 locked, driver_core_allowlist=OK, text_json_allowlist=OK, new_public_pkgs=4, bounds_verified=5, sql_plan_op_bijection=active(OK)
+==> Building the MoonBit Native and JS test suites, and listing their tests...
+--> js, build: ok, after 4 s
+--> native, build: ok, after 8 s
+==> The suites run one after the other: AXIOM_PF_STATES_MAX is 10000, less than 70000.
+==> [5/6] Running MoonBit Native test suites (moon test --target native)...
+--> native src: ok, after 204 s
+Total tests: 974, passed: 974, failed: 0.
+--> native src/migration: ok, after 603 s
+Total tests: 373, passed: 373, failed: 0.
+--> native, the other packages: ok, after 779 s
+M02-S2 10-seed op_tag_counts: modeA=40 modeB=10 modeC_birth=129 modeC_upd=61 modeC_del=12 modeD=56 mixed_seg_both=9 read_sel=600 read_grp=300
+[m01_s2_01] book_one 16x600: held=100 declined=500 retry_ex=0 deadlocks=0 other_err=0
+[m01_s2_02] post_ledger_entry hot-account 16x600: ok=598 failed=2 (retry_ex=2, deadlocks=0, other=0, dt=11407ms, hist=[569,7,4,6,0,3,4,5])
+[m01_s2_02] post_ledger_entry distinct-accounts 16x600: ok=600 failed=0 (retry_ex=0, deadlocks=0, other=0)
+M02-S3 diff_oracle summary: seeds=100 steps=2666 modeA=80 modeB=100 modeC_birth=971 modeC_upd=545 modeC_del=263 modeD=1197 mixed_seg_both=131 read_sel=2346 read_grp=981 kp_del_zero_tag=168 kp_del_zero_hits=126 kp_revive_hits=75 lookup_rev=251 extremum_ref=682 multi_subj_seeds=20 multi_layer_seeds=71 count_only_seeds=25
+Total tests: 1341, passed: 1341, failed: 0.
+==> [6/6] Running MoonBit JS test suites (moon test --target js)...
+--> js src: ok, after 929 s
+Total tests: 975, passed: 975, failed: 0.
+--> js src/migration: ok, after 1279 s
+Total tests: 373, passed: 373, failed: 0.
+--> js, the other packages: ok, after 1449 s
+M02-S2 10-seed op_tag_counts: modeA=40 modeB=10 modeC_birth=129 modeC_upd=61 modeC_del=12 modeD=56 mixed_seg_both=9 read_sel=600 read_grp=300
+[m01_s2_01] book_one 16x600: held=100 declined=500 retry_ex=0 deadlocks=0 other_err=0
+[m01_s2_02] post_ledger_entry hot-account 16x600: ok=595 failed=5 (retry_ex=5, deadlocks=0, other=0, dt=16466ms, hist=[571,4,2,3,3,3,3,6])
+[m01_s2_02] post_ledger_entry distinct-accounts 16x600: ok=600 failed=0 (retry_ex=0, deadlocks=0, other=0)
+M02-S3 diff_oracle summary: seeds=100 steps=2666 modeA=80 modeB=100 modeC_birth=971 modeC_upd=545 modeC_del=263 modeD=1197 mixed_seg_both=131 read_sel=2346 read_grp=981 kp_del_zero_tag=168 kp_del_zero_hits=126 kp_revive_hits=75 lookup_rev=251 extremum_ref=682 multi_subj_seeds=20 multi_layer_seeds=71 count_only_seeds=25
+Total tests: 1305, passed: 1305, failed: 0.
+==> All axiom CI gates passed.
+real 1457.06
+CI_EXIT=0

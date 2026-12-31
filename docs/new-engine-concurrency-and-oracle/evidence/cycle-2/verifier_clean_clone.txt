@@ -1,0 +1,55 @@
+# Cycle 2 Verifier Clean-Clone Verification Evidence (M-01-S2 / M-01 Final Acceptance)
+
+- Commit verified: `e4e1d5815aaf5b2c3c04841b202299d658844b8b` (`HEAD -> main`)
+- Clean isolated worktree: `/tmp/axiom-verify-c2-e4e1d581` (detached HEAD, created via `git worktree add --detach`, prepared via `bash scripts/ensure-deps.sh /tmp/axiom-verify-c2-e4e1d581`, removed and pruned after verification)
+- Design diff check (`node prompt/skill/cycle.mjs docs/new-engine-concurrency-and-oracle diff approved-d1`): ONLY status header (`cycle`, `progress`, `next-step`) changed; zero unauthorized design modifications or frozen-item breaches.
+- Untracked draft check: `docs/architecture/new-engine-refactor-paradigm-audit.md` untouched in main workspace (42248 bytes, mtime Dec 25 16:38), not committed in `d86b9dca` or `e4e1d581`.
+
+## 1. Full `bash scripts/ci.sh` on Clean Worktree
+
+- Start: `2026-12-30 17:58:29`
+- End: `2026-12-30 18:23:32`
+- Duration: `25m03s`
+- Exit code: `0`
+
+Stage results:
+- `[0/6]` Ensuring Node pg modules & isolated PostgreSQL test instance (`127.0.0.1:55439`): OK
+- `[1/6]` `moon fmt --check`: OK (`ran 893 tasks`)
+- `[2/6]` `moon info` & native/js `.mbti` parity check: OK (`ran 62 tasks`)
+- `[3/6]` `moon check --deny-warn` (`native` & `js`): OK (`ran 73 tasks`, `ran 70 tasks`)
+- `[4/6]` `wasm-gc` pure packages (`core` 182, `text` 18, `digest` 2, `calendar` 11, `ontology` 5, `plan` 110, `sql_compiler` 49): `377/377 passed, 0 failed`
+- `[4.5/6]` Negative-compile, import-boundary, and static architecture gates:
+  - `scripts/must-not-compile.sh`: `27 lines are refused as marked, and no other`; `all 4 internal packages (kernel, text, digest, calendar) are blocked from external module import`
+  - `python3 scripts/every-bound-is-needed.py`: `every-bound-is-needed OK: frozen_v2=21/21 zero-diff+zero-untracked, shared_infra=3/3 locked, driver_core_allowlist=OK, text_json_allowlist=OK, new_public_pkgs=4, bounds_verified=5, sql_plan_op_bijection=active(OK)`
+- `[5/6]` `moon test --target native`:
+  - Suite totals: `974 + 373 + 1332 = 2679/2679 passed, 0 failed` (0 `#skip`)
+  - `[m01_s2_01] book_one 16x600: held=100 declined=500 retry_ex=0 deadlocks=0 other_err=0`
+  - `[m01_s2_02] post_ledger_entry hot-account 16x600: ok=597 failed=3 (retry_ex=3, deadlocks=0, other=0, dt=25182ms, hist=[567,7,2,7,2,2,5,5])` (0.50% < 2%)
+  - `[m01_s2_02] post_ledger_entry distinct-accounts 16x600: ok=600 failed=0 (retry_ex=0, deadlocks=0, other=0)` (0.00% < 2%)
+  - `m01_s2_03` (zero-column `_Gate_Erasure_*`/`_Gate_Scc_*` canary zero-interference + concurrent timer/receipt/EP lock-order 0 deadlocks): PASSED
+- `[6/6]` `moon test --target js`:
+  - Suite totals: `975 + 373 + 1296 = 2644/2644 passed, 0 failed` (0 `#skip`)
+  - `[m01_s2_01] book_one 16x600: held=100 declined=500 retry_ex=0 deadlocks=0 other_err=0`
+  - `[m01_s2_02] post_ledger_entry hot-account 16x600: ok=597 failed=3 (retry_ex=3, deadlocks=0, other=0, dt=23236ms, hist=[570,10,0,5,2,2,4,4])` (0.50% < 2%)
+  - `[m01_s2_02] post_ledger_entry distinct-accounts 16x600: ok=600 failed=0 (retry_ex=0, deadlocks=0, other=0)` (0.00% < 2%)
+  - `m01_s2_03`: PASSED
+
+## 2. Independent Standalone M-01-S2 Execution on Clean Worktree
+
+- `native` blackbox (`engine.blackbox_test.exe m01_s2_step0_concurrency_bleeding_test.mbt:0-3`): exit `0`, 3/3 passed
+  - `[m01_s2_01] book_one 16x600: held=100 declined=500 retry_ex=0 deadlocks=0 other_err=0`
+  - `[m01_s2_02] post_ledger_entry hot-account 16x600: ok=600 failed=0 (retry_ex=0, deadlocks=0, other=0, dt=4603ms, hist=[577,4,6,5,4,2,2,0])`
+  - `[m01_s2_02] post_ledger_entry distinct-accounts 16x600: ok=600 failed=0 (retry_ex=0, deadlocks=0, other=0)`
+- `native` whitebox (`engine.whitebox_test.exe retry_backoff_wbtest.mbt:0-1`): exit `0`, 1/1 passed
+- `js` blackbox (`engine.blackbox_test.js m01_s2_step0_concurrency_bleeding_test.mbt:0-3`): exit `0`, 3/3 passed
+  - `[m01_s2_01] book_one 16x600: held=100 declined=500 retry_ex=0 deadlocks=0 other_err=0`
+  - `[m01_s2_02] post_ledger_entry hot-account 16x600: ok=600 failed=0 (retry_ex=0, deadlocks=0, other=0, dt=5173ms, hist=[577,6,2,4,6,2,3,0])`
+  - `[m01_s2_02] post_ledger_entry distinct-accounts 16x600: ok=600 failed=0 (retry_ex=0, deadlocks=0, other=0)`
+- `js` whitebox (`engine.whitebox_test.js retry_backoff_wbtest.mbt:0-1`): exit `0`, 1/1 passed
+
+## 3. Code & Contract Audit Summary
+
+- `src/engine/types.mbt`: `max_retries~ : Int32 = 8` preserved unchanged; default full-jitter exponential backoff updated per `R-04` preset branch to `retry_base_delay_ms~ : Int32 = 120`, `retry_max_delay_ms~ : Int32 = 4000` (`.mbti` signature unchanged).
+- `src/engine/m01_s2_step0_concurrency_bleeding_test.mbt`: verifies `ip_book.required_scc_gates.length() > 0` (SCC-gated), `ip_le.required_scc_gates.length() == 0` (lockless), true 16-worker x 600-request concurrency (`max_connections=18`), exact DB count & `SUM(signed_delta)` invariants, 0-user-column `_Gate_Erasure_*`/`_Gate_Scc_*` + spy verification of zero `SELECT COUNT(*)` canary queries on `_Gate_*`, and 12-round payment + 8-round full-chain (`ErasureGate < _CausalRoot_ < _ExternalReceipt_ < SccGate`) concurrent timer/receipt/EP settlement with 0 `40P01` deadlocks.
+- Red-first qualification deviation verified: single-file overlay of `m01_s2_step0_concurrency_bleeding_test.mbt` onto `8940475b` proved genuine runtime `red [test-failure]` (0/3 passed, 3/3 failed on native & js) without false compile-error masking from M-01-S1 new symbols.
+- M-02 initial progress measurement verified from HEAD `e4e1d581`: `dispatch.mbt:5878` inline `compile_policy_sql` present, `query_sql.mbt:2006` `OnlyBy` unfixed, `Engine::executed_op_tag_counts` absent, isolated reference evaluator & 100/500-seed diff harness not yet created -> `step1_oracle_and_diff_gaps(down)` initial value = `12`.

@@ -1,0 +1,50 @@
+# Cycle 5 Verifier Independent Clean-Clone Verification Record (`M-02-S3` / `M-02` Milestone Final Verification)
+
+- **Verified Commit**: `3a6925ff16473c201b6d119a4315e0fe94c0be3c`
+- **Clean Worktree**: `/tmp/axiom-verify-c5-3a6925ff` (`git worktree add --detach`, `bash scripts/ensure-deps.sh`, removed & pruned after verification: `CLEAN_WORKTREE_REMOVED=OK`)
+- **Design Diff Check (`node prompt/skill/cycle.mjs docs/new-engine-concurrency-and-oracle diff approved-d1`)**:
+  - Only prior approved state-header updates (`c=1..4`), `D-10` (already verified in `c=4`), `R-04` retirement, and `M-01` completion (`c=2`). Zero new unapproved design changes in `c=5`; zero frozen-item violations.
+
+## 1. Code Isolation, AST Coverage & Workspace Hygiene
+- `CODE_SQL_COMPILER_REFS_REF=0` (`src/engine/m02_s2_oracle_ref_test.mbt` blackbox isolated, 0 references to `@sql_compiler`)
+- `CODE_SQL_COMPILER_NON_TAG_S3=0` (`src/engine/m02_s3_random_diff_oracle_test.mbt` references only `@sql_compiler.PlanOpTag` for `Engine::executed_op_tag_counts()`)
+- `SKIP_CNT_ENGINE=0` (zero `#skip` across `src/engine/` and `src/sql_compiler/`)
+- Verified full Consensus C AST coverage in `m02_s3_random_diff_oracle_test.mbt`: `Branch`, `KeyOrBornBranch`, multi-layer cascades (3-layer), `GateDecl`, 3VL `NULL` & `PolicyExpr` (`AllowAll`/`DenyAll`/`Predicate`/`Has`/`IsLive`/`IsLiveEntity`/`OnlyBy`/`And`/`Or`/`Not`), `PolicyMode` (`Allow`/`OnlyBy`/`OnlyToExclude`/`CountOnly`), all 5 `DerivedDef` (`SameRowScalar`, `GroupAggregate` all 6 `AggOp`, `Extremum` `Latest`/`Earliest`, `Lookup`, `KeyedProjection` `Count`/`Sum` + delete-zero & revival), all 6 `MatchSpec`, `AddDelta`, `Delete`, all 4 `DispatchOutcome`, random `QuerySpec` (`LEFT JOIN` 3VL + `VisibleOr`, `QueryRelFilter` `RelExists`/`RelCountCmp`, `group_by` + all 6 `QueryAggOp`, `InParam`/`NotInParam`/`Substring`/`RoundDiv`).
+- Untracked user draft preserved untouched: `docs/architecture/new-engine-refactor-paradigm-audit.md` (`??`, not committed or deleted).
+
+## 2. Independent 500-Seed Dual-Target Differential Oracle Verification (`AXIOM_DIFF_SEEDS=500`)
+- **Native** (`1m26.74s`, exit `0`, `Total tests: 2, passed: 2, failed: 0`):
+  `M02-S3 diff_oracle summary: seeds=500 steps=13328 modeA=389 modeB=500 modeC_birth=4852 modeC_upd=2766 modeC_del=1323 modeD=6000 mixed_seg_both=660 read_sel=11754 read_grp=4886 kp_del_zero_tag=812 kp_del_zero_hits=625 kp_revive_hits=375 lookup_rev=1221 extremum_ref=3428 multi_subj_seeds=100 multi_layer_seeds=363 count_only_seeds=125`
+- **JS** (`1m19.18s`, exit `0`, `Total tests: 2, passed: 2, failed: 0`):
+  `M02-S3 diff_oracle summary: seeds=500 steps=13328 modeA=389 modeB=500 modeC_birth=4852 modeC_upd=2766 modeC_del=1323 modeD=6000 mixed_seg_both=660 read_sel=11754 read_grp=4886 kp_del_zero_tag=812 kp_del_zero_hits=625 kp_revive_hits=375 lookup_rev=1221 extremum_ref=3428 multi_subj_seeds=100 multi_layer_seeds=363 count_only_seeds=125`
+- Exact 1-to-1 parity across all 16 path/scenario counters between `native` and `js`, all > 0.
+
+## 3. Independent Adversarial Mutation Kill Checks on All 3 `R-05` Production Engine Fixes
+(Each mutation applied individually in clean worktree, verified red, and cleanly reverted via `git checkout --` before full `ci.sh`.)
+1. **Fix 1 (`CountOnly` policy bypass & `08P01` in `src/sql_compiler/query_sql.mbt` + `src/engine/dispatch.mbt`)**:
+   - Reverting `if is_count_query {` -> `if true || is_count_query {` and running `AXIOM_DIFF_SEEDS=5` `m02_s3_01`: **KILLED** (`MUT3_EXIT=2`, `[seed=4 step=10] ... QueryFailed(08P01): bind message supplies 3 parameters, but prepared statement "" requires 1`).
+2. **Fix 2 (`expr_safe_for_set_ivm` recursive `SameRowScalar` check in `src/engine/set_pushdown.mbt`)**:
+   - Reverting recursive `SameRowScalar(expr=sub_expr)` check -> `Some(@ontology.DerivedDef::SameRowScalar(..)) => ()` and running `m02_s3_02`: **KILLED** (`MUT2_EXIT=2`, `DriverFailure(QueryFailed(42703): column u.target_bonus does not exist)`).
+3. **Fix 3 (`compute_fold_entity_scopes` `if d.deletes_row` at `src/engine/set_pushdown.mbt:6550`)**:
+   - Disabling `if d.deletes_row` at line 6550 and running `m02_s3_02`: **KILLED** (`MUT1_EXACT_EXIT=2`, assertion failure at `m02_s3_random_diff_oracle_test.mbt:3950` `reg_par.amt_sum == 0.00`).
+
+## 4. Full `bash scripts/ci.sh` on Clean Clone (`24m52.14s`, `CI_EXIT=0`)
+- `[0/6]` `ensure-deps.sh` & PG `127.0.0.1:55439`: PASS
+- `[1/6]` `moon fmt --check`: PASS
+- `[2/6]` `moon info` + native/js `.mbti` zero-drift & zero-divergence: PASS
+- `[3/6]` `moon check --deny-warn --target native` & `--target js`: PASS
+- `[4/6]` `wasm-gc` pure packages (`182 + 18 + 2 + 11 + 5 + 110 + 51 = 379/379 passed, 0 failed`): PASS
+- `[4.5/6]` `must-not-compile.sh` + `every-bound-is-needed.py`: PASS
+  `every-bound-is-needed OK: frozen_v2=21/21 zero-diff+zero-untracked, shared_infra=3/3 locked, driver_core_allowlist=OK, text_json_allowlist=OK, new_public_pkgs=4, bounds_verified=5, sql_plan_op_bijection=active(OK)`
+- `[5/6]` `native` full test suite (`974 + 373 + 1341 = 2688/2688 passed, 0 failed`): PASS
+  - `M-01` step-0 concurrency bleeding: `book_one` `0/600`, `post_ledger_entry` hot-account `4/600` (`0.67% < 2%`, `deadlocks=0`), distinct-accounts `0/600`.
+  - `M-02-S2` 10-seed calibration: `modeA=40 modeB=10 modeC_birth=129 modeC_upd=61 modeC_del=12 modeD=56 mixed_seg_both=9 read_sel=600 read_grp=300`.
+  - `M-02-S3` 100-seed CI diff oracle: `seeds=100 steps=2666 modeA=80 modeB=100 modeC_birth=971 modeC_upd=545 modeC_del=263 modeD=1197 mixed_seg_both=131 read_sel=2346 read_grp=981 kp_del_zero_tag=168 kp_del_zero_hits=126 kp_revive_hits=75 lookup_rev=251 extremum_ref=682 multi_subj_seeds=20 multi_layer_seeds=71 count_only_seeds=25`.
+  - `#64`–`#74` regression files all verified present and passing inside `ci.sh`.
+- `[6/6]` `js` full test suite (`975 + 373 + 1305 = 2653/2653 passed, 0 failed`): PASS
+  - `M-01` step-0 concurrency bleeding: `book_one` `0/600`, `post_ledger_entry` hot-account `4/600` (`0.67% < 2%`, `deadlocks=0`), distinct-accounts `0/600`.
+  - `M-02-S2` 10-seed & `M-02-S3` 100-seed counts 100% identical to `native`.
+- Final line: `==> All axiom CI gates passed.`
+
+## 5. `M-03` Progress Metric Initial Measurement
+- Verified `src/plan/` contains zero implementation of `conflict_group_id`, `group_gate_mode`, or `unified_prelocks`; `step2_concurrency_milestones_remaining(down)` initial measured value = `10`.

@@ -1,0 +1,30 @@
+# Verifier Independent Clean-Clone Audit (Cycle 1 / M-01-S1)
+
+- Verified commit: `d86b9dcaf1d7cbdfb52b78a063c45b58aaf744be`
+- Clean clone path: `/tmp/axiom-verify-c1-d86b9dca` (detached `git worktree`, deps linked via `bash scripts/ensure-deps.sh`, removed & pruned after verification)
+- Design diff against `approved-d1`: `(no differences)`
+
+## 1. Static Gates & wasm-gc (Duration: 11s, exit 0)
+- `moon fmt --check`: PASS (892 tasks)
+- `moon info --target native` + `--target js` + `git diff --exit-code -- 'src/**/pkg.generated.mbti'`: PASS (`MBTI_PARITY=OK`)
+- `moon check --deny-warn --target native`: PASS (73 tasks)
+- `moon check --deny-warn --target js`: PASS (70 tasks)
+- `moon check --deny-warn --target wasm-gc ./src/ontology ./src/plan ./src/sql_compiler`: PASS (9 tasks)
+- `moon test --target wasm-gc ./src/ontology ./src/plan ./src/sql_compiler`: PASS (`Total tests: 164, passed: 164, failed: 0`)
+- `bash scripts/must-not-compile.sh`: PASS (`27 lines are refused as marked, and no other`; `all 4 internal packages (kernel, text, digest, calendar) are blocked from external module import`)
+- `python3 scripts/every-bound-is-needed.py`: PASS (`frozen_v2=21/21 zero-diff+zero-untracked, shared_infra=3/3 locked, driver_core_allowlist=OK, text_json_allowlist=OK, new_public_pkgs=4, bounds_verified=5, sql_plan_op_bijection=active(OK)`)
+
+## 2. Dual-Target 4-Package Tests (Duration: 2m35s, exit 0)
+- `moon test --target native ./src/ontology ./src/plan ./src/sql_compiler ./src/engine`: PASS (`Total tests: 381, passed: 381, failed: 0`)
+- `NODE_PATH="$PWD/node_modules" moon test --target js ./src/ontology ./src/plan ./src/sql_compiler ./src/engine`: PASS (`Total tests: 381, passed: 381, failed: 0`)
+- `#skip` check on `d86b9dca`: `NO_SKIP_INTRODUCED=OK`
+- Confirmed key tests in outline: `m01_s1_table_gate_ddl_and_ops`, `m01_s1_retry_backoff_wbtest`, `m05_s51_sql_plan_op_55_of_55_o1_scale_and_5k_explain_zero_seq_scan`, `m02_s22_03_r05_multitable_scc_and_self_ref_lookup_barriers`, `m03_s32_01..04`, `def_c37_01..02`
+
+## 3. Independent Code & Population Audit
+- `src/engine/` non-test `begin_transaction(` total: 18 (10 non-retry `ReadCommitted` helpers + 8 `max_retries` retry loops)
+- Retry loops with `self.sleep_retry_backoff(retry_rng, attempt)`: 8/8 loops, 24/24 conflict continue branches (`begin_transaction`, tx body, `commit`); `outbox_timer.mbt:2655` (`need_root_retry`) verified as non-conflict logical retry
+- Pre-snapshot gate locks: `src/driver/pg_native.mbt:884` & `pg_js.mbt:1026` only execute `BEGIN ISOLATION LEVEL ...`; `Engine::dispatch` and `Engine::erase_subject` execute `TableGateLock` (`LOCK TABLE ... IN SHARE|EXCLUSIVE MODE`) strictly before first snapshot-establishing statement in ascending `(kind_rank, gate_id, table_name)` order (`Erasure 1..9999 < SCC 10001+`)
+- Timer & receipt 6 paths (`fire_due_timer`, `ingest_external_receipt`, `settle_external_receipt`, `mark_external_receipt_manual_review`, `dismiss_external_receipt`, `settle_external_process`): strict lock order preserved (`ErasureGates < "_CausalRoot_" UPSERT < "_ExternalReceipt_" row lock < SCC Gates < business row locks`)
+- Zero-column gate DDL in `src/sql_compiler/ddl.mbt` covers 100% of `plan.erasure_plans()` and `plan.table_write_graph().sccs` gate IDs; `scan_canary_across_public_schema` (`src/engine/erasure.mbt:1460-1540`) skips 0-column tables cleanly
+- Untracked draft `docs/architecture/new-engine-refactor-paradigm-audit.md` preserved intact and not in `d86b9dca`
+- Remaining `step0_remaining_gates_and_loops(down)` = `2` (M-01-S2 stress tests + full `bash scripts/ci.sh` milestone verification)

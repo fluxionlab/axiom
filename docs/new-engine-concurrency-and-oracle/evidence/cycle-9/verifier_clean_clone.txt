@@ -1,0 +1,48 @@
+# Cycle 9 Verifier Clean-Clone Verification Log (`M-03-S2` Local Re-Verification · Commit `b93a4565`)
+
+## 1. Design Diff & Commit Scope Audit
+- `node prompt/skill/cycle.mjs docs/new-engine-concurrency-and-oracle diff approved-d1`:
+  - Only previously approved `D-10`, `D-11`, `D-12` and state-header/risk/milestone progression; zero new unapproved design changes, zero violation of Frozen Constraint 6.
+- `git show --stat b93a4565`:
+  - Strictly 4 files changed (+1593 / -56): `src/engine/dispatch.mbt`, `src/engine/eval.mbt`, `src/engine/set_pushdown.mbt`, `src/engine/m03_s2_def_m03_s2_01_lookup_mode_d_test.mbt`.
+  - Zero edits to `src/ontology`, `src/plan`, `src/sql_compiler`, any `.mbti`, any 21 frozen v2 packages, any locked `c=6`/`c=7`/`c=8` tests or 32+3 C-class assertions.
+  - Untracked draft `docs/architecture/new-engine-refactor-paradigm-audit.md`: `DRAFT_INTACT=OK`.
+
+## 2. Clean-Clone Static, `wasm-gc`, Architecture Gates & 4-Pkg Dual-Target Suite (`/tmp/axiom-verify-c9-b93a4565`)
+- `moon fmt --check`: exit 0
+- `moon info --target native` vs `--target js`: `MBTI_PARITY=OK (native=31, js=31)`, `MBTI_ZERO_DRIFT=OK`
+- `moon check --deny-warn --target native` & `--target js`: exit 0
+- `moon check --deny-warn --target wasm-gc ./src/ontology ./src/plan ./src/sql_compiler` & `moon test --target wasm-gc ...`: `Total tests: 178, passed: 178, failed: 0.`
+- `bash scripts/must-not-compile.sh`: `27 lines are refused as marked, and no other`; `all 4 internal packages (kernel, text, digest, calendar) are blocked from external module import`
+- `python3 scripts/every-bound-is-needed.py`: `every-bound-is-needed OK: frozen_v2=21/21 zero-diff+zero-untracked, shared_infra=3/3 locked, driver_core_allowlist=OK, text_json_allowlist=OK, new_public_pkgs=4, bounds_verified=5, sql_plan_op_bijection=active(OK)`
+- `#skip` scan: `SKIP_CNT=0`
+- `moon test --target native ./src/ontology ./src/plan ./src/sql_compiler ./src/engine`: `Total tests: 419, passed: 419, failed: 0.`
+- `NODE_PATH="$PWD/node_modules" moon test --target js ./src/ontology ./src/plan ./src/sql_compiler ./src/engine`: `Total tests: 419, passed: 419, failed: 0.` (1m12.43s; combined 4-pkg native+js 2m47s)
+  - Non-regression highlights (both targets):
+    - `[m01_s2_01] book_one 16x600: held=100 declined=500 retry_ex=0 deadlocks=0 other_err=0`
+    - `[m01_s2_02] post_ledger_entry hot-account 16x600: ok=600 failed=0 (retry_ex=0, deadlocks=0, other=0, hist=[600,0,0,0,0,0,0,0])`
+    - `[m01_s2_02] post_ledger_entry distinct-accounts 16x600: ok=600 failed=0`
+    - `M02-S3 diff_oracle summary: seeds=100 steps=2666 modeA=80 modeB=100 modeC_birth=971 modeC_upd=545 modeC_del=263 modeD=1197 mixed_seg_both=131 read_sel=2346 read_grp=981`
+    - Booking / Payment / Deactivation vertical slice listings unchanged from `c=6`/`c=8` (17/30 `ReadCommitted`, 13/30 `Serializable`).
+
+## 3. Independent Pre-Fix Red-First Proof (`/tmp/axiom-verify-c9-d885645e`)
+- Copied `src/engine/m03_s2_def_m03_s2_01_lookup_mode_d_test.mbt` onto detached worktree `d885645e`:
+  - `moon test --target native ./src/engine/m03_s2_def_m03_s2_01_lookup_mode_d_test.mbt`:
+    - `m03_s2_10` FAILED: `Some(Int(600)) != Some(Int(500))`
+    - `m03_s2_11` FAILED: `ConstraintRefused(23502): NotNullViolation(snapshot_val)`
+    - `Total tests: 3, passed: 1, failed: 2.` (`PRE_FIX_NATIVE_EXIT=2`)
+  - `NODE_PATH="$PWD/node_modules" moon test --target js ./src/engine/m03_s2_def_m03_s2_01_lookup_mode_d_test.mbt`:
+    - Same 2 failures (`Total tests: 3, passed: 1, failed: 2.`, `PRE_FIX_JS_EXIT=2`).
+
+## 4. Independent Adversarial Probes on `b93a4565`
+1. **Probe A (`del_c` deleting `Lookup` child with parent `Sum`/`Average`/`Extremum` in Mode D)**:
+   - Planner Fail-Closed `del_c` to `RC + Exclusive(20001)` (`prelocks=0`); execution yields exact `sum=300, max=300` under exclusive group lock.
+2. **Probe B2 (`mk_c_null` birthing child omitting nullable `tid` under `RC + Shared(20001)` forced into Mode D via `GateDecl`)**:
+   - `mode_d=true`, `sum_is_400=true`, `max_is_300=true`; Mode C `IvmLookupTargetAnchor` filters `AND h."tid" IS NOT NULL` (0 `c9b_tgt` rows locked) and `IvmLookupRefresh` locks only `c9b_child` (owned by prelocked `p1`); 0 unprelocked `c9b_tgt` rows locked, 0 full-table locks.
+3. **Probe C (`bump_t_and_one_h` multi-action reverse `Lookup` with mutable `registered_ref` host)**:
+   - Planner Fail-Closed to `Ser + NoGate` (`prelocks=0`); execution refreshes all 3 `t1` hosts to `99` and keeps `t2` host at `20`; `set_pushdown.mbt:7041-7060` code inspection confirms `pmap.get(target_entity)` unconditionally emits `fk_col = ANY(tgt_pks)` without short-circuiting on `pmap.contains(cr.entity)`.
+4. **Probe D (`branch_c(do_repoint=false)` under `RC + Shared(20001)` Mode D with parent `Sum`/`Average`/`Extremum` + untouched sibling `c2 -> t_300`)**:
+   - `mode_d=true`, `sum_is_400=true`, `max_is_300=true`, `full_locks=0` — exact semantics and zero full-table or unprelocked target lock.
+
+## 5. Worktree Cleanup
+- `git worktree remove --force /tmp/axiom-verify-c9-b93a4565` & `/tmp/axiom-verify-c9-d885645e` && `git worktree prune`: `CLEAN_WORKTREES_REMOVED=OK`.

@@ -1,0 +1,64 @@
+checkpoint_commit=340202c5
+CI_START=2026-12-30T16:17:20Z HEAD=340202c5
+==> [0/6] Ensuring Node pg modules & isolated PostgreSQL test instance (127.0.0.1:55439)...
+==> [1/6] Checking formatting (moon fmt --check)...
+==> [2/6] Updating & verifying package interfaces (.mbti)...
+==> [3/6] Typechecking across native & js targets (moon check --deny-warn)...
+==> [4/6] Checking & testing FFI-free pure packages on wasm-gc (when present)...
+Total tests: 182, passed: 182, failed: 0.
+Total tests: 18, passed: 18, failed: 0.
+Total tests: 2, passed: 2, failed: 0.
+Total tests: 11, passed: 11, failed: 0.
+Total tests: 5, passed: 5, failed: 0.
+Total tests: 121, passed: 121, failed: 0.
+Total tests: 52, passed: 52, failed: 0.
+==> [4.5/6] Running negative-compile, import-boundary, and static architecture gates...
+27 lines are refused as marked, and no other
+all 4 internal packages (kernel, text, digest, calendar) are blocked from external module import
+every-bound-is-needed OK: frozen_v2=21/21 zero-diff+zero-untracked, shared_infra=3/3 locked, driver_core_allowlist=OK, text_json_allowlist=OK, new_public_pkgs=4, bounds_verified=5, sql_plan_op_bijection=active(OK)
+==> Building the MoonBit Native and JS test suites, and listing their tests...
+--> native, build: ok, after 0 s
+--> js, build: ok, after 4 s
+==> The suites run one after the other: AXIOM_PF_STATES_MAX is 10000, less than 70000.
+==> [5/6] Running MoonBit Native test suites (moon test --target native)...
+--> native src: ok, after 202 s
+Total tests: 974, passed: 974, failed: 0.
+--> native src/migration: ok, after 601 s
+Total tests: 373, passed: 373, failed: 0.
+--> native, the other packages: ok, after 779 s
+[m03_s3_01][booking-hot-16x600] held=100 declined=500 retry_ex=0 deadlocks=0 other=0 dt_ms=8558 tps=70.10983874737089
+[m03_s3_02][booking-distinct] ops=480 rounds=6 c1_ms=7426 tps_1=64.6377592243469 c16_ms=1147 tps_16=418.48299912816043 agg_ratio=6.474280732345248x median_ratio=5.8910652514561095x round_ratios=[8.75x, 6.67x, 6.19x, 5.56x, 4.83x, 5.58x] errs=(0,0)
+M02-S2 10-seed op_tag_counts: modeA=40 modeB=10 modeC_birth=129 modeC_upd=61 modeC_del=12 modeD=56 mixed_seg_both=9 read_sel=600 read_grp=300
+[m03_s3_01][diamond-hot-16x600] held=200 declined=400 held_sum=3194 retry_ex=0 deadlocks=0 other=0 dt_ms=56774 tps=10.568217846197204
+[m01_s2_01] book_one 16x600: held=100 declined=500 retry_ex=0 deadlocks=0 other_err=0
+[m01_s2_02] post_ledger_entry hot-account 16x600: ok=600 failed=0 (retry_ex=0, deadlocks=0, other=0, dt=7907ms, hist=[600,0,0,0,0,0,0,0])
+[m01_s2_02] post_ledger_entry distinct-accounts 16x600: ok=600 failed=0 (retry_ex=0, deadlocks=0, other=0)
+[m03_s3_02][diamond-pure] ops=480 rounds=6 c1_ms=5182 tps_1=92.62832883056736 c16_ms=932 tps_16=515.0214592274679 agg_ratio=5.560085836909871x median_ratio=5.678228438228439x round_ratios=[6.60x, 6.20x, 5.14x, 4.27x, 7.45x, 4.93x] errs=(0,0)
+[m03_s3_01][escrow-hot-16x600] ok=600 retry_ex=0 deadlocks=0 other=0 dt_ms=6365 tps=94.26551453260015
+[m03_s3_02][diamond-mixed-5pct-excl] ops=480 rounds=6 c1_ms=17825 tps_1=26.928471248246844 c16_ms=2445 tps_16=196.31901840490798 agg_ratio=7.29038854805726x median_ratio=3.8072221206024017x round_ratios=[3.41x, 0.45x, 4.20x, 2.98x, 8.65x, 90.55x] errs=(0,0)
+[m03_s3_02][escrow-distinct] ops=480 rounds=6 c1_ms=1503 tps_1=319.3612774451098 c16_ms=437 tps_16=1098.3981693363844 agg_ratio=3.4393592677345532x median_ratio=3.45598096474151x round_ratios=[3.51x, 3.44x, 3.90x, 3.46x, 3.12x, 3.26x] errs=(0,0)
+[m03_s3_04] LINEARIZABILITY SUMMARY: batches=126 total_calls=628 refused=89 nogate=117 shared=345 exclusive=47 serializable=119 violations=0 deadlocks=0
+M02-S3 diff_oracle summary: seeds=100 steps=2666 modeA=80 modeB=100 modeC_birth=971 modeC_upd=545 modeC_del=263 modeD=1197 mixed_seg_both=131 read_sel=2346 read_grp=981 kp_del_zero_tag=168 kp_del_zero_hits=126 kp_revive_hits=75 lookup_rev=251 extremum_ref=682 multi_subj_seeds=20 multi_layer_seeds=71 count_only_seeds=25
+Total tests: 1371, passed: 1371, failed: 0.
+==> [6/6] Running MoonBit JS test suites (moon test --target js)...
+--> js src: ok, after 934 s
+Total tests: 975, passed: 975, failed: 0.
+--> js src/migration: ok, after 1290 s
+Total tests: 373, passed: 373, failed: 0.
+--> js, the other packages: ok, after 1466 s
+[m03_s3_01][booking-hot-16x600] held=100 declined=500 retry_ex=0 deadlocks=0 other=0 dt_ms=4775 tps=125.6544502617801
+[m03_s3_02][booking-distinct] ops=480 rounds=6 c1_ms=45284 tps_1=10.599770338309337 c16_ms=857 tps_16=560.0933488914819 agg_ratio=52.84014002333722x median_ratio=8.302606408417027x round_ratios=[4.48x, 9.41x, 2.28x, 8.56x, 8.03x, 530.01x] errs=(0,0)
+M02-S2 10-seed op_tag_counts: modeA=40 modeB=10 modeC_birth=129 modeC_upd=61 modeC_del=12 modeD=56 mixed_seg_both=9 read_sel=600 read_grp=300
+[m03_s3_01][diamond-hot-16x600] held=200 declined=400 held_sum=3194 retry_ex=0 deadlocks=0 other=0 dt_ms=49107 tps=12.218217362086872
+[m01_s2_01] book_one 16x600: held=100 declined=500 retry_ex=0 deadlocks=0 other_err=0
+[m01_s2_02] post_ledger_entry hot-account 16x600: ok=600 failed=0 (retry_ex=0, deadlocks=0, other=0, dt=5655ms, hist=[600,0,0,0,0,0,0,0])
+[m01_s2_02] post_ledger_entry distinct-accounts 16x600: ok=600 failed=0 (retry_ex=0, deadlocks=0, other=0)
+[m03_s3_02][diamond-pure] ops=480 rounds=6 c1_ms=4129 tps_1=116.25090821022039 c16_ms=428 tps_16=1121.4953271028037 agg_ratio=9.647196261682243x median_ratio=7.555952380952381x round_ratios=[7.12x, 8.65x, 7.26x, 20.81x, 6.89x, 7.85x] errs=(0,0)
+[m03_s3_01][escrow-hot-16x600] ok=600 retry_ex=0 deadlocks=0 other=0 dt_ms=5379 tps=111.54489682097044
+[m03_s3_02][diamond-mixed-5pct-excl] ops=480 rounds=6 c1_ms=5892 tps_1=81.46639511201629 c16_ms=586 tps_16=819.1126279863481 agg_ratio=10.054607508532424x median_ratio=6.518653453803555x round_ratios=[5.48x, 7.54x, 16.66x, 5.39x, 5.48x, 16.23x] errs=(0,0)
+[m03_s3_02][escrow-distinct] ops=480 rounds=6 c1_ms=1584 tps_1=303.030303030303 c16_ms=253 tps_16=1897.2332015810277 agg_ratio=6.2608695652173925x median_ratio=6.115361077111383x round_ratios=[7.55x, 6.18x, 5.87x, 5.40x, 6.51x, 6.04x] errs=(0,0)
+[m03_s3_04] LINEARIZABILITY SUMMARY: batches=126 total_calls=628 refused=87 nogate=117 shared=345 exclusive=47 serializable=119 violations=0 deadlocks=0
+M02-S3 diff_oracle summary: seeds=100 steps=2666 modeA=80 modeB=100 modeC_birth=971 modeC_upd=545 modeC_del=263 modeD=1197 mixed_seg_both=131 read_sel=2346 read_grp=981 kp_del_zero_tag=168 kp_del_zero_hits=126 kp_revive_hits=75 lookup_rev=251 extremum_ref=682 multi_subj_seeds=20 multi_layer_seeds=71 count_only_seeds=25
+Total tests: 1335, passed: 1335, failed: 0.
+==> All axiom CI gates passed.
+CI_END=2026-12-30T16:41:57Z CI_EXIT=0 ELAPSED=1477s

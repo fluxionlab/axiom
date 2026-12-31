@@ -1,0 +1,82 @@
+=== Retry loops (8) and backoff branches (24) in non-test src/engine/ ===
+src/engine/causal_external_process.mbt:508:  let retry_rng = self.new_retry_rng()
+src/engine/causal_external_process.mbt:510:  for attempt = 1; attempt <= self.max_retries; attempt = attempt + 1 {
+src/engine/causal_external_process.mbt:518:              self.sleep_retry_backoff(retry_rng, attempt)
+src/engine/causal_external_process.mbt:617:            self.sleep_retry_backoff(retry_rng, attempt)
+src/engine/causal_external_process.mbt:642:                self.sleep_retry_backoff(retry_rng, attempt)
+src/engine/causal_external_process.mbt:793:  let retry_rng = self.new_retry_rng()
+src/engine/causal_external_process.mbt:795:  for attempt = 1; attempt <= self.max_retries; attempt = attempt + 1 {
+src/engine/causal_external_process.mbt:803:              self.sleep_retry_backoff(retry_rng, attempt)
+src/engine/causal_external_process.mbt:1085:            self.sleep_retry_backoff(retry_rng, attempt)
+src/engine/causal_external_process.mbt:1121:                self.sleep_retry_backoff(retry_rng, attempt)
+src/engine/causal_external_process.mbt:1194:  let retry_rng = self.new_retry_rng()
+src/engine/causal_external_process.mbt:1196:  for attempt = 1; attempt <= self.max_retries; attempt = attempt + 1 {
+src/engine/causal_external_process.mbt:1204:              self.sleep_retry_backoff(retry_rng, attempt)
+src/engine/causal_external_process.mbt:1294:            self.sleep_retry_backoff(retry_rng, attempt)
+src/engine/causal_external_process.mbt:1319:                self.sleep_retry_backoff(retry_rng, attempt)
+src/engine/causal_external_process.mbt:1392:  let retry_rng = self.new_retry_rng()
+src/engine/causal_external_process.mbt:1394:  for attempt = 1; attempt <= self.max_retries; attempt = attempt + 1 {
+src/engine/causal_external_process.mbt:1402:              self.sleep_retry_backoff(retry_rng, attempt)
+src/engine/causal_external_process.mbt:1526:            self.sleep_retry_backoff(retry_rng, attempt)
+src/engine/causal_external_process.mbt:1557:                self.sleep_retry_backoff(retry_rng, attempt)
+src/engine/causal_external_process.mbt:2559:  let retry_rng = self.new_retry_rng()
+src/engine/causal_external_process.mbt:2561:  for attempt = 1; attempt <= self.max_retries; attempt = attempt + 1 {
+src/engine/causal_external_process.mbt:2569:              self.sleep_retry_backoff(retry_rng, attempt)
+src/engine/causal_external_process.mbt:2664:            self.sleep_retry_backoff(retry_rng, attempt)
+src/engine/causal_external_process.mbt:2698:                self.sleep_retry_backoff(retry_rng, attempt)
+src/engine/erasure.mbt:1141:  let retry_rng = self.new_retry_rng()
+src/engine/erasure.mbt:1155:  for attempt = 1; attempt <= self.max_retries; attempt = attempt + 1 {
+src/engine/erasure.mbt:1163:              self.sleep_retry_backoff(retry_rng, attempt)
+src/engine/erasure.mbt:1298:            self.sleep_retry_backoff(retry_rng, attempt)
+src/engine/erasure.mbt:1323:                self.sleep_retry_backoff(retry_rng, attempt)
+src/engine/dispatch.mbt:4081:  let retry_rng = self.new_retry_rng()
+src/engine/dispatch.mbt:4083:  for attempt = 1; attempt <= self.max_retries; attempt = attempt + 1 {
+src/engine/dispatch.mbt:4091:              self.sleep_retry_backoff(retry_rng, attempt)
+src/engine/dispatch.mbt:4142:            self.sleep_retry_backoff(retry_rng, attempt)
+src/engine/dispatch.mbt:4168:                self.sleep_retry_backoff(retry_rng, attempt)
+src/engine/outbox_timer.mbt:2371:  let retry_rng = self.new_retry_rng()
+src/engine/outbox_timer.mbt:2373:  for attempt = 1; attempt <= self.max_retries; attempt = attempt + 1 {
+src/engine/outbox_timer.mbt:2381:              self.sleep_retry_backoff(retry_rng, attempt)
+src/engine/outbox_timer.mbt:2674:            self.sleep_retry_backoff(retry_rng, attempt)
+src/engine/outbox_timer.mbt:2711:                self.sleep_retry_backoff(retry_rng, attempt)
+src/engine/types.mbt:665:fn Engine::new_retry_rng(self : Engine) -> DetRng {
+src/engine/types.mbt:706:async fn Engine::sleep_retry_backoff(
+src/engine/retry_backoff_wbtest.mbt:67:  for attempt = 1; attempt <= 10; attempt = attempt + 1 {
+src/engine/retry_backoff_wbtest.mbt:118:  let r1a = eng1.new_retry_rng()
+src/engine/retry_backoff_wbtest.mbt:119:  let r1b = eng1.new_retry_rng()
+src/engine/retry_backoff_wbtest.mbt:120:  let r2a = eng2.new_retry_rng()
+=== Gate lock call sites in non-test src/engine/ ===
+src/engine/causal_external_process.mbt:544:        let _ = self.acquire_erasure_gates_in_tx(tx, ing_eg, exclusive=false)
+src/engine/causal_external_process.mbt:859:        let _ = self.acquire_erasure_gates_in_tx(
+src/engine/causal_external_process.mbt:1220:        let _ = self.acquire_erasure_gates_in_tx(tx, mr_eg, exclusive=false)
+src/engine/causal_external_process.mbt:1418:        let _ = self.acquire_erasure_gates_in_tx(tx, mr_eg, exclusive=false)
+src/engine/causal_external_process.mbt:2144:    let _ = self.acquire_scc_gates_in_tx(
+src/engine/causal_external_process.mbt:2607:        let _ = self.acquire_erasure_gates_in_tx(tx, ep_eg_arr, exclusive=false)
+src/engine/erasure.mbt:760:async fn Engine::acquire_table_gates_in_tx(
+src/engine/erasure.mbt:769:  let op = @sql_compiler.compile_table_gate_lock_op(
+src/engine/erasure.mbt:789:async fn Engine::acquire_erasure_gates_in_tx(
+src/engine/erasure.mbt:804:  self.acquire_table_gates_in_tx(tx, tables, exclusive~)
+src/engine/erasure.mbt:810:async fn Engine::acquire_scc_gates_in_tx(
+src/engine/erasure.mbt:824:  self.acquire_table_gates_in_tx(tx, tables, exclusive=true)
+src/engine/erasure.mbt:1185:      let gate_tags = self.acquire_table_gates_in_tx(
+src/engine/engine_core_pg_test.mbt:424:    eng.acquire_fairness_gate(@kernel.Cap::mint(), tx_lock, 42L, exclusive=true)
+src/engine/dispatch.mbt:241:pub async fn Engine::acquire_fairness_gate(
+src/engine/dispatch.mbt:248:  let op = @sql_compiler.compile_advisory_fairness_gate_op(
+src/engine/dispatch.mbt:4219:    let _ = self.acquire_erasure_gates_in_tx(tx, eg_arr, exclusive=false)
+src/engine/dispatch.mbt:4224:    let _ = self.acquire_scc_gates_in_tx(tx, compiled_inter.required_scc_gates)
+src/engine/m02_s22_kp_lookup_r05_test.mbt:2745:/// (B) All-member reader/writer advisory fairness gate (`acquire_fairness_gate`) proving zero writer
+src/engine/m02_s22_kp_lookup_r05_test.mbt:2968:        eng.acquire_fairness_gate(cap, tx, bucket_key, exclusive=false)
+src/engine/m02_s22_kp_lookup_r05_test.mbt:2982:        eng.acquire_fairness_gate(cap, tx, bucket_key, exclusive=true)
+src/engine/m02_s22_kp_lookup_r05_test.mbt:3009:          eng.acquire_fairness_gate(cap, tx, bucket_key, exclusive=false)
+src/engine/outbox_timer.mbt:2429:        let _ = self.acquire_erasure_gates_in_tx(
+src/engine/outbox_timer.mbt:2452:        let _ = self.acquire_scc_gates_in_tx(
+src/engine/m05_s51_sql_plan_op_o1_explain_test.mbt:1015:    eng_a.acquire_fairness_gate(
+src/engine/m05_s51_c1_c6_deep_water_test.mbt:1022:        eng_c1.acquire_fairness_gate(cap, tx, bucket_key, exclusive=false)
+src/engine/m05_s51_c1_c6_deep_water_test.mbt:1035:        eng_c1.acquire_fairness_gate(cap, tx, bucket_key, exclusive=true)
+src/engine/m05_s51_c1_c6_deep_water_test.mbt:1062:          eng_c1.acquire_fairness_gate(cap, tx, bucket_key, exclusive=false)
+=== Zero remaining AdvisorySccGate code references ===
+src/engine/erasure.mbt:1006:///    followed by ascending `G_tbl` SCC `AdvisorySccGate`s (`10001+`);
+src/engine/phase3_r2_b01_b02_deadlock_test.mbt:136:    // before Layer 0 updates the peer (`u1` / `u2`). Without an AdvisorySccGate on `r2b01_user`,
+src/engine/phase3_r2_b01_b02_deadlock_test.mbt:319:    // cascades to `a1` / `a2` via MatchUpFk(peer_id). Without AdvisorySccGate, PG hits 40P01!
+=== Frozen v2 & bijection gate ===
+every-bound-is-needed OK: frozen_v2=21/21 zero-diff+zero-untracked, shared_infra=3/3 locked, driver_core_allowlist=OK, text_json_allowlist=OK, new_public_pkgs=4, bounds_verified=5, sql_plan_op_bijection=active(OK)

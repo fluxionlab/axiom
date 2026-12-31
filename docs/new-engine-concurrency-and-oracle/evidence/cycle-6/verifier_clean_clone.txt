@@ -1,0 +1,52 @@
+# Cycle 6 Independent Clean-Clone Verification Report (`c01d4570`, `M-03-S1`)
+
+- **Commit verified**: `c01d45709c119f2ee15a4d6aac3e217a75a88a17`
+- **Clean isolated worktree**: `/tmp/axiom-verify-c6-c01d4570` (created via `git worktree add --detach`, prepared via `bash scripts/ensure-deps.sh /tmp/axiom-verify-c6-c01d4570`, removed & pruned after verification: `CLEAN_WORKTREE_REMOVED=OK`)
+- **Design diff vs `approved-d1`**: Only previously approved `c=1..5` state/milestone/risk updates + `D-10` (`c=4` verified) + new local transitional decision `D-11` (3-line `requires_step2_runtime_protocol` runtime guardrail in `src/engine/dispatch.mbt:4074-4086` pending `M-03-S2`). Zero Fixed Constraint 6 violations.
+
+## 1. Static, Architecture & Dual-Target Automated Gates (All PASS on `c01d4570`)
+
+- `moon fmt --check`: exit `0`
+- `moon info --target native` vs `--target js`: `MBTI_PARITY=OK (native=31, js=31)`, `git diff --exit-code` = `0`
+- `moon check --deny-warn --target native`: exit `0`
+- `moon check --deny-warn --target js`: exit `0`
+- `moon check --deny-warn --target wasm-gc ./src/ontology ./src/plan ./src/sql_compiler`: exit `0`
+- `moon test --target wasm-gc ./src/ontology ./src/plan ./src/sql_compiler`: exit `0` (`174/174 passed, 0 failed`)
+- `bash scripts/must-not-compile.sh`: exit `0` (`27 lines are refused as marked, and no other`; `all 4 internal packages (kernel, text, digest, calendar) are blocked from external module import`)
+- `python3 scripts/every-bound-is-needed.py`: exit `0` (`frozen_v2=21/21 zero-diff+zero-untracked, shared_infra=3/3 locked, driver_core_allowlist=OK, text_json_allowlist=OK, new_public_pkgs=4, bounds_verified=5, sql_plan_op_bijection=active(OK)`)
+- `#skip` scan across `src/`: `ZERO_SKIP=OK`
+- `moon test --target native ./src/ontology ./src/plan ./src/sql_compiler ./src/engine`: exit `0` (`402/402 passed, 0 failed`, `1m31.41s`; `book_one` `0/600`, `post_ledger_entry` hot `2/600`, distinct `0/600`, `M02-S3` 100 seeds `2666` steps all paths > 0)
+- `NODE_PATH="$PWD/node_modules" moon test --target js ./src/ontology ./src/plan ./src/sql_compiler ./src/engine`: exit `0` (`402/402 passed, 0 failed`, `1m10.94s`; `book_one` `0/600`, `post_ledger_entry` hot `2/600`, distinct `0/600`, `M02-S3` 100 seeds `2666` steps all paths > 0)
+- Untracked draft `docs/architecture/new-engine-refactor-paradigm-audit.md`: intact (`Dec 25 16:38`, not staged/committed/deleted).
+
+## 2. C-Class Assertion Adjudication Verification (PASS — minor summary arithmetic note)
+
+- Inspected full `git show c01d4570` diff across all 9 modified test files (`src/plan/{plan_test,hardening_a01_a06_test,phase3_f02_test,phase3_f06_test,phase3_r2_a01_a05_b01_b02_test,phase5_r4_blk_01_test}.mbt`, `src/engine/{booking_vertical_slice_test,m05_s51_c1_c6_deep_water_test,phase3_f06_f07_pg_test}.mbt`).
+- Counted exact removed `IsolationLevel::Serializable` / `required_scc_gates` assertion lines: **32 assertions** across **29 rows** of `evidence/cycle-6/c_class_assertion_adjudication.md` (row #27 covers 2 assertions, row #29 covers 3 assertions; 27 + 2 + 3 = 32; top summary header said "29 处" instead of "32 处（29 行）" — minor arithmetic slip to align during rework).
+- All 32 changed assertions correspond to valid `D-06`/`D-07`/`D-08`/`D-11` relaxations and were replaced with explicit conflict-group, gate-mode, and prelock assertions; all 3 vertical slices (Booking 7/7 RC Shared, Payment Group 0 10/13 Ser + Group 1 Escrow 3/13 RC Shared, Deactivation Group 0 7/10 RC [5 Shared + 2 Exclusive, erasure_ok=true] + Group 1 ProfileNote+EP 3/10 Ser) independently verified.
+
+## 3. Adversarial Code Audit & Reproducible Blocking Defects on `c01d4570`
+
+Executed 4 independent adversarial probes in `/tmp/axiom-verify-c6-c01d4570/src/plan/` (temporary files deleted before worktree removal):
+
+### Defect 1 (`DEF-M03-S1-01`, BLOCKING): Entity-level-only `prelock_sources.contains(...)` Fail-Open
+- **Probe 1 (`verify_c6_probe_1` — mutable `Lookup` `pointer_fk` update + unrelated `Target` `caller_policy`)**:
+  - Schema: `v6_lkp_t(code: Fact)` + `v6_lkp_h(tid: Registered String, t_code: Lookup(tid -> v6_lkp_t.code))` with physical FK `fk_v6_h_tid` (`fwd=true, rev=false`).
+  - Interaction `repoint_h(hid, new_tid, caller_tid)`: `caller_policy` checks `EntityCol(v6_lkp_t, Param("caller_tid"), "code") == "ok"`; action updates `v6_lkp_h(hid).tid = Param("new_tid")`.
+  - **Actual on `c01d4570`**: `interaction repoint_h: isolation=ReadCommitted, group=0, gate=Shared(20001), prelocks=[v6_lkp_h@0:FNKU,v6_lkp_t@1:FNKU], step2_proto=true, scc_gates=1` — where `v6_lkp_t`'s `row_id_sources` contains ONLY `Param("caller_tid")` and **OMITS `Param("new_tid")`**! (`assert_true(locks_new_tid)` FAILED).
+  - **Consequence**: Violates `D-08.6` & `REQ-08`; under `ReadCommitted + Shared`, concurrent `(caller_tid=t1, new_tid=t2)` vs `(caller_tid=t2, new_tid=t1)` deadlocks (`40P01`) when Layer 0 `IvmLookupTargetAnchor` locks `new_tid` after `UnifiedPrelockPhase`.
+- **Probe 2 (`verify_c6_probe_2` — root-anchor `MatchKeyOrBorn` with `Lookup` + unrelated `Target` `caller_policy`)**:
+  - Schema: `v6_kob_t(code: Fact)` + `v6_kob_h(tid: fact_ref, t_code: Lookup, cnt: Registered Int)` with physical FK.
+  - Interaction `upsert_h(hid, new_tid, caller_tid)`: `MatchKeyOrBorn(id=Param("hid"))` setting `tid = Param("new_tid")` in `on_born`, with `caller_policy` reading `EntityCol(v6_kob_t, Param("caller_tid"), "code")`.
+  - **Actual on `c01d4570`**: `interaction upsert_h: isolation=ReadCommitted, group=0, gate=Shared(20001), prelocks=[v6_kob_h@0:FNKU,v6_kob_t@1:FNKU], step2_proto=true, scc_gates=1` — `v6_kob_t` prelocks ONLY `Param("caller_tid")` and **OMITS `Param("new_tid")`**! (`assert_true(locks_new_tid)` FAILED).
+- **Probe 3 (`verify_c6_probe_3` — root-anchor `MatchBorn` + downward `CausePkScalar` cascade + unrelated `Root` `caller_policy`)**:
+  - Schema: `v6_cas_r(state)` + `v6_cas_c(rid: fact_ref, state)` (no physical FK), downward cascade `OnEnter(v6_cas_r, "init") -> MatchByColEq(target_col="rid", scalar=CausePkScalar)` on `v6_cas_c`.
+  - Interaction `birth_r(rid, other_rid)`: `MatchBorn(id=Param("rid"))` on `v6_cas_r`, with `caller_policy` reading `EntityCol(v6_cas_r, Param("other_rid"), "state")`.
+  - **Actual on `c01d4570`**: `interaction birth_r: isolation=ReadCommitted, group=0, gate=Shared(20001), prelocks=[v6_cas_r@0:FNKU], step2_proto=true, scc_gates=1` — `v6_cas_r` prelocks ONLY `Param("other_rid")` and **OMITS `Param("rid")`**! (`assert_true(locks_rid)` FAILED).
+- **Same-root-cause peer**: `src/plan/concurrency_plan.mbt:2614-2633` (`Lookup` reverse refresh on `MatchBorn` of `target_entity` when `rev_act=true` and `caller_policy` reads another row of `target_entity`).
+
+### Defect 2 (`DEF-M03-S1-02`, BLOCKING): Contradictory `NoGate` + `escalate_on_missing = true` plan contract
+- **Probe 4 (`verify_c6_nogate_escalate_contradiction`)**:
+  - Schema: `m03_s1_04` Case 1 (`v6_ng_p <- v6_ng_c` single-anchor tree, 0 root births, 0 Exclusive, 0 child reverse lookups).
+  - **Actual on `c01d4570`**: `cg.gate_id == None`, `ip.group_gate_mode == NoGate`, YET `ip.unified_prelocks[0].escalate_on_missing == true` (`assert_false(escalate_on_missing)` FAILED).
+  - **Consequence**: Violates `D-07.3` invariant (`escalate_on_missing == true ==> group_gate_mode != NoGate`), emitting an impossible escalation request against a non-existent `"_Gate_Group_<id>"` table.

@@ -1,0 +1,168 @@
+# Step 0 Static Population Census (origin/main 8940475b)
+
+## Non-test files in src/engine/
+src/engine/causal_external_process.mbt
+src/engine/dispatch.mbt
+src/engine/erasure.mbt
+src/engine/eval.mbt
+src/engine/fold.mbt
+src/engine/outbox_timer.mbt
+src/engine/pg_arrays.mbt
+src/engine/query.mbt
+src/engine/set_pushdown.mbt
+src/engine/types.mbt
+
+## All begin_transaction call sites in src/engine/ (non-test)
+src/engine/erasure.mbt:1111:    let tx = self.driver.begin_transaction(@driver.IsolationLevel::Serializable) catch {
+src/engine/causal_external_process.mbt:510:    let tx = self.driver.begin_transaction(@driver.IsolationLevel::Serializable) catch {
+src/engine/causal_external_process.mbt:791:    let tx = self.driver.begin_transaction(@driver.IsolationLevel::Serializable) catch {
+src/engine/causal_external_process.mbt:1188:    let tx = self.driver.begin_transaction(@driver.IsolationLevel::Serializable) catch {
+src/engine/causal_external_process.mbt:1382:    let tx = self.driver.begin_transaction(@driver.IsolationLevel::Serializable) catch {
+src/engine/causal_external_process.mbt:1636:  let tx = self.driver.begin_transaction(@driver.IsolationLevel::ReadCommitted) catch {
+src/engine/causal_external_process.mbt:1798:  let tx = self.driver.begin_transaction(@driver.IsolationLevel::ReadCommitted) catch {
+src/engine/causal_external_process.mbt:1864:  let tx = self.driver.begin_transaction(@driver.IsolationLevel::ReadCommitted) catch {
+src/engine/causal_external_process.mbt:1942:  let tx = self.driver.begin_transaction(@driver.IsolationLevel::ReadCommitted) catch {
+src/engine/causal_external_process.mbt:2016:  let tx = self.driver.begin_transaction(@driver.IsolationLevel::ReadCommitted) catch {
+src/engine/causal_external_process.mbt:2555:    let tx = self.driver.begin_transaction(@driver.IsolationLevel::Serializable) catch {
+src/engine/dispatch.mbt:101:  let tx = self.driver.begin_transaction(@driver.IsolationLevel::ReadCommitted) catch {
+src/engine/dispatch.mbt:4083:    let tx = self.driver.begin_transaction(drv_iso) catch {
+src/engine/outbox_timer.mbt:1915:  let tx = self.driver.begin_transaction(@driver.IsolationLevel::ReadCommitted) catch {
+src/engine/outbox_timer.mbt:1991:  let tx = self.driver.begin_transaction(@driver.IsolationLevel::ReadCommitted) catch {
+src/engine/outbox_timer.mbt:2052:  let tx = self.driver.begin_transaction(@driver.IsolationLevel::ReadCommitted) catch {
+src/engine/outbox_timer.mbt:2125:  let tx = self.driver.begin_transaction(@driver.IsolationLevel::ReadCommitted) catch {
+src/engine/outbox_timer.mbt:2373:    let tx = self.driver.begin_transaction(@driver.IsolationLevel::Serializable) catch {
+
+## All Retry loops (max_retries) in src/engine/ (non-test)
+src/engine/erasure.mbt:1110:  for attempt = 1; attempt <= self.max_retries; attempt = attempt + 1 {
+src/engine/erasure.mbt:1117:            if attempt < self.max_retries {
+src/engine/erasure.mbt:1268:          if attempt < self.max_retries {
+src/engine/erasure.mbt:1292:              if attempt < self.max_retries {
+src/engine/erasure.mbt:1309:    attempts=self.max_retries,
+src/engine/causal_external_process.mbt:509:  for attempt = 1; attempt <= self.max_retries; attempt = attempt + 1 {
+src/engine/causal_external_process.mbt:516:            if attempt < self.max_retries {
+src/engine/causal_external_process.mbt:614:          if attempt < self.max_retries {
+src/engine/causal_external_process.mbt:638:              if attempt < self.max_retries {
+src/engine/causal_external_process.mbt:655:    attempts=self.max_retries,
+src/engine/causal_external_process.mbt:790:  for attempt = 1; attempt <= self.max_retries; attempt = attempt + 1 {
+src/engine/causal_external_process.mbt:797:            if attempt < self.max_retries {
+src/engine/causal_external_process.mbt:1078:          if attempt < self.max_retries {
+src/engine/causal_external_process.mbt:1113:              if attempt < self.max_retries {
+src/engine/causal_external_process.mbt:1130:    attempts=self.max_retries,
+src/engine/causal_external_process.mbt:1187:  for attempt = 1; attempt <= self.max_retries; attempt = attempt + 1 {
+src/engine/causal_external_process.mbt:1194:            if attempt < self.max_retries {
+src/engine/causal_external_process.mbt:1283:          if attempt < self.max_retries {
+src/engine/causal_external_process.mbt:1307:              if attempt < self.max_retries {
+src/engine/causal_external_process.mbt:1324:    attempts=self.max_retries,
+src/engine/causal_external_process.mbt:1381:  for attempt = 1; attempt <= self.max_retries; attempt = attempt + 1 {
+src/engine/causal_external_process.mbt:1388:            if attempt < self.max_retries {
+src/engine/causal_external_process.mbt:1511:          if attempt < self.max_retries {
+src/engine/causal_external_process.mbt:1541:              if attempt < self.max_retries {
+src/engine/causal_external_process.mbt:1558:    attempts=self.max_retries,
+src/engine/causal_external_process.mbt:2554:  for attempt = 1; attempt <= self.max_retries; attempt = attempt + 1 {
+src/engine/causal_external_process.mbt:2561:            if attempt < self.max_retries {
+src/engine/causal_external_process.mbt:2655:          if attempt < self.max_retries {
+src/engine/causal_external_process.mbt:2688:              if attempt < self.max_retries {
+src/engine/causal_external_process.mbt:2705:    attempts=self.max_retries,
+src/engine/types.mbt:516:  priv max_retries : Int32
+src/engine/types.mbt:541:  max_retries~ : Int32 = 8,
+src/engine/types.mbt:615:  let eff_retries = if max_retries < 1 { 1 } else { max_retries }
+src/engine/types.mbt:620:    max_retries: eff_retries,
+src/engine/types.mbt:643:  max_retries~ : Int32 = 8,
+src/engine/types.mbt:645:  let eng = Engine::new(driver, plan, max_retries~)
+src/engine/dispatch.mbt:4082:  for attempt = 1; attempt <= self.max_retries; attempt = attempt + 1 {
+src/engine/dispatch.mbt:4089:            if attempt < self.max_retries {
+src/engine/dispatch.mbt:4139:          if attempt < self.max_retries {
+src/engine/dispatch.mbt:4164:              if attempt < self.max_retries {
+src/engine/dispatch.mbt:4181:    attempts=self.max_retries,
+src/engine/outbox_timer.mbt:2372:  for attempt = 1; attempt <= self.max_retries; attempt = attempt + 1 {
+src/engine/outbox_timer.mbt:2379:            if attempt < self.max_retries {
+src/engine/outbox_timer.mbt:2665:      if attempt < self.max_retries {
+src/engine/outbox_timer.mbt:2683:          if attempt < self.max_retries {
+src/engine/outbox_timer.mbt:2719:              if attempt < self.max_retries {
+src/engine/outbox_timer.mbt:2736:    attempts=self.max_retries,
+
+## All advisory gate / erasure gate / scc gate call sites in src/engine/ (non-test)
+src/engine/erasure.mbt:760:async fn Engine::acquire_erasure_gates_in_tx(
+src/engine/erasure.mbt:780:    let op = @sql_compiler.compile_advisory_fairness_gate_op(gid, exclusive~)
+src/engine/erasure.mbt:861:/// and all bound settlement interactions' `required_erasure_gates`.
+src/engine/erasure.mbt:897:            for gid in cip.required_erasure_gates {
+src/engine/erasure.mbt:1138:      let fg_tags = self.acquire_erasure_gates_in_tx(
+src/engine/erasure.mbt:1149:        let gate_op = @sql_compiler.compile_advisory_scc_gate_op(
+src/engine/causal_external_process.mbt:542:        let _ = self.acquire_erasure_gates_in_tx(tx, ing_eg, exclusive=false)
+src/engine/causal_external_process.mbt:835:          for gid in cip.required_erasure_gates {
+src/engine/causal_external_process.mbt:853:        let _ = self.acquire_erasure_gates_in_tx(
+src/engine/causal_external_process.mbt:1210:        let _ = self.acquire_erasure_gates_in_tx(tx, mr_eg, exclusive=false)
+src/engine/causal_external_process.mbt:1404:        let _ = self.acquire_erasure_gates_in_tx(tx, mr_eg, exclusive=false)
+src/engine/causal_external_process.mbt:2113:            for gid in cip.required_scc_gates {
+src/engine/causal_external_process.mbt:2129:    let gate_op = @sql_compiler.compile_advisory_scc_gate_op(
+src/engine/causal_external_process.mbt:2599:        let _ = self.acquire_erasure_gates_in_tx(tx, ep_eg_arr, exclusive=false)
+src/engine/dispatch.mbt:241:pub async fn Engine::acquire_fairness_gate(
+src/engine/dispatch.mbt:248:  let op = @sql_compiler.compile_advisory_fairness_gate_op(
+src/engine/dispatch.mbt:4209:  if !skip_erasure_gates && compiled_inter.required_erasure_gates.length() > 0 {
+src/engine/dispatch.mbt:4211:    for gid in compiled_inter.required_erasure_gates {
+src/engine/dispatch.mbt:4215:    let _ = self.acquire_erasure_gates_in_tx(tx, eg_arr, exclusive=false)
+src/engine/dispatch.mbt:4219:  if !skip_scc_gates && compiled_inter.required_scc_gates.length() > 0 {
+src/engine/dispatch.mbt:4221:    for gid in compiled_inter.required_scc_gates {
+src/engine/dispatch.mbt:4224:    let gate_op = @sql_compiler.compile_advisory_scc_gate_op(
+src/engine/dispatch.mbt:4225:      compiled_inter.required_scc_gates,
+src/engine/outbox_timer.mbt:2408:      for gid in compiled_inter.required_erasure_gates {
+src/engine/outbox_timer.mbt:2427:        let _ = self.acquire_erasure_gates_in_tx(
+src/engine/outbox_timer.mbt:2448:      if compiled_inter.required_scc_gates.length() > 0 {
+src/engine/outbox_timer.mbt:2450:        for gid in compiled_inter.required_scc_gates {
+src/engine/outbox_timer.mbt:2453:        let gate_op = @sql_compiler.compile_advisory_scc_gate_op(
+src/engine/outbox_timer.mbt:2454:          compiled_inter.required_scc_gates,
+
+## All EXPLAIN test files in src/engine/
+src/engine/booking_vertical_slice_test.mbt
+src/engine/deactivation_vertical_slice_test.mbt
+src/engine/def_c19_regression_test.mbt
+src/engine/def_c20_regression_test.mbt
+src/engine/def_c25_regression_test.mbt
+src/engine/def_c31_regression_test.mbt
+src/engine/def_c40_regression_test.mbt
+src/engine/def_c41_regression_test.mbt
+src/engine/def_c43_regression_test.mbt
+src/engine/def_c45_regression_test.mbt
+src/engine/def_c48_regression_test.mbt
+src/engine/engine_core_pg_test.mbt
+src/engine/hardening_b01_b05_test.mbt
+src/engine/hardening_b06_test.mbt
+src/engine/hardening_c06_c07_test.mbt
+src/engine/issue_67_68_pg_test.mbt
+src/engine/issue_71_ep_fence_pg_test.mbt
+src/engine/m02_s21_ivm_scalar_extremum_test.mbt
+src/engine/m02_s22_kp_lookup_r05_test.mbt
+src/engine/m02_s23_read_nearest_outcome_test.mbt
+src/engine/m03_s31_outbox_timer_test.mbt
+src/engine/m03_s32_causal_root_receipt_external_process_test.mbt
+src/engine/m04_s41_privacy_erasure_test.mbt
+src/engine/m05_s51_sql_plan_op_o1_explain_test.mbt
+src/engine/payment_vertical_slice_test.mbt
+src/engine/phase3_r2_b03_b04_deadlock_test.mbt
+src/engine/phase3_r2_c01_c03_c05_pg_test.mbt
+src/engine/phase3_r2_c04_c06_c07_test.mbt
+src/engine/phase4_s12_r3_a01_pg_test.mbt
+src/engine/phase4_s12_r3_b01_pg_test.mbt
+src/engine/phase4_s21_r3_c04_c05_pg_test.mbt
+
+## All pg_locks references in src/engine/ tests
+src/engine/m03_s32_causal_root_receipt_external_process_test.mbt:4:///    dual-connection PG 18.7 `SERIALIZABLE` contention (`pg_locks` deterministic barrier), proving
+src/engine/m03_s32_causal_root_receipt_external_process_test.mbt:665:        // Deterministically wait via `pg_locks` until TimerWorker is blocked on tx_ing's `"_CausalRoot_"` lock
+src/engine/m03_s32_causal_root_receipt_external_process_test.mbt:669:            "SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid WHERE a.datname = current_database() AND l.granted = false",
+src/engine/m05_s51_c1_c6_deep_water_test.mbt:1046:            "SELECT count(*)::bigint FROM pg_locks WHERE locktype = 'advisory' AND database = (SELECT oid FROM pg_database WHERE datname = current_database()) AND objid = 551001 AND granted = false AND mode = 'ExclusiveLock'",
+src/engine/m05_s51_c1_c6_deep_water_test.mbt:1069:            "SELECT count(*)::bigint FROM pg_locks WHERE locktype = 'advisory' AND database = (SELECT oid FROM pg_database WHERE datname = current_database()) AND objid = 551001 AND granted = false AND mode = 'ShareLock'",
+src/engine/m02_s22_kp_lookup_r05_test.mbt:2010:    // Part A.0: Explicit `pg_locks` deterministic advisory-lock queueing barrier on `gid_2tbl`!
+src/engine/m02_s22_kp_lookup_r05_test.mbt:2012:    // and `upd_b_label`) visibly queue on `pg_locks (granted = false)`, release simultaneously,
+src/engine/m02_s22_kp_lookup_r05_test.mbt:2031:                "SELECT count(*) FROM pg_locks WHERE database = (SELECT oid FROM pg_database WHERE datname = current_database()) AND locktype = 'advisory' AND granted = false AND classid = 0 AND objid = $1::int4 AND objsubid = 1",
+src/engine/m02_s22_kp_lookup_r05_test.mbt:2184:    // Part B.0: Explicit `pg_locks` deterministic advisory-lock queueing barrier on `gid_1tbl_self`!
+src/engine/m02_s22_kp_lookup_r05_test.mbt:2186:    // queue in `pg_locks (granted = false)`, release simultaneously, and prove `attempts == 1` (`0` `40P01` retries)!
+src/engine/m02_s22_kp_lookup_r05_test.mbt:2204:                "SELECT count(*) FROM pg_locks WHERE database = (SELECT oid FROM pg_database WHERE datname = current_database()) AND locktype = 'advisory' AND granted = false AND classid = 0 AND objid = $1::int4 AND objsubid = 1",
+src/engine/m02_s22_kp_lookup_r05_test.mbt:2961:      // R1: acquires shared fairness gate and holds until W1 and R2 are both queued in pg_locks!
+src/engine/m02_s22_kp_lookup_r05_test.mbt:2982:      // Coordinator + R2: waits until W1 is visibly waiting in pg_locks, launches R2, waits until R2 is queued, then releases R1!
+src/engine/m02_s22_kp_lookup_r05_test.mbt:2987:        // Wait until W1 (ExclusiveLock, granted=false) appears in pg_locks for bucket_key
+src/engine/m02_s22_kp_lookup_r05_test.mbt:2991:            "SELECT COUNT(*) AS c FROM pg_locks WHERE database = (SELECT oid FROM pg_database WHERE datname = current_database()) AND locktype = 'advisory' AND objsubid = 1 AND mode = 'ExclusiveLock' AND granted = FALSE AND ((classid::bigint << 32) | objid::bigint) = $1::bigint",
+src/engine/m02_s22_kp_lookup_r05_test.mbt:3010:        // Wait until R2 (ShareLock, granted=false) is queued behind W1 in pg_locks (proves R2 did NOT bypass W1!)
+src/engine/m02_s22_kp_lookup_r05_test.mbt:3014:            "SELECT COUNT(*) AS c FROM pg_locks WHERE database = (SELECT oid FROM pg_database WHERE datname = current_database()) AND locktype = 'advisory' AND objsubid = 1 AND mode = 'ShareLock' AND granted = FALSE AND ((classid::bigint << 32) | objid::bigint) = $1::bigint",
+src/engine/def_c37_regression_test.mbt:10:///    with deterministic `pg_locks` barrier for BOTH `mark_external_receipt_manual_review` AND
+src/engine/def_c37_regression_test.mbt:464:            "SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid WHERE a.datname = current_database() AND l.granted = false",
+src/engine/def_c37_regression_test.mbt:504:            "SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid WHERE a.datname = current_database() AND l.granted = false",

@@ -1,0 +1,59 @@
+=== Verifier Cycle 10 (M-03-S3) Independent Clean-Clone Verification ===
+Commit verified: 1bf59ff150fd8a9cd0019352007ba8471d71ba59
+Clean worktree: /tmp/axiom-verify-c10-1bf59ff1 (detached HEAD, ensure-deps.sh linked, removed after verification: CLEAN_WORKTREE_REMOVED=OK)
+
+1. Design diff check (`node prompt/skill/cycle.mjs docs/new-engine-concurrency-and-oracle diff approved-d1`):
+   - Zero new design document modifications since c=9 (only previously approved D-10/D-11/D-12 and state header/milestone/risk updates).
+   - Fixed constraint 6 not violated; `1bf59ff1` adds only 2 blackbox test files (`src/engine/m03_s3_concurrency_bench_test.mbt`, `src/engine/m03_s3_linearizability_oracle_test.mbt`), 0 production source files, 0 `.mbti` changes, 0 frozen v2 changes.
+
+2. Static / wasm-gc / architecture gates (clean clone 1bf59ff1):
+   - `moon fmt --check`: exit 0 (910 tasks)
+   - `moon info --target native` vs `--target js`: MBTI_PARITY: native=31 js=31 diff=0; MBTI_ZERO_DRIFT=OK
+   - `moon check --deny-warn --target native`: exit 0
+   - `moon check --deny-warn --target js`: exit 0
+   - `moon check/test --target wasm-gc ./src/ontology ./src/plan ./src/sql_compiler`: Total tests: 178, passed: 178, failed: 0 (exit 0)
+   - `bash scripts/must-not-compile.sh`: 27 lines refused as marked; all 4 internal packages blocked (exit 0)
+   - `python3 scripts/every-bound-is-needed.py`: frozen_v2=21/21 zero-diff+zero-untracked, shared_infra=3/3 locked, driver_core_allowlist=OK, text_json_allowlist=OK, new_public_pkgs=4, bounds_verified=5, sql_plan_op_bijection=active(OK) (exit 0)
+   - `SKIP_CNT=0`, `JSON_CNT=0`, code references to `@sql_compiler` in `m03_s3_linearizability_oracle_test.mbt` = 0 (1 occurrence is line 6 doc comment only).
+
+3. Dedicated non-interleaved M-03-S3 suite (`--no-parallelize -v`, clean clone 1bf59ff1):
+   [native] Total tests: 4, passed: 4, failed: 0 (exit 0):
+   - m03_s3_01 hot-key 16x600 (default max_retries=8):
+     * booking-hot-16x600: held=100 declined=500 retry_ex=0 deadlocks=0 other=0 dt_ms=1112 tps=539.57
+     * diamond-hot-16x600: held=200 declined=400 held_sum=3204 retry_ex=0 deadlocks=0 other=0 dt_ms=1355 tps=442.80
+     * escrow-hot-16x600:  ok=600 retry_ex=0 deadlocks=0 other=0 dt_ms=1258 tps=476.95
+   - m03_s3_02 distinct-key scaling conc=1 -> conc=16 (480 ops/workload):
+     * booking-distinct:       c1_ms=1193 tps_1=402.35 -> c16_ms=421 tps_16=1140.14 ratio=2.83x errs=(0,0)
+     * diamond-pure:           c1_ms=1167 tps_1=411.31 -> c16_ms=374 tps_16=1283.42 ratio=3.12x errs=(0,0)
+     * diamond-mixed-5pct-excl:c1_ms=1021 tps_1=470.13 -> c16_ms=377 tps_16=1273.21 ratio=2.71x errs=(0,0)
+     * escrow-distinct:        c1_ms=819  tps_1=586.08 -> c16_ms=320 tps_16=1500.00 ratio=2.56x errs=(0,0)
+   - m03_s3_03 qualification: POSITIVE order=[0, 2, 1, 3, 4] (6 nodes); NEG-1..NEG-5 killed with seed=8801..8805; RESTORE OK
+   - m03_s3_04 linearizability: batches=126 total_calls=628 refused=91 nogate=117 shared=345 exclusive=47 serializable=119 violations=0 deadlocks=0
+
+   [js] Total tests: 4, passed: 4, failed: 0 (exit 0):
+   - m03_s3_01 hot-key 16x600 (default max_retries=8):
+     * booking-hot-16x600: held=100 declined=500 retry_ex=0 deadlocks=0 other=0 dt_ms=1142 tps=525.39
+     * diamond-hot-16x600: held=200 declined=400 held_sum=3189 retry_ex=0 deadlocks=0 other=0 dt_ms=1166 tps=514.58
+     * escrow-hot-16x600:  ok=600 retry_ex=0 deadlocks=0 other=0 dt_ms=1150 tps=521.74
+   - m03_s3_02 distinct-key scaling conc=1 -> conc=16 (480 ops/workload):
+     * booking-distinct:       c1_ms=1238 tps_1=387.72 -> c16_ms=247 tps_16=1943.32 ratio=5.01x errs=(0,0)
+     * diamond-pure:           c1_ms=1143 tps_1=419.95 -> c16_ms=216 tps_16=2222.22 ratio=5.29x errs=(0,0)
+     * diamond-mixed-5pct-excl:c1_ms=1030 tps_1=466.02 -> c16_ms=233 tps_16=2060.09 ratio=4.42x errs=(0,0)
+     * escrow-distinct:        c1_ms=864  tps_1=555.56 -> c16_ms=171 tps_16=2807.02 ratio=5.05x errs=(0,0)
+   - m03_s3_03 qualification: POSITIVE order=[0, 4, 1, 2, 3] (8 nodes); NEG-1..NEG-5 killed with seed=8801..8805; RESTORE OK
+   - m03_s3_04 linearizability: batches=126 total_calls=628 refused=87 nogate=117 shared=345 exclusive=47 serializable=119 violations=0 deadlocks=0
+
+4. Full 4-package dual-target test suite (standard parallel mode, clean clone 1bf59ff1, 2m40s total):
+   - `moon test --target native ./src/ontology ./src/plan ./src/sql_compiler ./src/engine`: Total tests: 423, passed: 423, failed: 0 (exit 0)
+     * M-01 book_one 16x600: 0/600; post_ledger_entry hot 0/600 hist=[600,0,0,0,0,0,0,0], distinct 0/600
+     * M-02 100-seed diff: seeds=100 steps=2666 modeA=80 modeB=100 modeC_birth=971 modeC_upd=545 modeC_del=263 modeD=1197
+     * M-03-S3 scaling under parallel load: ratios 1.90x–53.86x, 0 failures, 0 deadlocks
+   - `NODE_PATH="$PWD/node_modules" moon test --target js ./src/ontology ./src/plan ./src/sql_compiler ./src/engine`: Total tests: 423, passed: 423, failed: 0 (exit 0)
+     * M-01 book_one 16x600: 0/600; post_ledger_entry hot 0/600 hist=[600,0,0,0,0,0,0,0], distinct 0/600
+     * M-02 100-seed diff: seeds=100 steps=2666 modeA=80 ...
+     * M-03-S3 scaling under parallel load: ratios 6.98x–54.04x, 0 failures, 0 deadlocks
+
+5. Independent adversarial probes (temporary test in clean clone, deleted before worktree removal):
+   - Probe 1: Verified `topo4 delete_card` is genuinely `ReadCommitted + Exclusive(20001)` (`prelocks=0`), confirming `exclusive_calls` counter accuracy; verified `topo5` is Fail-Closed `Serializable` via `D-12` (`fail_closed=has_cross_table_war_cycle`) and exercises `IvmKeyedProjectionDeleteZeroTag`.
+   - Probe 2: Real Booking vertical slice (`book_one` + `close_slot` + `suspend_member`) 20 concurrent 5-way batches (seeds 901..910, 100 concurrent PG 18 transactions) linearized 20/20 via `lin_find_linearization` with `refused=9, violations=0, deadlocks=0`.
+   - Probe 3: `UpdatedVersion` fault injection (`version=0L` ghost zero `seed=9901` and `version=3L` overflow `seed=9902`) both deterministically killed by `lin_find_linearization`, while valid `version=2L` passed.

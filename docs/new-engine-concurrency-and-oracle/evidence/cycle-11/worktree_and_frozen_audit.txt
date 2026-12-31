@@ -1,0 +1,46 @@
+=== Worktree, Frozen V2 Boundary, and Locked Invariants Audit ===
+2026-12-30T16:42:12Z
+HEAD=340202c502bb422b1c0f258ef35857562d6877aa
+HEAD_SHORT=340202c5
+
+--- git log --oneline 8940475b..HEAD ---
+340202c5 test(engine): M-03-S4 counterbalance interleaved 6-round scaling benchmark to eliminate CI background-storm bias
+1bf59ff1 test(engine): M-03-S3 hot-key 16x600 zero-failure, 1->16 scaling benchmarks, and randomized concurrent linearizability referee
+b93a4565 fix(engine): M-03-S2 close DEF-M03-S2-01 scoped Lookup Mode D evaluation and prelock scope hygiene
+d885645e feat(engine): M-03-S2 live ReadCommitted two-level _Gate_Group_ locks, unified G_tbl prelock, D-07.3 escalation, D-12 WAR fail-closed, and H-M03-S2-01 fix
+12cdd1b7 fix(plan): M-03-S1 close DEF-M03-S1-01 row-level prelock coverage and DEF-M03-S1-02 NoGate invariant
+c01d4570 feat(plan,engine): M-03-S1 conflict groups, two-level locks, unified G_tbl prelocks, and D.1-D.7/SDG isolation
+3a6925ff test(engine,sql_compiler): M-02-S3 full-syntax random differential oracle (100 CI / 500 acceptance) and R-05 root-cause fixes
+f9ab6f9d test(engine): add isolated Issue #63 in-memory reference oracle, 4-way fault-injection qualification, and 10-seed PG 18 calibration slice (M-02-S2)
+29d865a6 feat(sql_compiler,engine): M-02-S1 unify compile_policy_expr_sql (3VL Not(OnlyBy) fail-closed) and add Engine::executed_op_tag_counts
+e4e1d581 test(engine): M-01-S2 Step-0 16x600 concurrency acceptance and R-04 backoff tuning
+d86b9dca feat(engine,sql_compiler): M-01-S1 zero-column TableGateLock and full-jitter retry backoff
+
+--- git status -sb ---
+## main...origin/main [ahead 11]
+ M docs/agent-project-profile.md
+?? docs/architecture/new-engine-refactor-paradigm-audit.md
+?? docs/new-engine-concurrency-and-oracle/
+?? docs/target-owned-sql-engine/
+
+--- Preserved user draft check (must remain untracked and untouched) ---
+-rw-r--r--@ 1 camus  staff  42248 Dec 25 16:38 docs/architecture/new-engine-refactor-paradigm-audit.md
+error: pathspec 'docs/architecture/new-engine-refactor-paradigm-audit.md' did not match any file(s) known to git
+Did you forget to 'git add'?
+UNTRACKED_PRESERVED=OK
+
+--- Static architecture & frozen v2 boundary check (scripts/every-bound-is-needed.py) ---
+every-bound-is-needed OK: frozen_v2=21/21 zero-diff+zero-untracked, shared_infra=3/3 locked, driver_core_allowlist=OK, text_json_allowlist=OK, new_public_pkgs=4, bounds_verified=5, sql_plan_op_bijection=active(OK)
+EVERY_BOUND_EXIT=0
+
+--- Zero #skip & zero forbidden JSON API check in new kernel ---
+SKIP_CNT=0
+FORBIDDEN_JSON_CNT=0
+
+--- .mbti native vs js parity check ---
+MBTI_PORCELAIN=CLEAN
+
+--- Locked invariants spot check (R-06 / R-07) ---
+651:      assert_true(tag != @sql_compiler.PlanOpTag::OrderedLateralLockTag)
+1161:async test "booking_s14_05: CountingDriver proves O(1) constant SQL, params, and templates across M in {1,20,1000} for close_slot, book_one, and book_batch" {
+1787:async test "booking_s14_10: SqliteDriver rejected with UnsupportedDialect on Booking CompiledPlan and R-04 zero false rejections" {

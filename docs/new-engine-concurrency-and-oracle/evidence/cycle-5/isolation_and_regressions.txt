@@ -1,0 +1,20 @@
+=== [1] Code Isolation & Hygiene Audit ===
+CODE_SQL_COMPILER_REFS_REF=0
+CODE_SQL_COMPILER_NON_TAG_S3=0
+SKIP_CNT=0
+
+=== [2] Static & Architecture Gates ===
+Finished. moon: ran 899 tasks, now up to date
+Finished. moon: ran 1 task, now up to date
+Finished. moon: ran 1 task, now up to date
+Finished. moon: no work to do
+Total tests: 166, passed: 166, failed: 0.
+27 lines are refused as marked, and no other
+all 4 internal packages (kernel, text, digest, calendar) are blocked from external module import
+every-bound-is-needed OK: frozen_v2=21/21 zero-diff+zero-untracked, shared_infra=3/3 locked, driver_core_allowlist=OK, text_json_allowlist=OK, new_public_pkgs=4, bounds_verified=5, sql_plan_op_bijection=active(OK)
+
+=== [3] M-02-S2 Slice & Issue #64-#74 Regressions (native + js) ===
+M02-S2 10-seed op_tag_counts: modeA=40 modeB=10 modeC_birth=129 modeC_upd=61 modeC_del=12 modeD=56 mixed_seg_both=9 read_sel=600 read_grp=300
+Total tests: 28, passed: 28, failed: 0.
+M02-S2 10-seed op_tag_counts: modeA=40 modeB=10 modeC_birth=129 modeC_upd=61 modeC_del=12 modeD=56 mixed_seg_both=9 read_sel=600 read_grp=300
+Total tests: 28, passed: 28, failed: 0.

@@ -1,0 +1,12 @@
+Created isolated DB: axiom_test_d0_probe_3999e482
+E1.1 zero_col_gate_user_columns=0
+E1.2 mode=adv total=160 conc=16 max_retries=1 conflicts=147 failed=147 taken=13 ms=64
+E1.2 mode=tbl total=160 conc=16 max_retries=1 conflicts=0 failed=0 taken=160 ms=43
+E1.3 pg_locks_observed_waiter_mode=ShareLock
+E1.4 explain_lock_table_sqlstate=42601
+E3 not_onlyby_with_is_not_null=true not_onlyby_pure_eq=null
+E4 lookup_refresh_rc prelock=false expected=v2 actual=v1
+E4 lookup_refresh_rc prelock=true expected=v2 actual=v2
+E5 diamond_two_level_table_gate conc=1 total=320 deadlocks=0 wrong_counters=0 ms=265 tps=1208
+E5 diamond_two_level_table_gate conc=16 total=320 deadlocks=0 wrong_counters=0 ms=65 tps=4923
+Dropped isolated DB: axiom_test_d0_probe_3999e482

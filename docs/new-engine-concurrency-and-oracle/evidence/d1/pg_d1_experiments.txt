@@ -1,0 +1,6 @@
+Created isolated DB: axiom_test_d1_probe_64c31bc5
+E6 erasure_gate_mixed_ser_rc with_gate=false sum_v=2
+E6 erasure_gate_mixed_ser_rc with_gate=true sum_v=1
+E7 missing_anchor_escalation rounds=20 deadlocks=0 oversells=0 escalations=153
+E8 unified_gtbl_prelock_member_slot total=320 conc=16 deadlocks=0 wrong_counters=0
+Dropped isolated DB: axiom_test_d1_probe_64c31bc5

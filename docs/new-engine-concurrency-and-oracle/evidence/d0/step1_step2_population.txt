@@ -1,0 +1,41 @@
+# Step 1 & Step 2 Static Population Census (origin/main 8940475b)
+
+## SqlPlanOp count vs PlanOpTag count
+SqlPlanOp: 56
+PlanOpTag: 56
+
+## Ontology AST variant counts from src/ontology/pkg.generated.mbti
+TransitionStmt: 6 -> ['Skip', 'Refuse', 'Patch', 'Delete', 'Branch', 'KeyOrBornBranch']
+DerivedDef: 5 -> ['SameRowScalar', 'GroupAggregate', 'Extremum', 'Lookup', 'KeyedProjection']
+AggOp: 6 -> ['Count', 'Sum', 'Average', 'WeightedSum', 'Any', 'Every']
+ExtremumKind: 2 -> ['Latest', 'Earliest']
+ProjectionReducer: 2 -> ['Count', 'Sum']
+MatchSpec: 6 -> ['MatchBorn', 'MatchKeyOrBorn', 'MatchConst', 'MatchSelf', 'MatchUpFk', 'MatchByColEq']
+PolicyExpr: 11 -> ['AllowAll', 'DenyAll', 'Predicate', 'Has', 'IsLive', 'IsLiveEntity', 'OnlyBy', 'OnlyToExclude', 'And', 'Or', 'Not']
+PolicyMode: 4 -> ['Allow', 'OnlyBy', 'OnlyToExclude', 'CountOnly']
+OutcomeSpec: 4 -> ['Unit', 'CreatedIds', 'UpdatedVersion', 'Projected']
+Expr: 25 -> ['LitInt', 'LitDecimal', 'LitString', 'LitBool', 'LitNull', 'TargetCol', 'CauseCol', 'EntityCol', 'JoinCol', 'Param', 'ArgField', 'TargetPk', 'TargetVersion', 'CausePk', 'CallerId', 'NowMs', 'Unary', 'Binary', 'IfElse', 'VisibleOr', 'RoundDiv', 'JsonObject', 'InParam', 'NotInParam', 'StartsWith']
+BinaryOp: 16 -> ['Add', 'Sub', 'Mul', 'Div', 'Mod', 'Eq', 'Neq', 'Lt', 'Lte', 'Gt', 'Gte', 'And', 'Or', 'Min', 'Max', 'Coalesce']
+UnaryOp: 6 -> ['Not', 'Neg', 'IsNull', 'IsNotNull', 'Abs', 'Substring']
+QueryAggOp: 6 -> ['CountAll', 'CountCol', 'Sum', 'Min', 'Max', 'Avg']
+QueryRelFilter: 2 -> ['RelExists', 'RelCountCmp']
+
+## IsolationLevel::Serializable / required_scc_gates assertions in src/plan & src/engine tests
+      88
+src/engine/booking_vertical_slice_test.mbt:1
+src/engine/def_c29_regression_test.mbt:3
+src/engine/def_c37_regression_test.mbt:2
+src/engine/engine_core_pg_test.mbt:1
+src/engine/hardening_b06_test.mbt:14
+src/engine/m02_s22_kp_lookup_r05_test.mbt:3
+src/engine/m03_s32_causal_root_receipt_external_process_test.mbt:1
+src/engine/m05_s51_c1_c6_deep_water_test.mbt:2
+src/engine/phase3_f06_f07_pg_test.mbt:2
+src/engine/phase3_r2_b01_b02_deadlock_test.mbt:3
+src/engine/stratified_scenarios_76_112_test.mbt:1
+src/plan/hardening_a01_a06_test.mbt:9
+src/plan/phase3_f02_test.mbt:4
+src/plan/phase3_f06_test.mbt:1
+src/plan/phase3_r2_a01_a05_b01_b02_test.mbt:8
+src/plan/phase5_r4_blk_01_test.mbt:1
+src/plan/plan_test.mbt:32

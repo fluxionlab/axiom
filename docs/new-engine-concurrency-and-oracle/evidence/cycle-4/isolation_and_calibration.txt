@@ -1,0 +1,31 @@
+=== Isolation & Hygiene Audit ===
+ref_test @sql_compiler hits: 1
+slice_test @sql_compiler non-PlanOpTag hits:
+0
+m02_s2 #skip hits: 0
+m02_s2 raw json hits: 0
+m02_s2 non-priv struct/enum hits:
+0
+
+=== Explicit m02_s2_* Native Run ===
+./_build/native/debug/test/engine/engine.blackbox_test.exe m02_s2_oracle_slice_test.mbt:0-1/m02_s2_oracle_slice_test.mbt:1-2
+M02-S2 10-seed op_tag_counts: modeA=40 modeB=10 modeC_birth=129 modeC_upd=61 modeC_del=12 modeD=56 mixed_seg_both=9 read_sel=600 read_grp=300
+[fluxionlab/axiom] test engine/m02_s2_oracle_slice_test.mbt:1506 ("m02_s2_01_referee_fault_injection_qualification: all 4 equality checks reject targeted faults and pass when restored") ok
+[fluxionlab/axiom] test engine/m02_s2_oracle_slice_test.mbt:1872 ("m02_s2_02_10_seed_full_path_calibration_slice_pg: 10 seeds x full write/read paths 4-way equality & op tag coverage") ok
+Total tests: 2, passed: 2, failed: 0.
+
+=== Explicit m02_s2_* JS Run ===
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/engine/engine.blackbox_test.js m02_s2_oracle_slice_test.mbt:0-1/m02_s2_oracle_slice_test.mbt:1-2
+M02-S2 10-seed op_tag_counts: modeA=40 modeB=10 modeC_birth=129 modeC_upd=61 modeC_del=12 modeD=56 mixed_seg_both=9 read_sel=600 read_grp=300
+[fluxionlab/axiom] test engine/m02_s2_oracle_slice_test.mbt:1506 ("m02_s2_01_referee_fault_injection_qualification: all 4 equality checks reject targeted faults and pass when restored") ok
+[fluxionlab/axiom] test engine/m02_s2_oracle_slice_test.mbt:1872 ("m02_s2_02_10_seed_full_path_calibration_slice_pg: 10 seeds x full write/read paths 4-way equality & op tag coverage") ok
+Total tests: 2, passed: 2, failed: 0.
+
+=== Code-Only Isolation Check (excluding comments) ===
+CODE_ONLY_SQL_COMPILER_REFS_IN_REF_TEST=0
+7:/// - Zero calls to any `@sql_compiler` compilation function (never imports or calls SQL codegen).
+=== Calibration & Adjudication Summary ===
+During 10-seed calibration against real PostgreSQL 18.7 (`native` + `js`), 3 specification alignments were verified and resolved on the reference-evaluator side (0 engine `#63` semantic divergences found across the 10-seed slice):
+1. Joined-entity `OnlyBy` capability scoping (`src/sql_compiler/query_sql.mbt:2735-2746,2868-2874,2948-2958`): root query `onlyby_param_map` does NOT ambiently grant `OnlyBy` capability on joined or `rel_filter` target entities (`strict_onlyby_map=true` with empty map -> `TriUnknown` fail-closed). Aligned oracle `RefEvalCtx` for joined/rel-filter entities.
+2. Rule 6 occurrence-level `_reached_cause` audit rows (`src/sql_compiler/dml_sql.mbt:648`, `src/engine/set_pushdown.mbt:1691`): transitions declaring `transition_tag` + `reached_state` emit `_Change_(col_name="_reached_cause", old_val=NULL, new_val=rstate)` per reaching occurrence (including idempotent re-reaches in the same dispatch). Aligned oracle Rule 6 audit emission.
+3. Layered `_version` & `OutcomeSpec::UpdatedVersion` referee contract (`D-10`, approved by coordinator): exact `_version` equality on untouched rows (`actual == prev`) and non-IVM direct-write rows (`1L` on birth, `+1L` per modified layer); strict monotonicity + physical-op upper bound (`prev + direct_write_layers + host_ivm_refresh_ops + lookup_anchor_hits`) on IVM/LookupTargetAnchor/Extremum-refreshed rows; exact `OutcomeSpec::UpdatedVersion(entity)` equality against `0L` (when oracle-derived `touched_live_ids` is empty, `#70`) or `max(db[id]._version for id in touched_live_ids)`.

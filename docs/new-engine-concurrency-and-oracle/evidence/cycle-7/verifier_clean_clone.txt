@@ -1,0 +1,38 @@
+# Cycle 7 Independent Clean-Clone Re-Verification Report (`12cdd1b7`, `M-03-S1` Rework)
+
+- **Commit verified**: `12cdd1b7fcf7a3ffe87e53bdfb756c04ac89b22b` (parent `c01d4570`, diff strictly limited to `src/plan/concurrency_plan.mbt` and `src/plan/m03_s1_concurrency_plan_test.mbt`)
+- **Clean isolated worktree**: `/tmp/axiom-verify-c7-12cdd1b7` (created via `git worktree add --detach`, prepared via `bash scripts/ensure-deps.sh /tmp/axiom-verify-c7-12cdd1b7`, removed & pruned after verification: `CLEAN_WORKTREE_REMOVED=OK`)
+- **Design diff vs `approved-d1`**: Unchanged since `c=6` (only previously verified `c=1..6` state/milestone/risk updates + `D-10` + `D-11`). Zero Fixed Constraint 6 violations.
+
+## 1. Static, Architecture & Dual-Target Automated Gates (All PASS on `12cdd1b7`)
+
+- `moon fmt --check`: exit `0`
+- `moon info --target native` vs `--target js`: `MBTI_PARITY=OK (native=31, js=31)`, `git diff --exit-code -- 'src/**/pkg.generated.mbti'` = `0`
+- `moon check --deny-warn --target native`: exit `0`
+- `moon check --deny-warn --target js`: exit `0`
+- `moon check --deny-warn --target wasm-gc ./src/ontology ./src/plan ./src/sql_compiler`: exit `0`
+- `moon test --target wasm-gc ./src/ontology ./src/plan ./src/sql_compiler`: exit `0` (`176/176 passed, 0 failed`)
+- `bash scripts/must-not-compile.sh`: exit `0` (`27 lines are refused as marked, and no other`; `all 4 internal packages (kernel, text, digest, calendar) are blocked from external module import`)
+- `python3 scripts/every-bound-is-needed.py`: exit `0` (`frozen_v2=21/21 zero-diff+zero-untracked, shared_infra=3/3 locked, driver_core_allowlist=OK, text_json_allowlist=OK, new_public_pkgs=4, bounds_verified=5, sql_plan_op_bijection=active(OK)`)
+- `#skip` scan across `src/ontology src/plan src/sql_compiler src/engine`: `SKIP_CNT=0`
+- Entity-level `prelock_sources.contains(` code call sites in `src/plan/concurrency_plan.mbt`: `PRELOCK_CONTAINS_CODE=0` (all 8 call sites eliminated; only 1 comment remains)
+- `moon test --target native ./src/ontology ./src/plan ./src/sql_compiler ./src/engine`: exit `0` (`404/404 passed, 0 failed`; `book_one` `0/600`, `post_ledger_entry` hot `3/600` / distinct `0/600`, `M02-S3` 100 seeds `2666` steps all paths > 0)
+- `NODE_PATH="$PWD/node_modules" moon test --target js ./src/ontology ./src/plan ./src/sql_compiler ./src/engine`: exit `0` (`404/404 passed, 0 failed`; `book_one` `0/600`, `post_ledger_entry` hot `4/600` / distinct `0/600`, `M02-S3` 100 seeds `2666` steps all paths > 0)
+- Untracked draft `docs/architecture/new-engine-refactor-paradigm-audit.md`: intact (`Dec 25 16:38`, 42,248 bytes, not staged/committed/deleted).
+
+## 2. Independent Pre-Fix Red -> Post-Fix Green Proof & Locked Item Check
+
+- **Independent Pre-Fix Red on `c01d4570`** (temporary detached worktree `/tmp/axiom-verify-c7-prefix` with `12cdd1b7`'s `src/plan/m03_s1_concurrency_plan_test.mbt` overlaid on unmodified `c01d4570`, removed immediately after):
+  - `moon test --target wasm-gc ./src/plan -F '*m03_s1_08*'`: FAILED as expected (`exit=2`, `m03_s1_concurrency_plan_test.mbt:1740 FAILED: false is not true`)
+  - `moon test --target wasm-gc ./src/plan -F '*m03_s1_09*'`: FAILED as expected (`exit=2`, `m03_s1_concurrency_plan_test.mbt:2246 FAILED: true is not false`)
+- **Post-Fix Green on `12cdd1b7`**: Both `m03_s1_08` (all 4 `DEF-M03-S1-01` probes + dynamic Lookup + multi-action variants + contrast) and `m03_s1_09` (`DEF-M03-S1-02` `NoGate ==> !escalate_on_missing` + post-construction static invariant guard) PASS across `wasm-gc`, `native`, and `js`.
+- **Locked items preserved**: All 3 vertical slices match `c=6` verbatim (Booking 7/7 RC Shared, Payment Group 0 10/13 Ser + Group 1 Escrow 3/13 RC Shared, Deactivation Group 0 7/10 RC [5 Shared + 2 Exclusive, erasure_ok=true] + Group 1 ProfileNote+EP 3/10 Ser); all 32 C-class adjudicated assertions unchanged; `evidence/cycle-6/c_class_assertion_adjudication.md` top summary aligned to `32 处（29 行）`.
+
+## 3. Independent Adversarial Cross-Layer Probe (Handed Off as Mandatory `M-03-S2` Completion Condition)
+
+Executed an independent live PG 18 probe (`verify_c7_branch_partial_lookup_probe`, deleted before worktree removal) on `12cdd1b7`:
+- **Schema & Interaction**: `v7_lkp_t(code: Fact)` + `v7_lkp_h(tid: Registered String, note: Registered String, t_code: Lookup(tid -> v7_lkp_t.code))` with physical FK `fk_v7_h_tid`; interaction `repoint_or_note(hid, flag, new_tid, caller_tid)` with `caller_policy` reading `EntityCol(v7_lkp_t, Param("caller_tid"), "code")` and body `Branch(flag, Patch(h.tid = Param("new_tid")), Patch(h.note = "updated_note"))`.
+- **Observed on `12cdd1b7`**:
+  - Planner emits: `isolation=ReadCommitted, group=0, gate=Shared(20001), prelocks=[v7_lkp_h@0:FNKU, v7_lkp_t@1:FNKU]` (prelocking `new_tid` and `caller_tid`, NOT `h1`'s existing `t_old`).
+  - Runtime dispatch with `flag = false` (`else_branch` modifies only `h.note`, leaving `h.tid = t_old`) executes Mode C `SetUpdateWithChangeTag (cnt=1)` + `IvmLookupTargetAnchorTag (cnt=1)` + `IvmLookupRefreshTag (cnt=1)` and increments `t_old._version` from `2` to `3`!
+- **Root cause & Milestone assignment**: Mode C `src/engine/set_pushdown.mbt:1346-1357,4198` triggers `IvmLookupTargetAnchor` on ALL `touched_ids` whenever static `written_cols.contains(pointer_fk)` (even for rows taking a `Branch` or sibling action that did NOT change `pointer_fk`, unlike Mode D `dispatch.mbt:2310` which filters by per-row `u.1.contains(pointer_fk)`). Under `D-11`, `repoint_or_note` still executes under `Serializable` in `M-03-S1`; when `M-03-S2` removes `D-11` and enables live `ReadCommitted` + `UnifiedPrelockPhase`, this cross-layer mismatch would acquire an unprelocked row lock on `t_old` after `UnifiedPrelockPhase` (`40P01` deadlock). Therefore recorded as a **mandatory `M-03-S2` completion condition & PG 18 concurrency regression** (close either by filtering Mode C `IvmLookupTargetAnchor`/`IvmLookupRefresh` to rows whose `pointer_fk` actually changed / routing partial-branch & multi-action mutable `Lookup` updates to Mode D under `ReadCommitted`, OR by Fail-Closed demoting them to `Exclusive` in `concurrency_plan.mbt`).

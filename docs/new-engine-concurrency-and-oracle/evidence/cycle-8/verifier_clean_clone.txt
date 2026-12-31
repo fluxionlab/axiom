@@ -1,0 +1,64 @@
+# Cycle 8 Verifier Clean-Clone Verification & Adversarial Probe Report (`M-03-S2`)
+
+- **Verified commit**: `d885645e` (`feat(engine): M-03-S2 live ReadCommitted two-level _Gate_Group_ locks, unified G_tbl prelock, D-07.3 escalation, D-12 WAR fail-closed, and H-M03-S2-01 fix`)
+- **Clean isolated worktree**: `/tmp/axiom-verify-c8-d885645e` (removed after verification: `CLEAN_WORKTREES_REMOVED=OK`)
+- **Baseline comparison worktree**: `/tmp/axiom-verify-c8-12cdd1b7` (removed after verification: `CLEAN_WORKTREES_REMOVED=OK`)
+- **Verdict**: **`不接受`** (1 blocking implementation defect `DEF-M03-S2-01` reproduced on clean clone `d885645e`; baseline `12cdd1b7` passes the exact same test)
+
+## 1. Design Diff Check (`diff approved-d1`)
+
+- Ran `node prompt/skill/cycle.mjs docs/new-engine-concurrency-and-oracle diff approved-d1`.
+- Changes since `c=7`: added local decision `D-12` (fail-closed `Serializable` for conflict groups containing `has_cross_table_war_cycle == true`, plus runtime `ReadCommitted` Mode A defense-in-depth guard). Purely tightens Fail-Closed; zero violation of Fixed Constraint 6 frozen items.
+
+## 2. Clean-Clone Static, `wasm-gc`, Architecture Gates & Dual-Target 4-Pkg Suite (`d885645e`)
+
+- `moon fmt --check`: PASS (`exit=0`)
+- `moon info --target native` vs `moon info --target js`: `MBTI_PARITY=OK (native=31, js=31)`, `git diff --exit-code -- 'src/**/pkg.generated.mbti'` PASS (`exit=0`)
+- `moon check --deny-warn --target native` & `--target js`: PASS (`exit=0`)
+- `moon check --deny-warn --target wasm-gc ./src/ontology ./src/plan ./src/sql_compiler`: PASS (`exit=0`)
+- `moon test --target wasm-gc ./src/ontology ./src/plan ./src/sql_compiler`: PASS (`178/178 passed, 0 failed`)
+- `bash scripts/must-not-compile.sh`: PASS (`27 lines are refused as marked`, all 4 internal packages blocked)
+- `python3 scripts/every-bound-is-needed.py`: PASS (`frozen_v2=21/21 zero-diff+zero-untracked, shared_infra=3/3 locked, driver_core_allowlist=OK, text_json_allowlist=OK, new_public_pkgs=4, bounds_verified=5, sql_plan_op_bijection=active(OK)`)
+- `#skip` scan: `SKIP_CNT=0`
+- `moon test --target native ./src/ontology ./src/plan ./src/sql_compiler ./src/engine`: PASS (`416/416 passed, 0 failed`)
+  - `M-01`: `book_one` 16x600 `held=100 declined=500 retry_ex=0 deadlocks=0`; `post_ledger_entry` hot-account 16x600 `ok=600 failed=0 (hist=[600,0,0,0,0,0,0,0])`, distinct-accounts `ok=600 failed=0`
+  - `M-02`: 100-seed diff oracle `seeds=100 steps=2666 modeA=80 modeB=100 modeC_birth=971 modeC_upd=545 modeC_del=263 modeD=1197 mixed_seg_both=131 read_sel=2346 read_grp=981`
+- `NODE_PATH="$PWD/node_modules" moon test --target js ./src/ontology ./src/plan ./src/sql_compiler ./src/engine`: PASS (`416/416 passed, 0 failed`, combined native+js wall time `2m48s`)
+- Independent `D-12` pre-fix red proof on `12cdd1b7`: `m03_s2_d12_war_cycle_fail_closed_serializable` FAILED red (`ReadCommitted != Serializable`, `exit=2`), PASS green on `d885645e`.
+- C-class engine test adjudication (`evidence/cycle-8/c_class_engine_adjudication.md`): all 3 edits (`def_c23_regression_test.mbt`, `phase3_f06_f07_pg_test.mbt`, `hardening_c06_c07_test.mbt`) independently verified via `git show d885645e`; all 32 previously locked `c=6`/`c=7` C-class assertions untouched.
+
+## 3. Independent Adversarial Probes & Blocking Defect Reproduction (`DEF-M03-S2-01`)
+
+### Probe 1 & Probe 2 (SameRowScalar reading Lookup under Mode D)
+- `c8_probe_mode_d_lookup_silent_corruption` (Mode D `SameRowScalar(bonus + t_val)` on `Branch(flag=false)` and `caller_policy` reading unrelated `t_other`): PASSED (`mode_d=true ok=true`, because `SameRowScalar` evaluates `t_val` with `same_row_only=true` reading stored `t_val` from `s0`).
+
+### Probe 3 (Mode D `GroupAggregate` over `Lookup` column under `ReadCommitted + Shared` -> **SILENT DATA CORRUPTION**)
+- Schema:
+  - `c8p3_tgt(id, val: fact_int)` — root anchor
+  - `c8p3_parent(id, label: fact_string, max_tval: GroupAggregate(source=c8p3_child, group_by_fks=[pid], agg=Sum(c_tval)))` — root anchor
+  - `c8p3_child(id, pid -> c8p3_parent.id, tid: registered_string -> c8p3_tgt.id, t_val: Lookup(tid -> c8p3_tgt.val))`
+  - Interaction `repoint_child(cid, new_tid)`: `Patch(tid = Param("new_tid"))` on `MatchByColEq(id = Param("cid"))`.
+- Plan output: `repoint_child` compiles to `ReadCommitted` + `GroupGateMode::Shared` + `prelocks=2` (`c8p3_parent` via `ChildFkReverseLookup`, `c8p3_tgt` via `Param("new_tid")`).
+- Seed state: `t_100(100)`, `t_200(200)`, `t_300(300)`; `p1`; `c1(pid=p1, tid=t_100)`, `c2(pid=p1, tid=t_300)`. Initial `p1.max_tval = 400`.
+- Action: `dispatch("repoint_child", cid="c1", new_tid="t_200")`. Expected `p1.max_tval = 200 + 300 = 500` (delta `+100`).
+- **Observed on `d885645e` (clean clone)**:
+  ```text
+  PROBE3 plan: rc=true shared=true prelocks=2
+  PROBE3 before repoint: sum_tval_is_400=true
+  PROBE3 after repoint: mode_d=true sum_tval_is_500=false sum_tval_is_200=false
+  FAILED: `Some(Int(600)) != Some(Int(500))`
+  ```
+  Exit code `2` — **silent data corruption** (`600` instead of `500`!).
+- **Observed on pre-step baseline `12cdd1b7`**:
+  ```text
+  PROBE3 plan: rc=true shared=true prelocks=2
+  PROBE3 before repoint: sum_tval_is_400=true
+  PROBE3 after repoint: mode_d=true sum_tval_is_500=true sum_tval_is_200=false
+  Total tests: 1, passed: 1, failed: 0.
+  ```
+  Exit code `0` — proves 100% regression introduced by `d885645e` (`src/engine/set_pushdown.mbt:6937-6969`).
+- **Root cause**: `compute_fold_entity_scopes` (`src/engine/set_pushdown.mbt:6937-6969`) sets `tgt_scoped = true` solely because `prelocked_pks_by_ent` contains `target_entity` (`["t_200"]`), omitting `c1`'s pre-existing `tid = "t_100"` (and sibling `c2`'s `"t_300"`) from `s0`. Mode D delta computation calls `eval_cell_on_state(s0, "c8p3_child", "c1", "t_val")` -> `eval_derived_def_on_state(Lookup)` -> `"t_100"` missing from `s0` -> returns `Null` (`0`), computing delta `200 - 0 = +200` (`400 + 200 = 600`).
+- **Related same-class check**:
+  1. Same mechanism also corrupts `GroupAggregate(Average/Any/Every)` and `Extremum` reading a `Lookup` column, as well as any Mode D `Patch`/`GateDecl` evaluating `eval_cell_on_state` on a `Lookup` column whose current `pointer_fk` target is not in `prelocked_pks_by_ent`.
+  2. Fixing this MUST preserve `D-08.3` / `D-08.6` lock discipline: under `ReadCommitted + Shared`, Mode D MUST NOT acquire `FOR NO KEY UPDATE` row locks on unprelocked `target_entity` root anchor rows (or full-table `target_entity`) after `UnifiedPrelockPhase`, as that would violate anchor-lock ordering and risk `40P01` deadlocks.
+  3. Sibling bug in the same block (`src/engine/set_pushdown.mbt:6952`): `if pmap.contains(cr.entity) { host_scoped = true } else if scope_written_ents.contains(target_entity) { ... }` skips `fk_col = ANY(tgt_pks)` reverse-lookup host loading if `cr.entity` happens to be present in `pmap`.

@@ -1,0 +1,138 @@
+=== BOOKING VERTICAL SLICE ===
+CompiledPlan Listing
+entities: 3
+derived_columns: 1
+cascade_max_layers: 2
+synthesized_indexes: 9
+conflict_groups: 1
+  group 0: whole_rc=true, single_anchor_tree=false, gate_id=20001, blocking_sys=false, erasure_ok=true, anchors=[bk_member,bk_slot], fail_closed=none
+interactions: 7
+  interaction register_member: isolation=ReadCommitted, group=0, gate=Shared(20001), prelocks=[], step2_proto=true, max_layers=2, checks=1, scc_gates=0
+  interaction suspend_member: isolation=ReadCommitted, group=0, gate=Shared(20001), prelocks=[], step2_proto=true, max_layers=2, checks=1, scc_gates=0
+  interaction create_slot: isolation=ReadCommitted, group=0, gate=Shared(20001), prelocks=[bk_member@0:FNKU], step2_proto=true, max_layers=2, checks=1, scc_gates=1
+  interaction book_one: isolation=ReadCommitted, group=0, gate=Shared(20001), prelocks=[bk_member@0:FNKU,bk_slot@2:FNKU], step2_proto=true, max_layers=2, checks=2, scc_gates=1
+  interaction book_batch: isolation=ReadCommitted, group=0, gate=Shared(20001), prelocks=[bk_member@0:FNKU,bk_slot@2:FNKU], step2_proto=true, max_layers=2, checks=2, scc_gates=1
+  interaction close_slot: isolation=ReadCommitted, group=0, gate=Shared(20001), prelocks=[bk_member@0:FNKU,bk_slot@2:FNKU], step2_proto=true, max_layers=2, checks=2, scc_gates=1
+  interaction close_slot_strict: isolation=ReadCommitted, group=0, gate=Shared(20001), prelocks=[bk_member@0:FNKU,bk_slot@2:FNKU], step2_proto=true, max_layers=2, checks=2, scc_gates=1
+[sensitivity_unmarked] bk_member.name: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] bk_member.state: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] bk_slot.owner_id: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] bk_slot.title: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] bk_slot.cap: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] bk_slot.state: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] bk_slot.taken: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] bk_booking.slot_id: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] bk_booking.guest_id: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] bk_booking.state: public (opt-in sensitivity unmarked)
+[fold_order] layer_0: ordered fold group 1 decls (ties broken by canonical primary key)
+
+=== PAYMENT VERTICAL SLICE ===
+CompiledPlan Listing
+entities: 11
+derived_columns: 3
+cascade_max_layers: 7
+synthesized_indexes: 31
+conflict_groups: 2
+  group 0: whole_rc=false, single_anchor_tree=false, gate_id=none, blocking_sys=true, erasure_ok=true, anchors=[pay_order], fail_closed=blocking_serializable_system_entry
+  group 1: whole_rc=true, single_anchor_tree=true, gate_id=20001, blocking_sys=false, erasure_ok=true, anchors=[pay_escrow_account], fail_closed=none
+interactions: 13
+  interaction place_order: isolation=Serializable, group=0, gate=NoGate, prelocks=[], step2_proto=false, max_layers=7, checks=1, scc_gates=1
+  interaction on_pay_succeeded: isolation=Serializable, group=0, gate=NoGate, prelocks=[], step2_proto=false, max_layers=7, checks=7, scc_gates=1
+  interaction on_pay_failed: isolation=Serializable, group=0, gate=NoGate, prelocks=[], step2_proto=false, max_layers=7, checks=1, scc_gates=1
+  interaction retry_payment: isolation=Serializable, group=0, gate=NoGate, prelocks=[], step2_proto=false, max_layers=7, checks=1, scc_gates=1
+  interaction on_pay_late_success: isolation=Serializable, group=0, gate=NoGate, prelocks=[], step2_proto=false, max_layers=7, checks=1, scc_gates=1
+  interaction on_refund_succeeded: isolation=Serializable, group=0, gate=NoGate, prelocks=[], step2_proto=false, max_layers=7, checks=1, scc_gates=1
+  interaction request_partial_refund: isolation=Serializable, group=0, gate=NoGate, prelocks=[], step2_proto=false, max_layers=7, checks=3, scc_gates=1
+  interaction request_wire_disbursement: isolation=Serializable, group=0, gate=NoGate, prelocks=[], step2_proto=false, max_layers=7, checks=1, scc_gates=1
+  interaction on_wire_disbursed: isolation=Serializable, group=0, gate=NoGate, prelocks=[], step2_proto=false, max_layers=7, checks=1, scc_gates=1
+  interaction record_receipt: isolation=Serializable, group=0, gate=NoGate, prelocks=[], step2_proto=false, max_layers=7, checks=1, scc_gates=0
+  interaction open_escrow_account: isolation=ReadCommitted, group=1, gate=Shared(20001), prelocks=[], step2_proto=true, max_layers=7, checks=1, scc_gates=0
+  interaction post_ledger_entry: isolation=ReadCommitted, group=1, gate=Shared(20001), prelocks=[pay_escrow_account@1:FNKU], step2_proto=true, max_layers=7, checks=1, scc_gates=0
+  interaction post_ledger_batch: isolation=ReadCommitted, group=1, gate=Shared(20001), prelocks=[pay_escrow_account@1:FNKU], step2_proto=true, max_layers=7, checks=1, scc_gates=0
+[sensitivity_unmarked] pay_order.customer_id: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] pay_order.amount: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] pay_order.state: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] pay_order.remind_due_ms: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] pay_order.expire_due_ms: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] pay_order.refund_target: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] pay_order.refunded_sum: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] pay_receipt.order_id: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] pay_receipt.paid_seq: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] pay_receipt.paid_amt: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] pay_receipt.state: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] pay_refund_alloc.order_id: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] pay_refund_alloc.receipt_id: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] pay_refund_alloc.alloc_amt: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] pay_escrow_account.owner_id: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] pay_escrow_account.balance: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] pay_escrow_account.entry_count: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] pay_ledger_entry.account_id: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] pay_ledger_entry.entry_seq: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] pay_ledger_entry.signed_delta: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] pay_ledger_entry.balance_after: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] pay_line_item.order_id: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] pay_line_item.state: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] pay_inventory_hold.line_item_id: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] pay_inventory_hold.state: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] pay_fulfillment_task.hold_id: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] pay_fulfillment_task.state: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] pay_shipment_leg.task_id: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] pay_shipment_leg.state: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] pay_settlement_slice.order_id: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] pay_settlement_slice.leg_id: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] pay_settlement_slice.slice_amt: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] pay_settlement_slice.state: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] pay_commission_record.slice_id: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] pay_commission_record.state: public (opt-in sensitivity unmarked)
+[fold_order] layer_2: ordered fold group 1 decls (ties broken by canonical primary key)
+[fold_order] layer_0: ordered fold group 1 decls (ties broken by canonical primary key)
+
+=== DEACTIVATION VERTICAL SLICE ===
+CompiledPlan Listing
+entities: 6
+derived_columns: 3
+cascade_max_layers: 5
+synthesized_indexes: 28
+conflict_groups: 2
+  group 0: whole_rc=true, single_anchor_tree=false, gate_id=20001, blocking_sys=false, erasure_ok=true, anchors=[deact_user], fail_closed=none
+  group 1: whole_rc=false, single_anchor_tree=true, gate_id=none, blocking_sys=true, erasure_ok=true, anchors=[deact_profile_note], fail_closed=blocking_serializable_system_entry
+interactions: 10
+  interaction register_user: isolation=ReadCommitted, group=0, gate=Shared(20001), prelocks=[], step2_proto=true, max_layers=5, checks=1, scc_gates=1
+  interaction deactivate_user: isolation=ReadCommitted, group=0, gate=Exclusive(20001), prelocks=[], step2_proto=true, max_layers=5, checks=5, scc_gates=2
+  interaction add_profile_note: isolation=Serializable, group=1, gate=NoGate, prelocks=[], step2_proto=false, max_layers=5, checks=1, scc_gates=0
+  interaction verify_profile_note: isolation=Serializable, group=1, gate=NoGate, prelocks=[], step2_proto=false, max_layers=5, checks=1, scc_gates=0
+  interaction reject_profile_note: isolation=Serializable, group=1, gate=NoGate, prelocks=[], step2_proto=false, max_layers=5, checks=1, scc_gates=0
+  interaction place_deal: isolation=ReadCommitted, group=0, gate=Shared(20001), prelocks=[deact_user@1:FNKU], step2_proto=true, max_layers=5, checks=1, scc_gates=1
+  interaction complete_deal: isolation=ReadCommitted, group=0, gate=Shared(20001), prelocks=[deact_user@1:FNKU], step2_proto=true, max_layers=5, checks=1, scc_gates=1
+  interaction open_storefront: isolation=ReadCommitted, group=0, gate=Shared(20001), prelocks=[deact_user@1:FNKU], step2_proto=true, max_layers=5, checks=1, scc_gates=0
+  interaction open_compliance_notice: isolation=ReadCommitted, group=0, gate=Shared(20001), prelocks=[deact_user@1:FNKU], step2_proto=true, max_layers=5, checks=1, scc_gates=0
+  interaction create_escrow_hold: isolation=ReadCommitted, group=0, gate=Exclusive(20001), prelocks=[], step2_proto=true, max_layers=5, checks=1, scc_gates=1
+[sensitivity_unmarked] deact_user.display_handle: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] deact_user.state: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] deact_user.active_buyer_deals: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] deact_user.active_seller_deals: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] deact_user.open_escrow_total: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] deact_profile_note.user_id: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] deact_profile_note.tag: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] deact_profile_note.state: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] deact_deal.buyer_id: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] deact_deal.seller_id: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] deact_deal.amount: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] deact_deal.cancel_side: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] deact_deal.state: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] deact_storefront.owner_id: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] deact_storefront.store_name: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] deact_storefront.state: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] deact_compliance_notice.store_id: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] deact_compliance_notice.state: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] deact_escrow_hold.buyer_id: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] deact_escrow_hold.notice_id: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] deact_escrow_hold.deal_id: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] deact_escrow_hold.auto_archive: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] deact_escrow_hold.release_reason: public (opt-in sensitivity unmarked)
+[sensitivity_unmarked] deact_escrow_hold.state: public (opt-in sensitivity unmarked)
+[unequal_depth_convergence] deactivate_user:deact_escrow_hold: target entity reached at distinct layers 1 and 2
+[unequal_depth_convergence] deactivate_user:deact_escrow_hold: target entity reached at distinct layers 1 and 3
+[unequal_depth_convergence] deactivate_user:deact_escrow_hold: target entity reached at distinct layers 1 and 4
+
+Total tests: 1, passed: 1, failed: 0.

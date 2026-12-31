@@ -1,0 +1,125 @@
+=== 1. Check zero inline compile_policy_sql in src/engine ===
+NONE (0 matches)
+=== 2. Check all compile_policy_expr_sql references in src/sql_compiler & src/engine ===
+src/engine/m02_s1_policy_3vl_test.mbt:7:///    `CASE` paths + `OutcomeSpec::Projected`) unified via `@sql_compiler.compile_policy_expr_sql`.
+src/engine/m02_s1_policy_3vl_test.mbt:402:async test "m02_s1_02_write_caller_policy_and_projected_not_onlyby_3vl_fail_closed: PG 18 dispatch unified compile_policy_expr_sql" {
+src/sql_compiler/query_sql.mbt:1997:pub fn compile_policy_expr_sql(
+src/sql_compiler/query_sql.mbt:2032:      let sa = compile_policy_expr_sql(
+src/sql_compiler/query_sql.mbt:2044:      let sb = compile_policy_expr_sql(
+src/sql_compiler/query_sql.mbt:2059:      let sa = compile_policy_expr_sql(
+src/sql_compiler/query_sql.mbt:2071:      let sb = compile_policy_expr_sql(
+src/sql_compiler/query_sql.mbt:2086:      let si = compile_policy_expr_sql(
+src/sql_compiler/query_sql.mbt:2102:      let inner = compile_policy_expr_sql(
+src/sql_compiler/query_sql.mbt:2191:            compile_policy_expr_sql(
+src/sql_compiler/query_sql.mbt:2204:        let by_eq = compile_policy_expr_sql(
+src/sql_compiler/query_sql.mbt:2217:          let extra = compile_policy_expr_sql(
+src/sql_compiler/query_sql.mbt:2231:        let ex = compile_policy_expr_sql(
+src/sql_compiler/query_sql.mbt:2246:            compile_policy_expr_sql(
+src/sql_compiler/query_sql.mbt:2424:        let ex = compile_policy_expr_sql(
+src/sql_compiler/query_sql.mbt:2514:              compile_policy_expr_sql(
+src/sql_compiler/query_sql.mbt:2527:          let by_eq = compile_policy_expr_sql(
+src/sql_compiler/query_sql.mbt:2540:            let extra = compile_policy_expr_sql(
+src/sql_compiler/m02_s1_policy_expr_sql_test.mbt:2:/// Unit tests for `@sql_compiler.compile_policy_expr_sql` (`M-02-S1`, `D-04`, `N-01`):
+src/sql_compiler/m02_s1_policy_expr_sql_test.mbt:7:test "m02_s1_sql: compile_policy_expr_sql compiles OnlyBy and Not(OnlyBy) with Kleene 3VL semantics" {
+src/sql_compiler/m02_s1_policy_expr_sql_test.mbt:9:  let onlyby_bound = @sql_compiler.compile_policy_expr_sql(
+src/sql_compiler/m02_s1_policy_expr_sql_test.mbt:16:  let not_onlyby_bound = @sql_compiler.compile_policy_expr_sql(
+src/sql_compiler/m02_s1_policy_expr_sql_test.mbt:23:  let onlyby_missing = @sql_compiler.compile_policy_expr_sql(
+src/sql_compiler/m02_s1_policy_expr_sql_test.mbt:29:  let not_onlyby_missing = @sql_compiler.compile_policy_expr_sql(
+src/sql_compiler/m02_s1_policy_expr_sql_test.mbt:36:  let onlyby_unmapped = @sql_compiler.compile_policy_expr_sql(
+src/sql_compiler/m02_s1_policy_expr_sql_test.mbt:45:  let onlyby_alias = @sql_compiler.compile_policy_expr_sql(
+src/sql_compiler/m02_s1_policy_expr_sql_test.mbt:54:  let write_has_bound = @sql_compiler.compile_policy_expr_sql(
+src/sql_compiler/m02_s1_policy_expr_sql_test.mbt:68:  let write_has_missing = @sql_compiler.compile_policy_expr_sql(
+src/sql_compiler/m02_s1_policy_expr_sql_test.mbt:83:  let live_sql = @sql_compiler.compile_policy_expr_sql(
+src/sql_compiler/m02_s1_policy_expr_sql_test.mbt:98:    @sql_compiler.compile_policy_expr_sql(@ontology.PolicyExpr::AllowAll),
+src/sql_compiler/m02_s1_policy_expr_sql_test.mbt:102:    @sql_compiler.compile_policy_expr_sql(@ontology.PolicyExpr::DenyAll),
+src/sql_compiler/m02_s1_policy_expr_sql_test.mbt:106:    @sql_compiler.compile_policy_expr_sql(@ontology.PolicyExpr::OnlyToExclude),
+src/sql_compiler/pkg.generated.mbti:174:pub fn compile_policy_expr_sql(@ontology.PolicyExpr, table_alias? : String, col_types? : Map[@ontology.ColRef, @ontology.ColumnValueType], param_slots? : Map[String, String], join_chains? : Map[String, Array[String]], join_entities? : Map[String, String], fk_targets? : Map[@ontology.ColRef, String], subject_entities? : ReadOnlyArray[String], onlyby_param_map? : Map[String, String], strict_onlyby_map? : Bool) -> String
+src/engine/dispatch.mbt:5863:    let policy_sql = @sql_compiler.compile_policy_expr_sql(
+src/engine/dispatch.mbt:5891:      let g_sql = @sql_compiler.compile_policy_expr_sql(
+src/engine/set_pushdown.mbt:513:/// `self.slots` directly into `@sql_compiler.compile_policy_expr_sql` /
+src/engine/set_pushdown.mbt:516:/// `@sql_compiler.compile_policy_expr_sql` emits Kleene 3VL `NULL::boolean` (fail-closed
+=== 3. Check PolicyExpr::OnlyBy compilation in src/sql_compiler/query_sql.mbt ===
+339:    @ontology.PolicyExpr::OnlyBy(col~) =>
+340-      match onlyby_param_map.get(col) {
+341-        Some(pname) => {
+342-          let _ = alloc.alloc_user_param(pname)
+343-        }
+344-        None => if !strict_onlyby_map { let _ = alloc.alloc_user_param(col) }
+345-      }
+346-    @ontology.PolicyExpr::Has(predicate~, ..) =>
+347-      alloc_policy_slots(
+348-        alloc,
+349-        predicate,
+350-        onlyby_param_map~,
+351-        strict_onlyby_map~,
+352-      )
+353-    @ontology.PolicyExpr::IsLive(subject_expr~, ..)
+354-    | @ontology.PolicyExpr::IsLiveEntity(subject_expr~, ..) =>
+355-      alloc_expr_slots(alloc, subject_expr)
+--
+2016:    @ontology.PolicyExpr::OnlyBy(col~) => {
+2017-      let resolved_param : String? = match onlyby_param_map.get(col) {
+2018-        Some(p) => Some(p)
+2019-        None => if strict_onlyby_map { None } else { Some(col) }
+2020-      }
+2021-      match resolved_param {
+2022-        Some(pname) =>
+2023-          match param_slots.get(pname) {
+2024-            Some(slot) => "(\{qual_col(table_alias, col)} = \{slot})"
+2025-            None => "NULL::boolean"
+2026-          }
+2027-        None => "NULL::boolean"
+2028-      }
+2029-    }
+2030-    @ontology.PolicyExpr::OnlyToExclude => "FALSE"
+2031-    @ontology.PolicyExpr::And(a, b) => {
+2032-      let sa = compile_policy_expr_sql(
+=== 4. Check executed_op_tag_counts in src/engine ===
+src/engine/types.mbt:540:  priv executed_op_tag_counts_map : Map[@sql_compiler.PlanOpTag, Int32]
+src/engine/types.mbt:658:    executed_op_tag_counts_map: Map([]),
+src/engine/types.mbt:778:  let cur = self.executed_op_tag_counts_map.get(tag).unwrap_or(0)
+src/engine/types.mbt:779:  self.executed_op_tag_counts_map[tag] = cur + 1
+src/engine/types.mbt:786:  self.executed_op_tag_counts_map.clear()
+src/engine/types.mbt:796:  for tag, count in self.executed_op_tag_counts_map {
+src/engine/types.mbt:809:pub fn Engine::executed_op_tag_counts(
+src/engine/types.mbt:813:  for tag, count in self.executed_op_tag_counts_map {
+src/engine/m02_s1_op_tag_counts_test.mbt:3:/// verifies `Engine::executed_op_tag_counts()` deterministic ordering, exact execution
+src/engine/m02_s1_op_tag_counts_test.mbt:26:async test "m02_s1_03_executed_op_tag_counts_and_reset: deterministic counts, accumulation, parity with executed_op_tags, and reset" {
+src/engine/m02_s1_op_tag_counts_test.mbt:119:    assert_eq(eng.executed_op_tag_counts().length(), 0)
+src/engine/m02_s1_op_tag_counts_test.mbt:145:    let counts1 = eng.executed_op_tag_counts()
+src/engine/m02_s1_op_tag_counts_test.mbt:189:    let counts2 = eng.executed_op_tag_counts()
+src/engine/m02_s1_op_tag_counts_test.mbt:203:    // Reset clears both executed_op_tags() and executed_op_tag_counts()
+src/engine/m02_s1_op_tag_counts_test.mbt:205:    assert_eq(eng.executed_op_tag_counts().length(), 0)
+src/engine/m02_s1_op_tag_counts_test.mbt:210:    let counts3 = eng.executed_op_tag_counts()
+src/engine/pkg.generated.mbti:121:pub fn Engine::executed_op_tag_counts(Self) -> ReadOnlyArray[(@sql_compiler.PlanOpTag, Int32)]
+=== 5. Check mbti exports ===
+src/engine/pkg.generated.mbti:121:pub fn Engine::executed_op_tag_counts(Self) -> ReadOnlyArray[(@sql_compiler.PlanOpTag, Int32)]
+src/sql_compiler/pkg.generated.mbti:174:pub fn compile_policy_expr_sql(@ontology.PolicyExpr, table_alias? : String, col_types? : Map[@ontology.ColRef, @ontology.ColumnValueType], param_slots? : Map[String, String], join_chains? : Map[String, Array[String]], join_entities? : Map[String, String], fk_targets? : Map[@ontology.ColRef, String], subject_entities? : ReadOnlyArray[String], onlyby_param_map? : Map[String, String], strict_onlyby_map? : Bool) -> String
+=== 6. Check #64-#74 regression test files ===
+src/engine/issue_64_65_66_pg_test.mbt
+src/engine/issue_67_68_pg_test.mbt
+src/engine/issue_69_70_kp_delete_zero_pg_test.mbt
+src/engine/issue_71_ep_fence_pg_test.mbt
+src/engine/issue_72_json_param_parity_pg_test.mbt
+src/engine/issue_73_mode_a_branch_state_pg_test.mbt
+src/ontology/issue_74_vector_minters_test.mbt
+src/plan/issue_67_68_privacy_test.mbt
+src/plan/issue_74_compile_gaps_test.mbt
+src/sql_compiler/issue_64_65_66_sql_test.mbt
+src/sql_compiler/issue_67_erasure_sql_test.mbt
+src/sql_compiler/issue_71_ep_fence_sql_test.mbt
+src/sql_compiler/issue_73_mode_a_branch_state_sql_test.mbt
+=== 7. Check untracked & modified files (verify audit draft untouched & frozen v2 untouched) ===
+ M docs/agent-project-profile.md
+ M src/engine/dispatch.mbt
+ M src/engine/pkg.generated.mbti
+ M src/engine/set_pushdown.mbt
+ M src/engine/types.mbt
+ M src/sql_compiler/pkg.generated.mbti
+ M src/sql_compiler/query_sql.mbt
+?? docs/architecture/new-engine-refactor-paradigm-audit.md
+?? docs/new-engine-concurrency-and-oracle/
+?? docs/target-owned-sql-engine/
+?? src/engine/m02_s1_op_tag_counts_test.mbt
+?? src/engine/m02_s1_policy_3vl_test.mbt
+?? src/sql_compiler/m02_s1_policy_expr_sql_test.mbt
